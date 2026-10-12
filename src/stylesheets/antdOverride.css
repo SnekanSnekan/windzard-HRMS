@@ -1,0 +1,98 @@
+/* .ant-menu-item-selected {
+    background-color: #213555 !important;
+} */
+
+:where(.css-dev-only-do-not-override-now1q4).ant-menu-light .ant-menu-item-selected, :where(.css-dev-only-do-not-override-now1q4).ant-menu-light>.ant-menu .ant-menu-item-selected {
+    color: #ffffff !important;
+}
+
+
+input, select {
+    height: 35px !important;
+    width: 100% !important;
+    padding-left: 10px !important;
+   
+   
+}
+
+.ant-input-disabled{
+    color:#e6494c !important;
+}
+
+.ant-btn-primary.ant-btn-dangerous {
+    height: 33px !important;
+    width: auto !important;
+    border: 1px solid  !important;
+    color: rgb(247, 247, 247) !important;
+    background-color: #e6494c  !important;
+}
+
+.ant-btn-default{
+    height: 33px !important;
+    width: auto !important;
+    border: 1px solid  !important;
+    color: rgb(247, 247, 247) !important;
+    background-color: #2c2c30  !important;
+}
+
+.datetime{
+    border-color: rgba(182, 14, 14, 0.884) !important;
+    border-radius: 5px !important;
+    height: 35px !important;
+    width: 100% !important;
+    padding-left: 10px !important;
+
+}
+
+.ant-input{
+    border-color: rgba(134, 131, 131, 0.178) !important;
+    border-radius: 5px !important;
+    height: 35px !important;
+    width: 100% !important;
+    padding-left: 10px !important;
+
+}
+
+
+/* 
+.ant-btn-primary{
+    background-color: #e6494c  !important;
+    color: #ffffff !important;
+
+} */
+ 
+
+.ant-popconfirm .ant-popconfirm-buttons button {
+    background-color: #e6494c  !important;
+    color: #ffffff !important;
+}
+
+
+/* .ant-menu .ant-menu-item a::before {
+    position: absolute;
+    inset: 0;
+    background-color: #e6494c;
+    color: white;
+    content: "";
+} */
+
+
+.ant-menu-item-icon, .ant-menu-submenu-arrow {
+    color: #e6494c !important;
+}
+
+.ant-menu-title-content {
+    color: #4c4c4e !important;
+}
+
+
+ .ant-table-filter-trigger {
+ 
+    color: #e6494c !important;
+}
+
+.ant-table-column-sorters.ant-tooltip-open{
+    background-color: #e6494c  !important;
+   
+    color: #e6494c !important;
+}

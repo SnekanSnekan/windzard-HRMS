@@ -1,0 +1,298 @@
+const mongoose = require("mongoose");
+const { Schema } = mongoose;
+
+const userSchema = new Schema({
+  
+    userType: {
+      type: String,
+      //required: true,
+      default: "employer",
+    },
+    userCode: {
+      type: String,
+      required: true,
+      unique: true,
+      default: "EMP",
+    },
+    titles: {
+      type: String,
+      default:"mr"
+    },
+    firstName: {
+      type: String,
+     // required: true,
+    },
+    lastName: {
+      type: String,
+
+    },
+    email: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+    },
+    workEmail: {
+      type: String,
+      unique: true,  // Add this line to avoid duplicate email error
+      sparse: true,  // Add this line to avoid duplicate email error
+      trim: true,
+    },
+    mobileNumber: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+    },
+    altMobileNumber: {
+      type: String,
+      sparse: true,
+      trim: true,
+    },
+    password: {
+      type: String,
+      required: true,
+      trim: true,
+ 
+    },
+
+    department: {
+      type:mongoose.Schema.Types.ObjectId,
+      ref:'Department',  // This is called linking the another model acts as a foreign key for  joining the table
+   
+    },
+    designation:{
+      type:mongoose.Schema.Types.ObjectId,
+      ref:'Designation',  // This is called linking the another model acts as a foreign key for  joining the table
+    },   
+   
+    isAdmin: {
+      type: Boolean,
+      required: true,
+      default: false,
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+    role: {
+      type: String,
+      default: 'employee'
+    },
+    address:{
+      type: String,
+
+    },
+    company:{
+      type: String,
+ 
+    },
+    branch:{
+      type: String,
+
+    },
+    shift:{
+      type: String,
+    },
+    grossSalaryPerMonth:{
+      type: String,
+    },
+    grossCtc:{
+      type: String,
+    },
+    joinedDate:{
+      type: Date,
+    },
+    relievedDate:{
+      type: String,
+      default: "nil"
+    },
+   relievedReason:{
+      type: String,
+      default: "nil"
+    },
+   workLocation: {
+    type:mongoose.Schema.Types.ObjectId,
+    ref: 'City',
+  },
+   jobType:{
+      type: String,
+      default: "nil"
+    },
+   workingShift:{
+      type: String,
+      default: "nil"
+    },
+   workingFor:{
+      type: String,
+      default: "nil"
+    },
+
+    activeStatus:{
+      type: String,
+      default:true
+
+    },
+
+    //Bank  Details---------------------------------------------------
+
+    bankName:{
+      type: String,
+    },
+    accountHolderName:{
+      type: String,
+    },
+    accountNumber:{
+      type: String,
+    },
+    ifscCode:{
+      type: String,
+    },
+    bankBranch:{
+      type: String,
+    },
+    upiNumber:{
+      type: String,
+    },
+
+    // Employee Details---------------------------------------------------
+    esiNumber:{
+      type: String,
+    },
+    pfNumber:{
+      type: String,
+    },
+    esiPercentage:{
+      type: String,
+      
+    },
+    pfPercentage:{
+      type: String,
+      
+    },
+    tdsPercentage:{
+      type: String,
+      
+    },
+    lopPerDay:{
+      type: Number,
+       default:0 
+      
+    },
+//  Education Details---------------------------------------------------
+
+    education:{
+      type: [],
+    
+    },
+
+//  Prev Employment Details---------------------------------------------------
+
+    empExpDetails:{
+      type: String,
+    
+    },
+   exEmployement:{
+      type: [],
+    
+    },
+    employementExp:{
+      type: String,
+    
+    },
+  
+
+// Personal Details-----------------------------------------------------------
+
+    dob:{
+      type: Date,
+    },
+    age:{
+      type: String,
+    },
+    bloodGroup:{
+      type: String,
+    },
+
+    fatherName:{
+      type: String,
+    },
+    motherName:{
+      type: String,
+    },
+    religion:{
+      type: String,
+    },
+    gender:{
+      type: String,
+    },
+    maritalStatus:{
+      type: String,
+    },
+    spouseName:{
+      type: String,
+    },
+    aadhar:{
+      type: String,
+    },
+    panNumber:{
+      type: String,
+    },
+    residentLocation:{
+      type: String,
+    },
+    permanenetAddress:{
+      type: String,
+    },
+    documentChecklist:[{
+      type: String,
+    }],
+ 
+    photo:[{ 
+      type: String,
+    }],
+
+     //Earning Per Month------------------------------------------------------------------------------------------
+
+     basicSalary:{
+       type: String,
+       
+     },
+     hra:{
+       type: String,
+       
+     },
+     conveyance:{
+       type: String,
+       
+     },
+     telephoneAllowance:{
+       type: String,
+       
+     },
+     otherAllowance:{
+       type: String,
+       
+     },
+     stipend:{
+       type: String,
+       
+     },
+   
+ 
+    signedBy:{
+      type:mongoose.Schema.Types.ObjectId,
+      ref:'User',  // This is called linking the another model acts as a foreign key for  joining the table
+      default:null,
+    },   
+   
+  
+  },
+  {
+    timestamps: true,
+  }
+);
+
+
+const User = mongoose.models.User || mongoose.model("User", userSchema, );
+export default User;
