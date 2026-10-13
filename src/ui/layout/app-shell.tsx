@@ -1,0 +1,336 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useDispatch } from "react-redux";
+import { message } from "antd";
+import { ChevronDown, LogOut, Menu, PanelLeft, Plus, Search, X } from "lucide-react";
+
+import { SetCurrentUser } from "@/redux/usersSlice";
+import { useSessionUser } from "@/queries/dashboard";
+import { useUIStore } from "@/stores/ui-store";
+import { Avatar } from "@/ui/avatar";
+import { adminNavigation, employeeNavigation, type NavGroup } from "./navigation";
+
+function useLogout() {
+  const dispatch = useDispatch();
+  const router = useRouter();
+
+  return async () => {
+    try {
+      const response = await fetch("/api/users/logout", { method: "POST" });
+      if (!response.ok) throw new Error((await response.json()).message);
+      message.success("Logged out successfully");
+      dispatch(SetCurrentUser(null));
+      router.push("/login");
+    } catch (error) {
+      message.error((error as Error).message || "Something went wrong");
+    }
+  };
+}
+
+const isGroupActive = (group: NavGroup, pathname: string) =>
+  group.links.some((link) => link.href === pathname);
+
+/* ---------- icon rail (reference: round icon buttons, active = filled brand) ---------- */
+
+function IconRail({ groups, onLogout }: { groups: NavGroup[]; onLogout: () => void }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const isPanelOpen = useUIStore((state) => state.isPanelOpen);
+  const activeGroup = useUIStore((state) => state.activeGroup);
+  const toggleGroup = useUIStore((state) => state.toggleGroup);
+  const togglePanel = useUIStore((state) => state.togglePanel);
+
+  return (
+    <div className="flex h-full w-20 shrink-0 flex-col items-center gap-3 py-4">
+      <Link
+        href="/"
+        aria-label="Windzard home"
+        className="mb-6 flex size-11 items-center justify-center rounded-full bg-surface shadow-sm ring-1 ring-line"
+      >
+        <Image src="/brand/windzard-mark.webp" alt="" width={28} height={22} priority className="h-auto w-7" />
+      </Link>
+
+      <nav aria-label="Sections" className="flex flex-1 flex-col items-center gap-3">
+        {groups.map((group) => {
+          const Icon = group.icon;
+          const isCurrent = isGroupActive(group, pathname);
+          const isOpen = isPanelOpen && activeGroup === group.id;
+          const single = group.links.length === 1;
+
+          return (
+            <button
+              key={group.id}
+              type="button"
+              title={group.label}
+              aria-label={group.label}
+              aria-current={isCurrent ? "page" : undefined}
+              aria-expanded={single ? undefined : isOpen}
+              onClick={() => (single ? router.push(group.links[0].href) : toggleGroup(group.id))}
+              className={`flex size-11 items-center justify-center rounded-full transition-colors ${
+                isCurrent
+                  ? "bg-brand text-white shadow-[0_8px_18px_-8px_var(--color-brand)]"
+                  : isOpen
+                    ? "bg-surface text-brand ring-1 ring-brand-100"
+                    : "text-ink-2 hover:bg-surface hover:text-brand"
+              }`}
+            >
+              <Icon size={20} strokeWidth={1.7} />
+            </button>
+          );
+        })}
+      </nav>
+
+      <button
+        type="button"
+        onClick={togglePanel}
+        title="Toggle navigation panel"
+        aria-label="Toggle navigation panel"
+        aria-pressed={isPanelOpen}
+        className="hidden size-11 items-center justify-center rounded-full text-ink-2 ring-1 ring-line hover:text-brand md:flex"
+      >
+        <PanelLeft size={18} strokeWidth={1.7} />
+      </button>
+      <button
+        type="button"
+        onClick={onLogout}
+        title="Logout"
+        aria-label="Logout"
+        className="flex size-11 items-center justify-center rounded-full text-ink-2 ring-1 ring-line hover:text-brand"
+      >
+        <LogOut size={18} strokeWidth={1.7} />
+      </button>
+    </div>
+  );
+}
+
+/* ---------- navigation panel (reference: tree with guide lines) ---------- */
+
+function NavPanel({ groups, onNavigate }: { groups: NavGroup[]; onNavigate: () => void }) {
+  const pathname = usePathname();
+  const activeGroup = useUIStore((state) => state.activeGroup);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+
+  return (
+    <div className="flex h-full w-56 shrink-0 flex-col bg-canvas pb-6 pr-3">
+      <Link href="/" onClick={onNavigate} className="flex h-18 items-center pl-2">
+        <Image src="/brand/windzard-logo.webp" alt="Windzard" width={104} height={54} priority className="h-auto w-26" />
+      </Link>
+
+      <nav aria-label="Pages" className="flex flex-1 flex-col gap-0.5 overflow-y-auto text-[13px]">
+        {groups.map((group) => {
+          if (group.links.length === 1) {
+            const link = group.links[0];
+            const active = link.href === pathname;
+            return (
+              <Link
+                key={group.id}
+                href={link.href}
+                onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
+                className={`rounded-lg px-2 py-1.5 font-semibold ${active ? "text-brand" : "text-ink hover:text-brand"}`}
+              >
+                {link.label}
+              </Link>
+            );
+          }
+
+          // Opened from a rail icon: only that group starts expanded. Opened from the
+          // menu button (no group): everything starts expanded.
+          const isCollapsed = collapsed[group.id] ?? (activeGroup !== null && group.id !== activeGroup);
+          return (
+            <div key={group.id} className="mt-1">
+              <button
+                type="button"
+                aria-expanded={!isCollapsed}
+                onClick={() => setCollapsed((state) => ({ ...state, [group.id]: !isCollapsed }))}
+                className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 font-semibold hover:text-brand ${
+                  group.id === activeGroup ? "text-brand" : "text-ink"
+                }`}
+              >
+                {group.label}
+                <ChevronDown size={14} className={`text-muted transition-transform ${isCollapsed ? "-rotate-90" : ""}`} />
+              </button>
+              {!isCollapsed && (
+                <ul className="ml-3.5 border-l border-line pl-3">
+                  {group.links.map((link) => {
+                    const active = link.href === pathname;
+                    return (
+                      <li key={link.href} className="relative">
+                        <span aria-hidden="true" className="absolute -left-3 top-1/2 h-px w-2.5 bg-line" />
+                        <Link
+                          href={link.href}
+                          onClick={onNavigate}
+                          aria-current={active ? "page" : undefined}
+                          className={`block rounded-lg px-2 py-1.5 ${active ? "font-medium text-brand" : "text-ink-2 hover:text-brand"}`}
+                        >
+                          {link.label}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+/* ---------- top bar ---------- */
+
+function TopBar({ groups }: { groups: NavGroup[] }) {
+  const router = useRouter();
+  const { user } = useSessionUser();
+  const openMobileNav = useUIStore((state) => state.openMobileNav);
+  const togglePanel = useUIStore((state) => state.togglePanel);
+  const [query, setQuery] = useState("");
+
+  const links = groups.flatMap((group) => group.links);
+  const term = query.trim().toLowerCase();
+  const matches = term ? links.filter((link) => link.label.toLowerCase().includes(term)) : [];
+
+  const go = (href: string) => {
+    setQuery("");
+    router.push(href);
+  };
+
+  return (
+    <header className="flex h-18 items-center gap-3">
+      <button
+        type="button"
+        onClick={openMobileNav}
+        aria-label="Open menu"
+        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface ring-1 ring-line md:hidden"
+      >
+        <Menu size={18} />
+      </button>
+
+      <div className="relative w-full max-w-80">
+        {/* antdOverride.css forces input width/height/padding with !important,
+            so the pill is drawn by the wrapper, not the input. */}
+        <div className="flex h-10 items-center gap-2 rounded-full bg-surface pl-4 pr-2 ring-1 ring-line focus-within:ring-2 focus-within:ring-brand-100">
+          <Search size={16} className="shrink-0 text-muted" />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && matches[0]) go(matches[0].href);
+              if (event.key === "Escape") setQuery("");
+            }}
+            placeholder='Try searching "tasks"'
+            aria-label="Jump to a page"
+            className="min-w-0 flex-1 border-0 bg-transparent text-[13px] text-ink outline-none placeholder:text-subtle"
+          />
+        </div>
+        {matches.length > 0 && (
+          <ul className="absolute inset-x-0 top-12 z-30 overflow-hidden rounded-2xl bg-surface p-1 text-[13px] shadow-lg ring-1 ring-line">
+            {matches.slice(0, 6).map((link) => (
+              <li key={link.href}>
+                <button
+                  type="button"
+                  onClick={() => go(link.href)}
+                  className="w-full rounded-xl px-3 py-2 text-left text-ink-2 hover:bg-well hover:text-ink"
+                >
+                  {link.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="ml-auto flex items-center gap-2">
+        <button
+          type="button"
+          onClick={togglePanel}
+          aria-label="Toggle navigation panel"
+          className="hidden h-10 items-center gap-2.5 rounded-full bg-surface pl-3.5 pr-1 ring-1 ring-line md:flex"
+        >
+          <Menu size={16} className="text-ink-2" />
+          <Avatar person={user} size="sm" />
+        </button>
+        <Link
+          href="/tasks"
+          title="Tasks"
+          aria-label="Tasks"
+          className="flex size-10 items-center justify-center rounded-full bg-brand text-white shadow-[0_8px_18px_-8px_var(--color-brand)] hover:bg-brand-600"
+        >
+          <Plus size={18} />
+        </Link>
+      </div>
+    </header>
+  );
+}
+
+/* ---------- shell ---------- */
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { isAdmin } = useSessionUser();
+  const isPanelOpen = useUIStore((state) => state.isPanelOpen);
+  const closePanel = useUIStore((state) => state.closePanel);
+  const isMobileNavOpen = useUIStore((state) => state.isMobileNavOpen);
+  const closeMobileNav = useUIStore((state) => state.closeMobileNav);
+  const logout = useLogout();
+  const groups = isAdmin ? adminNavigation : employeeNavigation;
+
+  return (
+    <div className="wz-app min-h-screen bg-canvas text-sm">
+      <div className="flex">
+        {/* Tablet and desktop: rail always, panel on demand */}
+        <aside className="sticky top-0 z-30 hidden h-screen shrink-0 md:flex">
+          <IconRail groups={groups} onLogout={logout} />
+          {isPanelOpen && (
+            <>
+              {/* Tablet: the panel floats over the content */}
+              <button
+                type="button"
+                aria-label="Close navigation panel"
+                onClick={closePanel}
+                className="fixed inset-0 left-20 z-0 bg-ink/20 lg:hidden"
+              />
+              <div className="relative z-10 shadow-xl lg:shadow-none max-lg:absolute max-lg:left-20 max-lg:top-0 max-lg:h-full">
+                <NavPanel groups={groups} onNavigate={closePanel} />
+              </div>
+            </>
+          )}
+        </aside>
+
+        {/* Mobile drawer */}
+        {isMobileNavOpen && (
+          <div className="fixed inset-0 z-40 md:hidden">
+            <button
+              type="button"
+              aria-label="Close menu"
+              onClick={closeMobileNav}
+              className="absolute inset-0 bg-ink/30"
+            />
+            <aside className="relative flex h-full w-fit bg-canvas shadow-xl">
+              <IconRail groups={groups} onLogout={logout} />
+              <NavPanel groups={groups} onNavigate={closeMobileNav} />
+              <button
+                type="button"
+                onClick={closeMobileNav}
+                aria-label="Close menu"
+                className="absolute right-3 top-4 flex size-8 items-center justify-center rounded-full bg-surface ring-1 ring-line"
+              >
+                <X size={16} />
+              </button>
+            </aside>
+          </div>
+        )}
+
+        <div className="min-w-0 flex-1 px-4 pb-6 md:pl-1 md:pr-6">
+          <TopBar groups={groups} />
+          <main>{children}</main>
+        </div>
+      </div>
+    </div>
+  );
+}

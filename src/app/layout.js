@@ -2,10 +2,8 @@ import './globals.css'
 import { Inter } from 'next/font/google'
 import ReduxStoreProvider from '../components/ReduxStoreProvider'
 import LayoutProvider from  '../components/LayoutProvider.jsx'
-import "./../stylesheets/commonClasses.css";
-import "./../stylesheets/antdOverride.css";
-import "./../stylesheets/layout.css";
-import "./../stylesheets/loader.css";
+// Legacy stylesheets (commonClasses, antdOverride, layout, loader) are imported
+// from globals.css inside the `legacy` cascade layer.
 
 
 

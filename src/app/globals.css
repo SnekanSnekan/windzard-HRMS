@@ -1,27 +1,109 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");
 
+/*
+ * Layer order. Legacy stylesheets sit in their own layer between Tailwind's
+ * base and utilities, so utility classes always win over legacy element rules
+ * (h1, p, div, a, td…). Under Tailwind v3 utilities won by specificity; v4
+ * puts utilities in a cascade layer, and unlayered legacy CSS would beat them.
+ */
+@layer theme, base, legacy, components, utilities;
 
-/* @import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@100;500&display=swap"); */
-@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@200&family=Roboto:wght@100&display=swap");
+@import "tailwindcss";
+@import "../stylesheets/commonClasses.css" layer(legacy);
+@import "../stylesheets/antdOverride.css" layer(legacy);
+@import "../stylesheets/layout.css" layer(legacy);
+@import "../stylesheets/loader.css" layer(legacy);
 
+@theme {
+  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
 
+  /* Windzard brand (blueprint D13): #E6494C red, #FAF8F9 page, Poppins */
+  --color-brand: #e6494c;
+  --color-brand-600: #cf3a3d;
+  --color-brand-100: #f8d2d3;
+  --color-brand-50: #fdeeee;
+  --color-graphite: #404040;
 
-html,
-
-
-* {
-  font-family: "poppins", sans-serif;
+  --color-ink: #1c1c20;
+  --color-ink-2: #4b4a52;
+  --color-muted: #8d8b93;
+  --color-subtle: #bdbbc2;
+  --color-line: #eeecef;
+  --color-canvas: #faf8f9;
+  --color-surface: #ffffff;
+  --color-well: #f4f2f3;
 }
 
+/* Diagonal hatch used for secondary bars (reference "texture fill") */
+@utility bg-hatch {
+  background-color: var(--color-surface);
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--color-line) 0 1.5px,
+    transparent 1.5px 7px
+  );
+}
 
+/*
+ * Reset legacy element styles inside the new app shell. Sits in the
+ * components layer: above legacy, below utilities.
+ */
+@layer components {
+  /* Legacy layout.css sets a 14px root; the new shell uses Tailwind's 16px rem. */
+  html:has(.wz-app),
+  html:has(.wz-app) body {
+    font-size: 16px;
+    line-height: normal;
+    background-color: var(--color-canvas);
+  }
 
+  /* Legacy overflow-x on body makes it a scroll container and breaks sticky. */
+  html:has(.wz-app) body {
+    overflow-x: visible;
+  }
 
+  .wz-app {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
 
+  .wz-app :where(h1, h2, h3, h4, h5, h6, p, ul, ol, dl) {
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
+    list-style: none;
+    clear: none;
+  }
 
-table {
+  .wz-app :where(div) {
+    line-height: inherit;
+  }
+
+  .wz-app :where(a, button) {
+    transition: none;
+  }
+
+  .wz-app :where(a:hover) {
+    color: inherit;
+  }
+
+  .wz-app :where(td, th) {
+    padding: 0;
+    border: 0;
+    line-height: inherit;
+  }
+}
+
+body {
+  font-family: "Poppins", sans-serif;
+}
+
+table:not([data-wz]) {
   border: 1px solid #a9a9a9 !important;
   margin-top: 20px;
 }
-

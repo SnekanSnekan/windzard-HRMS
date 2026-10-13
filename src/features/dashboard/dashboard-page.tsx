@@ -1,0 +1,195 @@
+"use client";
+
+import { useMemo, useState } from "react";
+
+import {
+  useAllUsers,
+  useEvents,
+  useNotices,
+  useSessionUser,
+  useTaskStats,
+  useTodayAttendanceAll,
+} from "@/queries/dashboard";
+import { AppShell } from "@/ui/layout/app-shell";
+import { Card } from "@/ui/card";
+
+import { Announcements } from "./components/announcements";
+import { ClientList, ClientTrend, ShareStrip, SourceBars } from "./components/analytics-cards";
+import { DashboardHeader } from "./components/dashboard-header";
+import { RecruiterBoard } from "./components/recruiter-board";
+import { Headline, KpiRow, type Kpi } from "./components/stats-cards";
+import {
+  byClient,
+  byRecruiter,
+  bySource,
+  byStatus,
+  change,
+  formatNumber,
+  formatPercent,
+  formatRange,
+  inRange,
+  isInterview,
+  isJoined,
+  monthRange,
+  percent,
+  shortName,
+} from "./lib/metrics";
+
+export function DashboardPage() {
+  const { user, isAdmin } = useSessionUser();
+  const [timeframeOn, setTimeframeOn] = useState(true);
+  const [clientKey, setClientKey] = useState<string | null>(null);
+
+  const tasksQuery = useTaskStats(user, isAdmin);
+  const usersQuery = useAllUsers(isAdmin);
+  const attendanceQuery = useTodayAttendanceAll(isAdmin);
+  const { data: notices = [] } = useNotices();
+  const { data: events = [] } = useEvents();
+
+  const allTasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
+  const current = useMemo(() => monthRange(0), []);
+  const previous = useMemo(() => monthRange(-1), []);
+
+  const view = useMemo(() => {
+    const tasks = timeframeOn ? allTasks.filter((task) => inRange(task.createdAt, current)) : allTasks;
+    const previousTasks = allTasks.filter((task) => inRange(task.createdAt, previous));
+    const joined = tasks.filter(isJoined).length;
+    const previousJoined = previousTasks.filter(isJoined).length;
+    const rate = percent(joined, tasks.length);
+    const previousRate = percent(previousJoined, previousTasks.length);
+
+    return {
+      tasks,
+      previousTasks,
+      joined,
+      rate,
+      rateDelta: timeframeOn && previousTasks.length ? rate - previousRate : null,
+      tasksDelta: timeframeOn ? change(tasks.length, previousTasks.length) : null,
+      recruiters: byRecruiter(tasks),
+      clients: byClient(tasks),
+      sources: bySource(tasks),
+      statuses: byStatus(tasks),
+    };
+  }, [allTasks, timeframeOn, current, previous]);
+
+  const selectedClient = view.clients.find((client) => client.key === clientKey) ?? view.clients[0];
+  const clientTasks = useMemo(
+    () => (selectedClient ? allTasks.filter((task) => task.client?._id === selectedClient.key) : allTasks),
+    [allTasks, selectedClient]
+  );
+
+  /* ---------- role presets ---------- */
+
+  const presentToday = new Set(
+    (attendanceQuery.data ?? []).filter((record) => record.officeIn).map((record) => record.user?._id)
+  ).size;
+  const activeEmployees = (usersQuery.data ?? []).filter((person) => person.isActive !== false).length;
+  const interviews = view.tasks.filter(isInterview).length;
+
+  const kpis: Kpi[] = isAdmin
+    ? [
+        { label: "Employees", value: formatNumber(activeEmployees), sub: "active", href: "/allusers" },
+        {
+          label: "Present",
+          value: formatNumber(presentToday),
+          sub: `${formatPercent(percent(presentToday, activeEmployees), 0)} today`,
+          highlight: true,
+          href: "/attendance",
+        },
+        { label: "Join rate", value: formatPercent(view.rate, 0), delta: view.rateDelta, href: "/tasks" },
+      ]
+    : [
+        { label: "Joined", value: formatNumber(view.joined), sub: "candidates", href: "/tasks" },
+        { label: "Interviews", value: formatNumber(interviews), sub: "in pipeline", highlight: true, href: "/tasks" },
+        { label: "Join rate", value: formatPercent(view.rate, 0), delta: view.rateDelta, href: "/tasks" },
+      ];
+
+  const topRecruiter = view.recruiters[0];
+  const topClient = view.clients[0];
+  const leader = isAdmin
+    ? topRecruiter && {
+        title: "Top recruiter",
+        value: formatNumber(topRecruiter.tasks.length),
+        person: topRecruiter.meta,
+        name: shortName(topRecruiter.meta),
+        href: "/tasks",
+      }
+    : topClient && {
+        title: "Top client",
+        value: formatNumber(topClient.tasks.length),
+        name: topClient.label,
+        href: "/tasks",
+      };
+
+  const shareItems = isAdmin
+    ? view.recruiters.slice(0, 4).map((group) => ({
+        key: group.key,
+        label: group.label,
+        person: group.meta,
+        count: group.tasks.length,
+      }))
+    : view.statuses.slice(0, 4).map((group) => ({ key: group.key, label: group.label, count: group.tasks.length }));
+
+  const rangeLabel = timeframeOn ? formatRange(current) : "All time";
+  const greeting = `Welcome ${user?.firstName ?? ""} ${user?.lastName ?? ""}`;
+
+  return (
+    <AppShell>
+      <Card className="flex flex-col gap-6 rounded-[2rem] p-4 shadow-[0_24px_60px_-32px_rgb(28_28_32/0.18)] sm:p-6">
+        <DashboardHeader
+          greeting={greeting}
+          people={view.recruiters.slice(0, 3).map((group) => group.meta)}
+          timeframeOn={timeframeOn}
+          onTimeframeChange={setTimeframeOn}
+          rangeLabel={rangeLabel}
+          isAdmin={isAdmin}
+        />
+
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-stretch xl:justify-between xl:gap-6">
+          <Headline
+            label={isAdmin ? "Tasks" : "My tasks"}
+            value={view.tasks.length}
+            delta={view.tasksDelta}
+            badge={
+              timeframeOn
+                ? `${view.tasks.length >= view.previousTasks.length ? "+" : "−"}${formatNumber(Math.abs(view.tasks.length - view.previousTasks.length))}`
+                : `${formatNumber(view.joined)} joined`
+            }
+            isLoading={tasksQuery.isLoading}
+            footnote={
+              timeframeOn ? (
+                <>
+                  vs prev. <span className="font-medium text-ink-2">{formatNumber(view.previousTasks.length)}</span>{" "}
+                  · {formatRange(previous)}
+                </>
+              ) : (
+                "Across all recorded tasks"
+              )
+            }
+          />
+          <KpiRow leader={leader || null} userId={user?._id} kpis={kpis} />
+        </div>
+
+        <ShareStrip items={shareItems} total={view.tasks.length} />
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <ClientList
+                clients={view.clients}
+                total={view.tasks.length}
+                selected={selectedClient?.key ?? null}
+                onSelect={setClientKey}
+              />
+              <SourceBars sources={view.sources} />
+            </div>
+            <ClientTrend name={selectedClient?.label ?? "All clients"} tasks={clientTasks} />
+            <Announcements notices={notices} events={events.slice(0, 5)} isAdmin={isAdmin} />
+          </div>
+
+          <RecruiterBoard recruiters={view.recruiters} allTasks={allTasks} />
+        </div>
+      </Card>
+    </AppShell>
+  );
+}

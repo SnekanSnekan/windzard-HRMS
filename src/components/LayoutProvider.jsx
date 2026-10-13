@@ -64,6 +64,11 @@ function LayoutProvider({ children }) {
 
   const pathname = usePathname();
 
+  // Demo mode (NEXT_PUBLIC_DASHBOARD_DEMO=true in .env.local): the mock dashboard
+  // on "/" renders without a session. Off by default; every other page is unchanged.
+  const isDashboardDemo =
+    process.env.NEXT_PUBLIC_DASHBOARD_DEMO === "true" && pathname === "/";
+
   const getCurrentUser = async () => {
     try {
       dispatch(SetLoading(true));
@@ -88,7 +93,7 @@ function LayoutProvider({ children }) {
   
  
   useEffect(() => {
-    if (pathname !== "/login" && pathname !== "/register" && !currentUser) {
+    if (pathname !== "/login" && pathname !== "/register" && !isDashboardDemo && !currentUser) {
       getCurrentUser();
     }
   }, [pathname]);
@@ -230,6 +235,9 @@ function LayoutProvider({ children }) {
 
           {pathname === "/login" || pathname === "/register" ? (
             <div>{children}</div>
+          ) : pathname === "/" ? (
+            // The dashboard renders its own shell (src/ui/layout/app-shell.tsx)
+            (currentUser || isDashboardDemo) && children
           ) : (
             currentUser && (
            
