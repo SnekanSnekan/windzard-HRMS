@@ -10,7 +10,6 @@ import {
   useTaskStats,
   useTodayAttendanceAll,
 } from "@/queries/dashboard";
-import { AppShell } from "@/ui/layout/app-shell";
 import { Card } from "@/ui/card";
 
 import { Announcements } from "./components/announcements";
@@ -134,7 +133,6 @@ export function DashboardPage() {
   const greeting = `Welcome ${user?.firstName ?? ""} ${user?.lastName ?? ""}`;
 
   return (
-    <AppShell>
       <Card className="flex flex-col gap-6 rounded-[2rem] p-4 shadow-[0_24px_60px_-32px_rgb(28_28_32/0.18)] sm:p-6">
         <DashboardHeader
           greeting={greeting}
@@ -190,6 +188,5 @@ export function DashboardPage() {
           <RecruiterBoard recruiters={view.recruiters} allTasks={allTasks} />
         </div>
       </Card>
-    </AppShell>
   );
 }

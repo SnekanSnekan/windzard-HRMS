@@ -1,0 +1,154 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { ExternalLink } from "lucide-react";
+
+import { formatMonth } from "@/lib/dates";
+import { cn } from "@/lib/cn";
+import { ResourcePage } from "@/features/resources/resource-page";
+import { useSession } from "@/features/resources/use-session";
+import { str, type ResourceConfig, type Session } from "@/features/resources/types";
+import { Button } from "@/ui/button";
+import { compact, formatDayMonthYear, refId, toMonthInput } from "./format";
+import { PayslipViewDialog } from "./payslip-view-dialog";
+import type { Doc } from "@/features/resources/use-resource";
+import type { Payslip, PayslipRequest } from "./types";
+
+const ENDPOINT = "/api/payslip-requests";
+
+/** " Status" badge (legacy antd Badge): yes → Approved, no → Not Approved, else In Processing */
+function StatusBadge({ status }: { status?: string }) {
+  const [text, dot] =
+    status === "yes" ? ["Approved", "bg-[#52c41a]"] : status === "no" ? ["Not Approved", "bg-[#ff4d4f]"] : ["In Processing", "bg-[#1677ff]"];
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap">
+      <span aria-hidden="true" className={cn("size-1.5 rounded-full", dot)} />
+      {text || "Nil"}
+    </span>
+  );
+}
+
+/** View: enabled for approved requests, disabled for "no", absent otherwise (legacy). */
+function ViewPayslipButton({ row }: { row: PayslipRequest }) {
+  const [open, setOpen] = useState(false);
+  if (row.status !== "yes" && row.status !== "no") return null;
+  return (
+    <>
+      <Button size="icon-sm" aria-label="View" title="View" disabled={row.status === "no"} onClick={() => setOpen(true)}>
+        <ExternalLink size={14} />
+      </Button>
+      {row.status === "yes" && (
+        <PayslipViewDialog open={open} onOpenChange={setOpen} employee={row.requestedBy} payslip={row.payslip} />
+      )}
+    </>
+  );
+}
+
+const userEmail = (doc: Doc) => (typeof doc.email === "string" ? doc.email : "");
+
+/**
+ * /payslip-requests (admin "Requests", employee "Payslip Request"). Admins see
+ * every request, can pick the approver, the payslip and remarks, and delete;
+ * employees see their own requests and only the month. Strings verbatim from
+ * payslip-requests/page.js and PayslipRequestForm.js (ICPR).
+ */
+export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipRequest> {
+  const adminOnly = (_values: unknown, session: Session) => !session.isAdmin;
+  return {
+    endpoint: ENDPOINT,
+    title: isAdmin ? "Requests" : "Payslip Request",
+    description: "Payslips",
+    addLabel: "Add Request",
+    modalTitle: { create: "Create Request", update: "Update Request" },
+    modalSize: "lg",
+    listEndpoint: (session) => (session.isAdmin ? ENDPOINT : `${ENDPOINT}/${session.user?._id}`),
+    can: (session) => ({ create: true, update: true, delete: session.isAdmin }),
+    columns: [
+      { id: "requestedBy", header: "Requested User", value: (row) => row.requestedBy?.email || "Nil", sortable: true },
+      { id: "payslipPeriod", header: "Period", value: (row) => formatDayMonthYear(row.payslipPeriod) },
+      { id: "remarks", header: "Remarks", value: (row) => row.remarks || "Nil" },
+      { id: "approvedBy", header: " Approved By", value: (row) => row.approvedBy?.firstName || "Nil" },
+      {
+        id: "status",
+        header: " Status",
+        value: (row) => (row.status === "yes" ? "Approved" : row.status === "no" ? "Not Approved" : "In Processing"),
+        cell: (row) => <StatusBadge status={row.status} />,
+      },
+    ],
+    rowActions: (row) => <ViewPayslipButton row={row} />,
+    fields: [
+      { name: "payslipPeriod", label: "Payslip Month", kind: "month" },
+      {
+        name: "approvedBy",
+        label: "Approved By",
+        kind: "select",
+        placeholder: "Select a User",
+        span: 6,
+        hidden: adminOnly,
+        options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: userEmail },
+      },
+      {
+        name: "payslip",
+        label: "Payslips",
+        kind: "select",
+        placeholder: "Select a Playslip",
+        span: 6,
+        hidden: adminOnly,
+        options: {
+          endpoint: "/api/payslips",
+          value: (doc) => doc._id,
+          label: (doc) => {
+            const payslip = doc as Payslip;
+            return ` ${payslip.user?.email}-${formatMonth(payslip.payslipDateAndTime)}`;
+          },
+        },
+      },
+      {
+        name: "remarks",
+        label: "Remarks",
+        kind: "notes",
+        multiline: true,
+        rows: 3,
+        placeholder: "Input your Description Here",
+        hidden: adminOnly,
+      },
+    ],
+    toFormValues: (record) => ({
+      payslipPeriod: toMonthInput(record.payslipPeriod),
+      approvedBy: refId(record.approvedBy),
+      payslip: refId(record.payslip),
+      remarks: record.remarks ?? "",
+    }),
+    /*
+     * PayslipRequestForm.js:89-152. Create: requestedBy = current user. Update:
+     * approvedBy is sent only when an approver is picked, and picking one sets
+     * status "yes". Employees never send approver, payslip or remarks; on update
+     * the request keeps its payslip.
+     */
+    toPayload: (values, record, session) => {
+      const picked = str(values.approvedBy);
+      const approverChanged = Boolean(picked) && picked !== refId(record?.approvedBy);
+      const common = {
+        payslipPeriod: str(values.payslipPeriod) || undefined,
+        payslip: session.isAdmin ? str(values.payslip) || undefined : refId(record?.payslip) || undefined,
+        // untouched on create → the schema default "nil"
+        remarks: session.isAdmin ? (record ? str(values.remarks) : str(values.remarks) || undefined) : undefined,
+      };
+      if (!record) {
+        return compact({ ...common, requestedBy: session.user?._id, approvedBy: picked || undefined });
+      }
+      return compact({
+        ...common,
+        approvedBy: approverChanged ? picked : undefined,
+        status: approverChanged ? "yes" : undefined,
+      });
+    },
+  };
+}
+
+export function PayslipRequestsScreen() {
+  const { isAdmin } = useSession();
+  const config = useMemo(() => payslipRequestsConfig(isAdmin), [isAdmin]);
+  return <ResourcePage config={config} />;
+}
+

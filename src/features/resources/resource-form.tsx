@@ -1,0 +1,166 @@
+"use client";
+
+import { useMemo, type ReactNode } from "react";
+import { useForm, useStore } from "@tanstack/react-form";
+import { z } from "zod";
+
+import { cn } from "@/lib/cn";
+import { arrayKinds, fieldSchema, normaliseValue } from "@/fields/kinds";
+import { Button } from "@/ui/button";
+import { FieldShell, FileField, MultiSelect, Select, TextArea, TextInput, type SelectOption } from "@/ui/form-controls";
+import type { FieldConfig, FormValue, FormValues, Session } from "./types";
+import { useResourceList } from "./use-resource";
+import { useSession } from "./use-session";
+
+const spans = { 3: "sm:col-span-3", 4: "sm:col-span-4", 6: "sm:col-span-6", 8: "sm:col-span-8", 12: "sm:col-span-12" };
+
+function errorText(errors: unknown[]) {
+  const first = errors.find(Boolean);
+  if (!first) return undefined;
+  return typeof first === "string" ? first : (first as { message?: string }).message;
+}
+
+/** Options for a select field: fixed `choices`, or read from an API list. */
+export function useFieldOptions(field: FieldConfig): { options: SelectOption[]; isLoading: boolean } {
+  const source = field.options;
+  const { data = [], isLoading } = useResourceList(source?.endpoint ?? "", Boolean(source));
+  const options = useMemo(() => {
+    if (!source) return field.choices ?? [];
+    return data.filter((doc) => source.filter?.(doc) ?? true).map((doc) => ({ value: source.value(doc), label: source.label(doc) }));
+  }, [data, source, field.choices]);
+  return { options, isLoading: Boolean(source) && isLoading };
+}
+
+type ControlProps = {
+  field: FieldConfig;
+  value: FormValue;
+  onChange: (value: FormValue) => void;
+  onBlur: () => void;
+  invalid: boolean;
+};
+
+/** One input for one field config, by kind. Usable outside ResourceForm too. */
+export function FieldControl({ field, value, onChange, onBlur, invalid }: ControlProps) {
+  const id = `field-${field.name}`;
+  const { options, isLoading } = useFieldOptions(field);
+  const placeholder = isLoading ? "Loading…" : field.placeholder;
+
+  switch (field.kind) {
+    case "select":
+      return <Select id={id} value={value as string} onValueChange={onChange} options={options} placeholder={placeholder} invalid={invalid} disabled={field.disabled} />;
+    case "multiselect":
+      return <MultiSelect id={id} value={value as string[]} onValueChange={onChange} options={options} placeholder={placeholder} invalid={invalid} disabled={field.disabled} />;
+    case "files":
+      return <FileField id={id} value={value as string[]} onValueChange={onChange} prompt={field.prompt} multiple={!field.single} invalid={invalid} />;
+    default:
+      return field.multiline ? (
+        <TextArea id={id} value={value as string} onValueChange={onChange} onBlur={onBlur} placeholder={field.placeholder} rows={field.rows} invalid={invalid} disabled={field.disabled} />
+      ) : (
+        <TextInput id={id} kind={field.kind} value={value as string} onValueChange={onChange} onBlur={onBlur} placeholder={field.placeholder} invalid={invalid} disabled={field.disabled} />
+      );
+  }
+}
+
+const emptyValue = (field: FieldConfig): FormValue => (arrayKinds.has(field.kind) ? [] : "");
+
+type ResourceFormProps = {
+  fields: FieldConfig[];
+  initialValues: FormValues;
+  submitting: boolean;
+  onSubmit: (values: FormValues) => Promise<unknown>;
+  onCancel: () => void;
+  /** verbatim submit label (default "Submit") */
+  submitLabel?: string;
+  /** extra content under the fields (read-only details, totals) */
+  children?: ReactNode;
+};
+
+/**
+ * Form built from field configs: TanStack Form + zod rules from the FFR kinds.
+ * Values are normalised once, at submit (blueprint §9.4). Hidden fields are
+ * neither validated nor sent.
+ */
+export function ResourceForm({ fields, initialValues, submitting, onSubmit, onCancel, submitLabel = "Submit", children }: ResourceFormProps) {
+  const session = useSession();
+
+  const form = useForm({
+    defaultValues: Object.fromEntries(fields.map((field) => [field.name, initialValues[field.name] ?? emptyValue(field)])) as FormValues,
+    validators: {
+      onSubmit: ({ value }) => {
+        const visible = fields.filter((field) => !field.hidden?.(value, session));
+        const schema = z.object(
+          Object.fromEntries(visible.map((field) => [field.name, fieldSchema(field.kind, Boolean(field.required), field.requiredMessage)]))
+        );
+        const result = schema.safeParse(value);
+        if (result.success) return undefined;
+        return {
+          fields: Object.fromEntries(result.error.issues.map((issue) => [String(issue.path[0]), issue.message])),
+        };
+      },
+    },
+    onSubmit: async ({ value }) => {
+      const visible = fields.filter((field) => !field.hidden?.(value, session));
+      const normalised = Object.fromEntries(
+        visible.map((field) => [field.name, normaliseValue(field.kind, value[field.name] ?? emptyValue(field))])
+      );
+      await onSubmit(normalised);
+    },
+  });
+
+  const values = useStore(form.store, (state) => state.values);
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+      className="flex flex-col gap-6"
+    >
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+        {fields.map((config) =>
+          config.hidden?.(values, session) ? null : (
+            <form.Field key={config.name} name={config.name}>
+              {(field) => {
+                const error = errorText(field.state.meta.errors);
+                return (
+                  <FieldShell
+                    id={`field-${config.name}`}
+                    label={config.label}
+                    required={config.required}
+                    error={error}
+                    hint={config.hint}
+                    className={cn("sm:col-span-12", spans[config.span ?? 12])}
+                  >
+                    <FieldControl
+                      field={config}
+                      value={field.state.value ?? emptyValue(config)}
+                      onChange={field.handleChange}
+                      onBlur={field.handleBlur}
+                      invalid={Boolean(error)}
+                    />
+                  </FieldShell>
+                );
+              }}
+            </form.Field>
+          )
+        )}
+      </div>
+
+      {children}
+
+      {/* Legacy button labels: "Submit" and "Cancel"; Cancel now closes instead of reloading (ledger #40) */}
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" loading={submitting}>
+          {submitLabel}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export type { Session };

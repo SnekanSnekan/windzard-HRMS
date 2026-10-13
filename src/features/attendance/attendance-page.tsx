@@ -1,0 +1,107 @@
+"use client";
+
+import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
+
+import { cn } from "@/lib/cn";
+import { DataTable } from "@/ui/data-table";
+import { FieldShell, Select } from "@/ui/form-controls";
+import { Page } from "@/ui/page";
+import { useResourceList } from "@/features/resources/use-resource";
+import { useSession } from "@/features/resources/use-session";
+import { AllAttendance } from "./all-attendance";
+import { userAttendanceColumns } from "./columns";
+import { PunchRegister } from "./punch-register";
+import type { AttendanceUser } from "./types";
+import { attendanceEndpoints, useAttendanceList } from "./use-attendance";
+
+const views = ["all", "today", "month"] as const;
+type View = (typeof views)[number];
+const viewLabels: Record<View, string> = { all: "All Attendance", today: "Today", month: "This Month" };
+
+/** AllAttendanceByUser.js table: client pages of 10 */
+function UserAttendanceTable({ endpoint, enabled = true }: { endpoint: string; enabled?: boolean }) {
+  const { data = [], isLoading } = useAttendanceList(endpoint, enabled);
+  return (
+    <DataTable
+      rows={enabled ? data : []}
+      columns={userAttendanceColumns}
+      rowKey={(row) => row._id}
+      isLoading={enabled && isLoading}
+      pageSize={10}
+    />
+  );
+}
+
+/** Admin: one user's attendance for the current month (GET /api/attendance/{userId}) */
+function MonthByUser({ userId, onUserChange }: { userId: string; onUserChange: (id: string) => void }) {
+  const { data: users = [] } = useResourceList<AttendanceUser>("/api/users");
+  const options = users.map((user) => ({ value: user._id, label: user.email ?? user._id }));
+  return (
+    <>
+      <FieldShell id="month-user" label="User" className="sm:max-w-sm">
+        <Select id="month-user" value={userId} onValueChange={onUserChange} options={options} placeholder="Enter email to filter" />
+      </FieldShell>
+      <UserAttendanceTable endpoint={attendanceEndpoints.month(userId)} enabled={Boolean(userId)} />
+    </>
+  );
+}
+
+/**
+ * /attendance (blueprint §9.3 module 6).
+ * Everyone: today's punch register (AttendanceRegister.js).
+ * Admin (userType "employer"): every record with filters, edit and delete
+ * (attendance/page.js); today's records for everyone and one user's month
+ * (AllAttendanceByUser.js admin / employee endpoints).
+ * Employee: their own records for this month (AllAttendanceByUser.js).
+ */
+export function AttendancePage() {
+  const { user, isAdmin } = useSession();
+  const [query, setQuery] = useQueryStates({
+    view: parseAsStringLiteral(views).withDefault("all"),
+    user: parseAsString.withDefault(""),
+    // the table's own URL keys (src/ui/data-table.tsx), cleared when the view changes
+    q: parseAsString,
+    sort: parseAsString,
+    page: parseAsInteger,
+  });
+  const freshTable = { q: null, sort: null, page: null };
+
+  // Each view has its own table; its search, sort and page start fresh
+  const switchView = (view: View) => void setQuery({ view: view === "all" ? null : view, ...freshTable });
+
+  return (
+    <Page title="Attendance">
+      <PunchRegister userId={user?._id} />
+
+      {isAdmin ? (
+        <>
+          <div role="tablist" aria-label="Attendance views" className="flex w-fit flex-wrap gap-1 rounded-full bg-well p-1">
+            {views.map((view) => (
+              <button
+                key={view}
+                type="button"
+                role="tab"
+                aria-selected={query.view === view}
+                onClick={() => switchView(view)}
+                className={cn(
+                  "h-8 rounded-full px-4 text-xs font-semibold text-ink-2 transition-colors hover:text-ink",
+                  query.view === view && "bg-surface text-ink shadow-sm ring-1 ring-line"
+                )}
+              >
+                {viewLabels[view]}
+              </button>
+            ))}
+          </div>
+
+          {query.view === "all" && <AllAttendance />}
+          {query.view === "today" && <UserAttendanceTable endpoint={attendanceEndpoints.today} />}
+          {query.view === "month" && (
+            <MonthByUser userId={query.user} onUserChange={(id) => void setQuery({ user: id || null, ...freshTable })} />
+          )}
+        </>
+      ) : (
+        <UserAttendanceTable endpoint={attendanceEndpoints.month(user?._id ?? "")} enabled={Boolean(user?._id)} />
+      )}
+    </Page>
+  );
+}

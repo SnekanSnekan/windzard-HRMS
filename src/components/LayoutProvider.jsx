@@ -9,6 +9,8 @@ import axios from "axios";
 import Link from "next/link";
 import Image from "next/image";
 import TanstackProvider from '@/components/TanstackProvider';
+import { demoUser, isDemoMode } from "../lib/demo";
+import { isModernRoute } from "../ui/layout/modern-routes";
 
 import {  Layout } from 'antd';
 
@@ -64,10 +66,6 @@ function LayoutProvider({ children }) {
 
   const pathname = usePathname();
 
-  // Demo mode (NEXT_PUBLIC_DASHBOARD_DEMO=true in .env.local): the mock dashboard
-  // on "/" renders without a session. Off by default; every other page is unchanged.
-  const isDashboardDemo =
-    process.env.NEXT_PUBLIC_DASHBOARD_DEMO === "true" && pathname === "/";
 
   const getCurrentUser = async () => {
     try {
@@ -93,16 +91,23 @@ function LayoutProvider({ children }) {
   
  
   useEffect(() => {
-    if (pathname !== "/login" && pathname !== "/register" && !isDashboardDemo && !currentUser) {
+    // Demo mode (src/lib/demo.js): sign in as the demo user, never show the login page
+    if (isDemoMode) {
+      if (!currentUser) dispatch(SetCurrentUser(demoUser));
+      if (pathname === "/login" || pathname === "/register") router.replace("/dashboard");
+      return;
+    }
+    // "/" is the public marketing page: no session needed
+    if (pathname !== "/" && pathname !== "/login" && pathname !== "/register" && !currentUser) {
       getCurrentUser();
     }
-  }, [pathname]);
+  }, [pathname, currentUser]);
 
 
 
   const admin_items = [
    
-    getItem('Home', '1', <Link href="/" ><CalendarOutlined  /></Link> ),
+    getItem('Home', '1', <Link href="/dashboard" ><CalendarOutlined  /></Link> ),
    
     getItem('Users', '2', <Link href="/allusers" ><CalendarOutlined /></Link>),
    
@@ -195,7 +200,7 @@ function LayoutProvider({ children }) {
 
 
   const employee_items = [
-    getItem('Home', '1', <Link href="/"><CalendarOutlined /></Link> ),
+    getItem('Home', '1', <Link href="/dashboard"><CalendarOutlined /></Link> ),
     getItem('Tasks', '2',  <Link href="/tasks"><CalendarOutlined /></Link> ),
     getItem('Leave Request', '3',  <Link href="/leave-requests"><CalendarOutlined /></Link> ),
     getItem('Payslip Request', '4',  <Link href="/payslip-requests"><CalendarOutlined /></Link> ),
@@ -236,8 +241,11 @@ function LayoutProvider({ children }) {
           {pathname === "/login" || pathname === "/register" ? (
             <div>{children}</div>
           ) : pathname === "/" ? (
-            // The dashboard renders its own shell (src/ui/layout/app-shell.tsx)
-            (currentUser || isDashboardDemo) && children
+            // Public marketing page (src/features/marketing)
+            children
+          ) : isModernRoute(pathname) ? (
+            // Rebuilt screens: shell comes from src/app/(app)/layout.tsx
+            currentUser && children
           ) : (
             currentUser && (
            

@@ -47,7 +47,7 @@ function IconRail({ groups, onLogout }: { groups: NavGroup[]; onLogout: () => vo
   return (
     <div className="flex h-full w-20 shrink-0 flex-col items-center gap-3 py-4">
       <Link
-        href="/"
+        href="/dashboard"
         aria-label="Windzard home"
         className="mb-6 flex size-11 items-center justify-center rounded-full bg-surface shadow-sm ring-1 ring-line"
       >
@@ -116,7 +116,7 @@ function NavPanel({ groups, onNavigate }: { groups: NavGroup[]; onNavigate: () =
 
   return (
     <div className="flex h-full w-56 shrink-0 flex-col bg-canvas pb-6 pr-3">
-      <Link href="/" onClick={onNavigate} className="flex h-18 items-center pl-2">
+      <Link href="/dashboard" onClick={onNavigate} className="flex h-18 items-center pl-2">
         <Image src="/brand/windzard-logo.webp" alt="Windzard" width={104} height={54} priority className="h-auto w-26" />
       </Link>
 

@@ -21,7 +21,7 @@ export type NavGroup = {
 
 // Labels and routes carried over from LayoutProvider.jsx (admin_items / employee_items).
 export const adminNavigation: NavGroup[] = [
-  { id: "home", label: "Home", icon: LayoutDashboard, links: [{ label: "Home", href: "/" }] },
+  { id: "home", label: "Home", icon: LayoutDashboard, links: [{ label: "Home", href: "/dashboard" }] },
   {
     id: "people",
     label: "Users",
@@ -87,7 +87,7 @@ export const adminNavigation: NavGroup[] = [
 ];
 
 export const employeeNavigation: NavGroup[] = [
-  { id: "home", label: "Home", icon: LayoutDashboard, links: [{ label: "Home", href: "/" }] },
+  { id: "home", label: "Home", icon: LayoutDashboard, links: [{ label: "Home", href: "/dashboard" }] },
   { id: "tasks", label: "Tasks", icon: ClipboardList, links: [{ label: "Tasks", href: "/tasks" }] },
   {
     id: "requests",

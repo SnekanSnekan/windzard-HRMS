@@ -1,0 +1,331 @@
+"use client";
+
+import { useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { Select as BaseSelect } from "@base-ui/react/select";
+import { Check, ChevronDown, FileText, Loader2, Paperclip, UploadCloud, X } from "lucide-react";
+
+import { cn } from "@/lib/cn";
+import { notify } from "@/lib/toast";
+import { fileLabel, uploadFiles } from "@/lib/uploads";
+import { kinds, type FieldKind } from "@/fields/kinds";
+
+/*
+ * antdOverride.css forces `input, select { height; width; padding-left }` with
+ * !important while legacy CSS is loaded, so every control draws its chrome on a
+ * wrapper and keeps the native element transparent.
+ */
+const chrome =
+  "flex min-h-10 w-full items-center rounded-xl bg-surface px-3 text-[13px] ring-1 ring-line transition-shadow focus-within:ring-2 focus-within:ring-brand-100 has-[[aria-invalid=true]]:ring-brand";
+
+/* ---------- field shell: label, hint, error ---------- */
+
+type FieldShellProps = {
+  id: string;
+  label: ReactNode;
+  required?: boolean;
+  error?: string;
+  hint?: ReactNode;
+  className?: string;
+  children: ReactNode;
+};
+
+export function FieldShell({ id, label, required, error, hint, className, children }: FieldShellProps) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      <label htmlFor={id} className="text-xs font-medium text-ink-2">
+        {label}
+        {required && <span className="ml-0.5 text-brand">*</span>}
+      </label>
+      {children}
+      {error ? (
+        <p id={`${id}-error`} className="text-xs text-brand">
+          {error}
+        </p>
+      ) : hint ? (
+        <p className="text-xs text-muted">{hint}</p>
+      ) : null}
+    </div>
+  );
+}
+
+/* ---------- text input (FFR-aware) ---------- */
+
+type TextInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value" | "type"> & {
+  kind: FieldKind;
+  value: string;
+  onValueChange: (value: string) => void;
+  invalid?: boolean;
+};
+
+export function TextInput({ kind, value, onValueChange, invalid, className, id, ...props }: TextInputProps) {
+  const rule = kinds[kind];
+  return (
+    <div className={cn(chrome, className)}>
+      <input
+        id={id}
+        type={rule.type}
+        inputMode={rule.inputMode}
+        // With a filter, cap after filtering so a pasted "98765-43210" keeps all 10 digits
+        maxLength={rule.filter ? undefined : rule.maxLength}
+        value={value}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-error` : undefined}
+        onChange={(event) => {
+          const raw = event.target.value;
+          const next = rule.filter ? rule.filter(raw).slice(0, rule.maxLength) : raw;
+          onValueChange(next);
+        }}
+        className="min-w-0 flex-1 border-0 bg-transparent py-2 text-ink outline-none placeholder:text-subtle"
+        {...props}
+      />
+    </div>
+  );
+}
+
+/* ---------- textarea ---------- */
+
+type TextAreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value"> & {
+  value: string;
+  onValueChange: (value: string) => void;
+  invalid?: boolean;
+};
+
+export function TextArea({ value, onValueChange, invalid, className, ...props }: TextAreaProps) {
+  return (
+    <textarea
+      value={value}
+      aria-invalid={invalid || undefined}
+      maxLength={kinds.notes.maxLength}
+      onChange={(event) => onValueChange(event.target.value)}
+      className={cn(
+        "min-h-24 w-full rounded-xl bg-surface px-3 py-2 text-[13px] text-ink outline-none ring-1 ring-line placeholder:text-subtle focus:ring-2 focus:ring-brand-100 aria-invalid:ring-brand",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
+/* ---------- select (Base UI) ---------- */
+
+export type SelectOption = { value: string; label: string };
+
+type SelectProps = {
+  id: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  options: SelectOption[];
+  placeholder?: string;
+  invalid?: boolean;
+  disabled?: boolean;
+  className?: string;
+};
+
+export function Select({ id, value, onValueChange, options, placeholder = "Select", invalid, disabled, className }: SelectProps) {
+  const selected = options.find((option) => option.value === value);
+  return (
+    <BaseSelect.Root
+      value={value || null}
+      onValueChange={(next) => onValueChange((next as string | null) ?? "")}
+      disabled={disabled}
+    >
+      <BaseSelect.Trigger
+        id={id}
+        aria-invalid={invalid || undefined}
+        className={cn(chrome, "justify-between gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-100 aria-invalid:ring-brand data-[disabled]:opacity-50 data-[popup-open]:ring-2 data-[popup-open]:ring-brand-100", className)}
+      >
+        <BaseSelect.Value className={cn("truncate", !selected && "text-subtle")}>
+          {() => selected?.label ?? placeholder}
+        </BaseSelect.Value>
+        <BaseSelect.Icon className="text-muted">
+          <ChevronDown size={14} />
+        </BaseSelect.Icon>
+      </BaseSelect.Trigger>
+      <BaseSelect.Portal>
+        <BaseSelect.Positioner sideOffset={6} alignItemWithTrigger={false} className="z-[60] outline-none">
+          <BaseSelect.Popup className="wz-app max-h-72 min-w-[var(--anchor-width)] overflow-y-auto rounded-2xl bg-surface p-1 text-[13px] shadow-xl ring-1 ring-line">
+            {options.length === 0 && <p className="px-3 py-2 text-muted">No options</p>}
+            {options.map((option) => (
+              <BaseSelect.Item
+                key={option.value}
+                value={option.value}
+                className="flex cursor-default items-center justify-between gap-3 rounded-xl px-3 py-2 outline-none data-[highlighted]:bg-well data-[selected]:font-medium"
+              >
+                <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
+                <BaseSelect.ItemIndicator>
+                  <Check size={14} className="text-brand" />
+                </BaseSelect.ItemIndicator>
+              </BaseSelect.Item>
+            ))}
+          </BaseSelect.Popup>
+        </BaseSelect.Positioner>
+      </BaseSelect.Portal>
+    </BaseSelect.Root>
+  );
+}
+
+/* ---------- multi select (antd Select mode="multiple") ---------- */
+
+type MultiSelectProps = Omit<SelectProps, "value" | "onValueChange"> & {
+  value: string[];
+  onValueChange: (value: string[]) => void;
+};
+
+export function MultiSelect({ id, value, onValueChange, options, placeholder = "Select", invalid, disabled, className }: MultiSelectProps) {
+  const labels = value.map((item) => options.find((option) => option.value === item)?.label ?? item);
+  return (
+    <BaseSelect.Root multiple value={value} onValueChange={(next) => onValueChange((next as string[]) ?? [])} disabled={disabled}>
+      <BaseSelect.Trigger
+        id={id}
+        aria-invalid={invalid || undefined}
+        className={cn(chrome, "h-auto min-h-10 justify-between gap-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-100 aria-invalid:ring-brand data-[disabled]:opacity-50 data-[popup-open]:ring-2 data-[popup-open]:ring-brand-100", className)}
+      >
+        <BaseSelect.Value className="flex min-w-0 flex-wrap gap-1">
+          {() =>
+            labels.length === 0 ? (
+              <span className="text-subtle">{placeholder}</span>
+            ) : (
+              labels.map((label, index) => (
+                <span key={`${label}-${index}`} className="rounded-full bg-well px-2 py-0.5 text-xs text-ink">
+                  {label}
+                </span>
+              ))
+            )
+          }
+        </BaseSelect.Value>
+        <BaseSelect.Icon className="shrink-0 text-muted">
+          <ChevronDown size={14} />
+        </BaseSelect.Icon>
+      </BaseSelect.Trigger>
+      <BaseSelect.Portal>
+        <BaseSelect.Positioner sideOffset={6} alignItemWithTrigger={false} className="z-[60] outline-none">
+          <BaseSelect.Popup className="wz-app max-h-72 min-w-[var(--anchor-width)] overflow-y-auto rounded-2xl bg-surface p-1 text-[13px] shadow-xl ring-1 ring-line">
+            {options.length === 0 && <p className="px-3 py-2 text-muted">No options</p>}
+            {options.map((option) => (
+              <BaseSelect.Item
+                key={option.value}
+                value={option.value}
+                className="flex cursor-default items-center justify-between gap-3 rounded-xl px-3 py-2 outline-none data-[highlighted]:bg-well data-[selected]:font-medium"
+              >
+                <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
+                <BaseSelect.ItemIndicator>
+                  <Check size={14} className="text-brand" />
+                </BaseSelect.ItemIndicator>
+              </BaseSelect.Item>
+            ))}
+          </BaseSelect.Popup>
+        </BaseSelect.Positioner>
+      </BaseSelect.Portal>
+    </BaseSelect.Root>
+  );
+}
+
+/* ---------- files (antd Upload.Dragger → uploaded URLs) ---------- */
+
+type FileFieldProps = {
+  id: string;
+  value: string[];
+  onValueChange: (value: string[]) => void;
+  /** verbatim dragger text from the legacy form */
+  prompt?: string;
+  multiple?: boolean;
+  invalid?: boolean;
+};
+
+/** Uploads as soon as files are picked, so the form value is always a list of URLs. */
+export function FileField({ id, value, onValueChange, prompt = "Click To Upload or Drag Your Files Here", multiple = true, invalid }: FileFieldProps) {
+  const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+
+  const add = async (list: FileList | null) => {
+    const picked = Array.from(list ?? []);
+    if (picked.length === 0) return;
+    setUploading(true);
+    try {
+      const urls = await uploadFiles(multiple ? picked : picked.slice(0, 1));
+      onValueChange(multiple ? [...value, ...urls] : urls);
+    } catch (error) {
+      notify.error(error);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label
+        htmlFor={id}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          void add(event.dataTransfer.files);
+        }}
+        aria-invalid={invalid || undefined}
+        className={cn(
+          "flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-subtle bg-canvas px-4 py-6 text-center text-[13px] text-ink-2 transition-colors hover:border-brand aria-invalid:border-brand",
+          dragging && "border-brand bg-brand-50"
+        )}
+      >
+        {uploading ? <Loader2 size={18} className="animate-spin text-brand" /> : <UploadCloud size={18} className="text-muted" />}
+        <span>{uploading ? "Uploading…" : prompt}</span>
+        <input
+          id={id}
+          type="file"
+          multiple={multiple}
+          className="sr-only"
+          onChange={(event) => {
+            void add(event.target.files);
+            event.target.value = "";
+          }}
+        />
+      </label>
+      {value.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {value.map((url, index) => (
+            <li key={url} className="flex items-center gap-1.5 rounded-full bg-well py-1 pl-3 pr-1 text-xs">
+              <Paperclip size={12} className="text-muted" />
+              <a href={url} target="_blank" rel="noopener noreferrer" className="max-w-40 truncate text-ink hover:text-brand">
+                {fileLabel(url, index)}
+              </a>
+              <button
+                type="button"
+                aria-label="Remove file"
+                onClick={() => onValueChange(value.filter((item) => item !== url))}
+                className="flex size-5 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-brand"
+              >
+                <X size={12} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Table cell for stored file URLs (legacy "Files" column: one icon per file). */
+export function FileLinks({ files }: { files?: string[] | null }) {
+  if (!files?.length) return <span className="text-subtle">-</span>;
+  return (
+    <span className="flex flex-wrap gap-1">
+      {files.map((url, index) => (
+        <a
+          key={`${url}-${index}`}
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          download
+          title={fileLabel(url, index)}
+          className="flex size-7 items-center justify-center rounded-full bg-well text-ink-2 hover:bg-brand-50 hover:text-brand"
+        >
+          <FileText size={13} />
+        </a>
+      ))}
+    </span>
+  );
+}

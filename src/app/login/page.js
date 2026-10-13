@@ -20,7 +20,7 @@ function Login() {
      dispatch(SetLoading(true));
       const response = await axios.post("/api/users/login", values);
       message.success(response.data.message);
-      router.push("/");
+      router.push("/dashboard");
     } catch (error) {
       message.error(error.response.data.message || error.message);
     } finally {

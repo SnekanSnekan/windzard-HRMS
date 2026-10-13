@@ -1,0 +1,42 @@
+import { isDemoMode } from "@/lib/demo";
+import { handleMockRequest } from "@/mocks/server";
+
+/** Every API route answers `{ message, data }` (blueprint §7). */
+export type Envelope<T> = { message?: string; data: T };
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+type Method = "GET" | "POST" | "PUT" | "DELETE";
+
+/**
+ * Small typed client over fetch (blueprint §4b: axios is removed).
+ * In demo mode every call is answered by the in-memory mock server, so the
+ * deployed demo works without a database.
+ */
+async function request<T>(method: Method, url: string, body?: unknown): Promise<Envelope<T>> {
+  if (isDemoMode) return handleMockRequest<T>(method, url, body);
+
+  const response = await fetch(url, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const payload = (await response.json().catch(() => ({}))) as Partial<Envelope<T>>;
+  if (!response.ok) {
+    throw new ApiError(payload.message ?? "Something went wrong", response.status);
+  }
+  return payload as Envelope<T>;
+}
+
+export const http = {
+  get: <T>(url: string) => request<T>("GET", url),
+  post: <T>(url: string, body: unknown) => request<T>("POST", url, body),
+  put: <T>(url: string, body: unknown) => request<T>("PUT", url, body),
+  delete: <T>(url: string, body?: unknown) => request<T>("DELETE", url, body),
+};

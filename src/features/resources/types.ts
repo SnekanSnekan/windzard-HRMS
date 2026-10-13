@@ -1,0 +1,98 @@
+import type { ReactNode } from "react";
+
+import type { FieldKind } from "@/fields/kinds";
+import type { SessionUser } from "@/queries/dashboard";
+import type { TableColumn } from "@/ui/data-table";
+import type { SelectOption } from "@/ui/form-controls";
+import type { Doc } from "./use-resource";
+
+/** string for every kind except multiselect/files, which hold string[] */
+export type FormValue = string | string[];
+export type FormValues = Record<string, FormValue>;
+
+/** Read one value as a string (array kinds are joined) */
+export const str = (value: FormValue | undefined) => (Array.isArray(value) ? value.join(",") : (value ?? ""));
+
+export type OptionSource = {
+  /** API list to read options from (shares the cache with that resource's page) */
+  endpoint: string;
+  value: (doc: Doc) => string;
+  label: (doc: Doc) => string;
+  /** keep only some documents (e.g. active employees) */
+  filter?: (doc: Doc) => boolean;
+};
+
+/** Who is looking at the screen (LayoutProvider's current user) */
+export type Session = { user: SessionUser; isAdmin: boolean };
+
+export type FieldConfig = {
+  name: string;
+  /** Label carried byte-for-byte from the legacy form (ICPR) */
+  label: string;
+  kind: FieldKind;
+  required?: boolean;
+  requiredMessage?: string;
+  placeholder?: string;
+  /** select/multiselect options from an API list */
+  options?: OptionSource;
+  /** select/multiselect options fixed in the legacy form */
+  choices?: SelectOption[];
+  /** Grid width out of 12 (legacy antd Col span) */
+  span?: 3 | 4 | 6 | 8 | 12;
+  multiline?: boolean;
+  /** textarea rows (legacy TextArea rows) */
+  rows?: number;
+  /** files: verbatim Upload.Dragger text */
+  prompt?: string;
+  /** files: single file only */
+  single?: boolean;
+  /** hide the field for some values or users (e.g. admin-only fields) */
+  hidden?: (values: FormValues, session: Session) => boolean;
+  disabled?: boolean;
+  /** text shown under the field */
+  hint?: string;
+};
+
+/**
+ * One config per CRUD screen. Strings marked "verbatim" are carried from the
+ * legacy screen byte-for-byte, typos and double spaces included.
+ */
+export type ResourceConfig<T extends Doc = Doc> = {
+  endpoint: string;
+  /** Page title (the sidebar label) */
+  title: string;
+  description?: string;
+  /** verbatim "Add …" button label */
+  addLabel: string;
+  /** verbatim modal titles */
+  modalTitle: { create: string; update: string };
+  modalSize?: "md" | "lg" | "xl";
+  columns: TableColumn<T>[];
+  fields: FieldConfig[];
+  searchPlaceholder?: string;
+  /** Record → form values (default: string fields as-is, populated refs → their _id) */
+  toFormValues?: (record: T) => FormValues;
+  /** Form values → request body; the default is the values plus `_id` on update */
+  toPayload?: (values: FormValues, record: T | null, session: Session) => Record<string, unknown> | Promise<Record<string, unknown>>;
+  /** GET path for the list when it differs from `endpoint` (mutations always use `endpoint`) */
+  listEndpoint?: string | ((session: Session) => string);
+  /** narrow the list for this user (e.g. employees see their own requests) */
+  selectRows?: (rows: T[], session: Session) => T[];
+  /** which buttons this user gets (default: all) */
+  can?: (session: Session) => { create?: boolean; update?: boolean; delete?: boolean };
+  /** extra per-row buttons, rendered before Edit/Delete */
+  rowActions?: (row: T, session: Session) => ReactNode;
+  /** extra header buttons, rendered before "Add …" */
+  headerActions?: (session: Session) => ReactNode;
+  /** content between the header and the table (stats, filters) */
+  above?: (rows: T[], session: Session) => ReactNode;
+  /** verbatim delete confirm (shared legacy default below) */
+  deleteConfirm?: { title: string; okText: string; cancelText: string };
+  emptyText?: ReactNode;
+};
+
+export const legacyDeleteConfirm = {
+  title: "Are you sure you want to delete this record?",
+  okText: "Yes",
+  cancelText: "No",
+};

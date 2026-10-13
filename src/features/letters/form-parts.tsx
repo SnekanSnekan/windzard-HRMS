@@ -1,0 +1,159 @@
+"use client";
+
+import { useForm } from "@tanstack/react-form";
+import { z } from "zod";
+
+import { cn } from "@/lib/cn";
+import { arrayKinds, fieldSchema, normaliseValue } from "@/fields/kinds";
+import { FieldControl } from "@/features/resources/resource-form";
+import type { FieldConfig, FormValue, FormValues } from "@/features/resources/types";
+import { useResourceList } from "@/features/resources/use-resource";
+import { FieldShell, Select, TextInput, type SelectOption } from "@/ui/form-controls";
+import { refId, type LetterUser } from "./lib";
+
+/*
+ * The letter forms are more than config CRUD: picking a User fills read-only
+ * copies of that user's details (legacy `form.setFieldsValue(user)`), and the
+ * Relieved Date rule depends on the letter type. So they are custom forms built
+ * from the kit's FieldControl / FieldShell on TanStack Form + zod.
+ */
+
+const spans = { 3: "sm:col-span-3", 4: "sm:col-span-4", 6: "sm:col-span-6", 8: "sm:col-span-8", 12: "sm:col-span-12" };
+export const spanClass = (span: FieldConfig["span"]) => cn("sm:col-span-12", spans[span ?? 12]);
+
+const emptyValue = (field: FieldConfig): FormValue => (arrayKinds.has(field.kind) ? [] : "");
+
+/** zod check of the given fields; returns TanStack Form field errors */
+function validate(fields: FieldConfig[], values: FormValues) {
+  const schema = z.object(
+    Object.fromEntries(fields.map((field) => [field.name, fieldSchema(field.kind, Boolean(field.required), field.requiredMessage)]))
+  );
+  const result = schema.safeParse(values);
+  if (result.success) return undefined;
+  return { fields: Object.fromEntries(result.error.issues.map((issue) => [String(issue.path[0]), issue.message])) };
+}
+
+/**
+ * @param fields the editable fields, given the current values (rules may depend on them)
+ * @param onSubmit receives the values normalised once, at submit (FFR)
+ */
+export function useLetterForm(
+  initialValues: FormValues,
+  fields: (values: FormValues) => FieldConfig[],
+  onSubmit: (values: FormValues) => Promise<unknown>
+) {
+  return useForm({
+    defaultValues: initialValues,
+    validators: { onSubmit: ({ value }) => validate(fields(value), value) },
+    onSubmit: async ({ value }) => {
+      const normalised: FormValues = { ...value };
+      for (const field of fields(value)) normalised[field.name] = normaliseValue(field.kind, value[field.name] ?? emptyValue(field));
+      await onSubmit(normalised);
+    },
+  });
+}
+
+export type LetterForm = ReturnType<typeof useLetterForm>;
+
+function errorText(errors: unknown[]) {
+  const first = errors.find(Boolean);
+  if (!first) return undefined;
+  return typeof first === "string" ? first : (first as { message?: string }).message;
+}
+
+/** One editable field of a letter form */
+export function LetterField({
+  form,
+  field: config,
+  onPicked,
+}: {
+  form: LetterForm;
+  field: FieldConfig;
+  /** side effect after the value changes (e.g. copy the picked user's details) */
+  onPicked?: (value: string) => void;
+}) {
+  return (
+    <form.Field name={config.name}>
+      {(field) => {
+        const error = errorText(field.state.meta.errors);
+        return (
+          <FieldShell id={`field-${config.name}`} label={config.label} required={config.required} error={error} className={spanClass(config.span)}>
+            <FieldControl
+              field={config}
+              value={field.state.value ?? emptyValue(config)}
+              onChange={(value) => {
+                field.handleChange(value);
+                if (typeof value === "string") onPicked?.(value);
+              }}
+              onBlur={field.handleBlur}
+              invalid={Boolean(error)}
+            />
+          </FieldShell>
+        );
+      }}
+    </form.Field>
+  );
+}
+
+/** Read-only copy of one detail of the picked user (legacy disabled Input) */
+export function MirrorInput({ name, label, value, kind = "text" }: { name: string; label: string; value: string; kind?: "text" | "date" }) {
+  return (
+    <FieldShell id={`mirror-${name}`} label={label} className={spanClass(3)}>
+      <TextInput id={`mirror-${name}`} kind={kind} value={value} onValueChange={() => undefined} disabled />
+    </FieldShell>
+  );
+}
+
+/** Read-only select copy (legacy disabled Select: Title, Role) */
+export function MirrorSelect({ name, label, value, options }: { name: string; label: string; value: string; options: SelectOption[] }) {
+  return (
+    <FieldShell id={`mirror-${name}`} label={label} className={spanClass(3)}>
+      <Select id={`mirror-${name}`} value={value} onValueChange={() => undefined} options={options} placeholder="" disabled />
+    </FieldShell>
+  );
+}
+
+/* ---------- verbatim option lists ---------- */
+
+export const titleChoices: SelectOption[] = [
+  { value: "null", label: "Select One" },
+  { value: "mr", label: " Mr" },
+  { value: "mrs", label: " Mrs" },
+  { value: "miss", label: " Miss" },
+  { value: "ms", label: " Ms" },
+];
+
+export const roleChoices: SelectOption[] = [
+  { value: "null", label: "Select One" },
+  { value: "owner", label: " Owner" },
+  { value: "manager", label: " Manager" },
+  { value: "employee", label: " Employee" },
+];
+
+/** User / Signed By pickers: GET /api/users/allusers, label = email */
+export const userField = (name: string, label: string): FieldConfig => ({
+  name,
+  label,
+  kind: "select",
+  placeholder: "Select a User",
+  options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: (doc) => String(doc.email ?? "") },
+});
+
+/**
+ * The users list (shared cache with the pickers) and the details shown for a
+ * picked user: the users list entry, over the record's own populated user.
+ */
+export function useUserDetails(recordUser: LetterUser | null | undefined) {
+  const { data = [] } = useResourceList<LetterUser>("/api/users/allusers");
+  const findUser = (id: string) => data.find((user) => user._id === id);
+  const details = (id: string): LetterUser | null => {
+    const listed = findUser(id);
+    const own = id && recordUser && id === refId(recordUser) ? recordUser : null;
+    return listed || own ? ({ ...own, ...listed } as LetterUser) : null;
+  };
+  return { findUser, details };
+}
+
+/** Empty strings become "not sent" (refs) or null (dates), never a value Mongoose cannot cast */
+export const refOrUndefined = (value: FormValue | undefined) => (typeof value === "string" && value ? value : undefined);
+export const dateOrNull = (value: FormValue | undefined) => (typeof value === "string" && value ? value : null);

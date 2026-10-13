@@ -15,6 +15,8 @@ import type {
   Task,
 } from "@/queries/dashboard";
 
+import { demoUser } from "@/lib/demo";
+
 const DAY = 24 * 60 * 60 * 1000;
 
 /* deterministic pseudo-random, so the demo looks the same on every load */
@@ -22,12 +24,8 @@ let seed = 20261013;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const pick = <T,>(items: T[], skew = 1) => items[Math.floor(random() ** skew * items.length)];
 
-export const mockCurrentUser: SessionUser = {
-  _id: "mock-admin",
-  firstName: "Demo",
-  lastName: "Admin",
-  userType: "employer",
-};
+// Same identity the app signs in with in demo mode
+export const mockCurrentUser: SessionUser = demoUser;
 
 export const mockRecruiters: PersonRef[] = [
   ["rec-arun", "Arun", "Kumar"],

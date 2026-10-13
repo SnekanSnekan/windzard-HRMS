@@ -1,0 +1,268 @@
+"use client";
+
+import { useMemo, type ReactNode } from "react";
+import {
+  columnFilteringFeature,
+  createColumnHelper,
+  createFilteredRowModel,
+  createPaginatedRowModel,
+  createSortedRowModel,
+  filterFn_includesString,
+  globalFilteringFeature,
+  rowPaginationFeature,
+  rowSortingFeature,
+  sortFn_alphanumeric,
+  tableFeatures,
+  useTable,
+  type ColumnDef,
+  type PaginationState,
+  type SortingState,
+  type Updater,
+} from "@tanstack/react-table";
+import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Search } from "lucide-react";
+
+import { cn } from "@/lib/cn";
+
+/*
+ * House data table (blueprint §9.1): TanStack Table v9 with client-side search,
+ * sort and pagination. Search, sort and page live in the URL (nuqs) so a
+ * filtered view can be shared and survives a reload.
+ */
+
+const features = tableFeatures({
+  rowSortingFeature,
+  columnFilteringFeature,
+  globalFilteringFeature,
+  rowPaginationFeature,
+  sortedRowModel: createSortedRowModel(),
+  filteredRowModel: createFilteredRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+  sortFns: { alphanumeric: sortFn_alphanumeric },
+  filterFns: { includesString: filterFn_includesString },
+});
+
+type Row = Record<string, unknown>;
+
+export type TableColumn<T> = {
+  id: string;
+  /** Column title, carried verbatim from the legacy table */
+  header: string;
+  /** Plain value used for display, sorting and search */
+  value?: (row: T) => string | number | null | undefined;
+  /** Custom cell; defaults to `value` */
+  cell?: (row: T) => ReactNode;
+  sortable?: boolean;
+  /** Included in the search box (default: true when `value` is set) */
+  searchable?: boolean;
+  className?: string;
+};
+
+type DataTableProps<T> = {
+  rows: T[];
+  columns: TableColumn<T>[];
+  rowKey: (row: T) => string;
+  isLoading?: boolean;
+  /** Prefix S.No column, as every legacy list had (index + 1 across pages) */
+  serialNumber?: boolean;
+  actions?: (row: T) => ReactNode;
+  searchPlaceholder?: string;
+  emptyText?: string;
+  pageSize?: number;
+  toolbar?: ReactNode;
+};
+
+const helper = createColumnHelper<typeof features, Row>();
+const EMPTY: Row[] = [];
+
+export function DataTable<T>({
+  rows,
+  columns,
+  rowKey,
+  isLoading,
+  serialNumber = true,
+  actions,
+  searchPlaceholder = "Search",
+  emptyText = "No records yet.",
+  pageSize = 25,
+  toolbar,
+}: DataTableProps<T>) {
+  const [query, setQuery] = useQueryStates({
+    q: parseAsString.withDefault(""),
+    sort: parseAsString.withDefault(""),
+    page: parseAsInteger.withDefault(1),
+  });
+
+  const tableColumns = useMemo(
+    () =>
+      columns.map((column) =>
+        helper.accessor((row) => column.value?.(row as T) ?? "", {
+          id: column.id,
+          header: column.header,
+          enableSorting: Boolean(column.sortable && column.value),
+          enableGlobalFilter: column.searchable ?? Boolean(column.value),
+          sortFn: "alphanumeric",
+          sortUndefined: "last",
+        })
+      ) as ColumnDef<typeof features, Row>[],
+    [columns]
+  );
+
+  const sorting: SortingState = query.sort
+    ? [{ id: query.sort.replace(/\.(asc|desc)$/, ""), desc: query.sort.endsWith(".desc") }]
+    : [];
+  const pagination: PaginationState = { pageIndex: Math.max(0, query.page - 1), pageSize };
+
+  const apply = <S,>(updater: Updater<S>, current: S) =>
+    typeof updater === "function" ? (updater as (old: S) => S)(current) : updater;
+
+  const table = useTable({
+    features,
+    columns: tableColumns,
+    data: (rows as Row[]) ?? EMPTY,
+    state: { sorting, pagination, globalFilter: query.q },
+    onSortingChange: (updater) => {
+      const [next] = apply(updater, sorting);
+      void setQuery({ sort: next ? `${next.id}.${next.desc ? "desc" : "asc"}` : null, page: null });
+    },
+    onPaginationChange: (updater) => {
+      const next = apply(updater, pagination);
+      void setQuery({ page: next.pageIndex === 0 ? null : next.pageIndex + 1 });
+    },
+    onGlobalFilterChange: (updater) => {
+      const next = apply(updater, query.q);
+      void setQuery({ q: next || null, page: null });
+    },
+    globalFilterFn: "includesString",
+    autoResetPageIndex: false,
+  });
+
+  const headerGroup = table.getHeaderGroups()[0];
+  const pageRows = table.getRowModel().rows;
+  const filteredCount = table.getFilteredRowModel().rows.length;
+  const pageCount = Math.max(1, table.getPageCount());
+  const firstIndex = pagination.pageIndex * pageSize;
+  const columnCount = columns.length + (serialNumber ? 1 : 0) + (actions ? 1 : 0);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex h-10 w-full items-center gap-2 rounded-full bg-surface pl-4 pr-3 ring-1 ring-line focus-within:ring-2 focus-within:ring-brand-100 sm:w-72">
+          <Search size={15} className="shrink-0 text-muted" />
+          <span className="sr-only">Search</span>
+          <input
+            type="search"
+            value={query.q}
+            onChange={(event) => table.setGlobalFilter(event.target.value)}
+            placeholder={searchPlaceholder}
+            className="min-w-0 flex-1 border-0 bg-transparent text-[13px] outline-none placeholder:text-subtle"
+          />
+        </label>
+        {toolbar}
+        <p className="ml-auto text-xs text-muted">
+          {isLoading ? "Loading…" : `${filteredCount} record${filteredCount === 1 ? "" : "s"}`}
+        </p>
+      </div>
+
+      <div className="overflow-x-auto rounded-2xl ring-1 ring-line">
+        <table data-wz className="w-full min-w-[40rem] border-separate border-spacing-0 text-left text-[13px]">
+          <thead className="bg-well text-xs text-muted">
+            <tr>
+              {serialNumber && <th className="w-16 px-4 py-3 font-medium">S.No</th>}
+              {headerGroup.headers.map((header, index) => {
+                const column = columns[index];
+                const sorted = header.column.getIsSorted();
+                const SortIcon = sorted === "asc" ? ArrowUp : sorted === "desc" ? ArrowDown : ChevronsUpDown;
+                return (
+                  <th
+                    key={header.id}
+                    aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
+                    className={cn("px-4 py-3 font-medium", column.className)}
+                  >
+                    {header.column.getCanSort() ? (
+                      <button
+                        type="button"
+                        onClick={header.column.getToggleSortingHandler()}
+                        className="inline-flex items-center gap-1 hover:text-ink"
+                      >
+                        {column.header}
+                        <SortIcon size={12} className={sorted ? "text-brand" : ""} />
+                      </button>
+                    ) : (
+                      column.header
+                    )}
+                  </th>
+                );
+              })}
+              {actions && <th className="w-28 px-4 py-3 text-right font-medium">Action</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {isLoading &&
+              Array.from({ length: 4 }, (_, index) => (
+                <tr key={`skeleton-${index}`}>
+                  <td colSpan={columnCount} className="border-t border-line px-4 py-3.5">
+                    <span className="block h-3 w-2/3 animate-pulse rounded-full bg-well" />
+                  </td>
+                </tr>
+              ))}
+
+            {!isLoading &&
+              pageRows.map((row, index) => {
+                const original = row.original as T;
+                return (
+                  <tr key={rowKey(original)} className="hover:bg-canvas">
+                    {serialNumber && <td className="border-t border-line px-4 py-3 text-muted">{firstIndex + index + 1}</td>}
+                    {columns.map((column) => (
+                      <td key={column.id} className={cn("border-t border-line px-4 py-3", column.className)}>
+                        {column.cell ? column.cell(original) : (column.value?.(original) ?? "")}
+                      </td>
+                    ))}
+                    {actions && (
+                      <td className="border-t border-line px-4 py-2">
+                        <div className="flex justify-end gap-1.5">{actions(original)}</div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+
+            {!isLoading && pageRows.length === 0 && (
+              <tr>
+                <td colSpan={columnCount} className="border-t border-line px-4 py-12 text-center text-muted">
+                  {query.q ? "No matching records." : emptyText}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {pageCount > 1 && (
+        <nav aria-label="Pagination" className="flex items-center justify-end gap-2 text-xs text-ink-2">
+          <span>
+            Page {pagination.pageIndex + 1} of {pageCount}
+          </span>
+          <button
+            type="button"
+            aria-label="Previous page"
+            disabled={!table.getCanPreviousPage()}
+            onClick={() => table.previousPage()}
+            className="flex size-8 items-center justify-center rounded-full ring-1 ring-line hover:ring-brand disabled:opacity-40"
+          >
+            <ChevronLeft size={14} />
+          </button>
+          <button
+            type="button"
+            aria-label="Next page"
+            disabled={!table.getCanNextPage()}
+            onClick={() => table.nextPage()}
+            className="flex size-8 items-center justify-center rounded-full ring-1 ring-line hover:ring-brand disabled:opacity-40"
+          >
+            <ChevronRight size={14} />
+          </button>
+        </nav>
+      )}
+    </div>
+  );
+}

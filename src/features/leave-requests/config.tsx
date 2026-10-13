@@ -1,0 +1,144 @@
+/**
+ * Leave requests (blueprint §9.3, module 7). Strings in quotes are carried
+ * byte-for-byte from leave-requests/page.js and LeaveRequestForm.js (ICPR),
+ * including "EndD ate" and the leading/trailing spaces in column titles.
+ */
+import { format, isValid, parseISO } from "date-fns";
+
+import { cn } from "@/lib/cn";
+import { str, type FormValues, type ResourceConfig } from "@/features/resources/types";
+import type { Doc } from "@/features/resources/use-resource";
+
+type Person = { _id: string; firstName?: string; lastName?: string; email?: string };
+
+export type LeaveRequest = Doc & {
+  requestedBy?: Person | null;
+  approvedBy?: Person | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  reason?: string;
+  approvalStatus?: string;
+  approvalRemarks?: string;
+};
+
+const toDate = (value: unknown) => {
+  if (typeof value !== "string" || !value) return null;
+  const date = parseISO(value);
+  return isValid(date) ? date : null;
+};
+
+/** helpers getDateMonthYearFormat: moment "DD - MMMM - YYYY"; a missing date shows "-" (ledger #44) */
+const formatDayMonthYear = (value: unknown) => {
+  const date = toDate(value);
+  return date ? format(date, "dd - MMMM - yyyy") : "-";
+};
+
+/**
+ * Value for the datetime-local inputs, in local time. (The legacy form sliced
+ * the UTC ISO string, so every save shifted the dates by the UTC offset.)
+ */
+const toDateTimeInput = (value: unknown) => {
+  const date = toDate(value);
+  return date ? format(date, "yyyy-MM-dd'T'HH:mm") : "";
+};
+
+/** Badge: 'yes' → Approved, 'no' → Not Approved, anything else → In Processing */
+function ApprovalBadge({ value }: { value?: string }) {
+  const [label, dot] =
+    value === "yes"
+      ? ["Approved", "bg-emerald-500"]
+      : value === "no"
+        ? ["Not Approved", "bg-brand"]
+        : ["In Processing", "animate-pulse bg-sky-500"];
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap">
+      <span className={cn("size-1.5 rounded-full", dot)} aria-hidden="true" />
+      {label}
+    </span>
+  );
+}
+
+const approvalLabel = (value?: string) => (value === "yes" ? "Approved" : value === "no" ? "Not Approved" : "In Processing");
+
+/** Leaves out empty values, as the legacy form did for fields nobody touched */
+const filled = (entries: [string, string][]) => Object.fromEntries(entries.filter(([, value]) => value !== ""));
+
+/** Admin ("employer") and employee screens differ in endpoint, one column and the delete button. */
+export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveRequest> {
+  return {
+    endpoint: "/api/leave-requests",
+    // Employees read their own requests: GET /api/leave-requests/{userId}
+    listEndpoint: (session) => (session.isAdmin ? "/api/leave-requests" : `/api/leave-requests/${session.user._id}`),
+    title: isAdmin ? "Leave Requests" : "Leave Request",
+    addLabel: "Add Leave Request",
+    modalTitle: { create: "Create Leave Request", update: "Update Leave Request" },
+    modalSize: "xl",
+    columns: [
+      { id: "requestedBy", header: "Requested User", value: (row) => row.requestedBy?.email },
+      { id: "startDate", header: "Start Date ", value: (row) => formatDayMonthYear(row.startDate), className: "whitespace-nowrap" },
+      { id: "endDate", header: "EndD ate", value: (row) => formatDayMonthYear(row.endDate), className: "whitespace-nowrap" },
+      { id: "reason", header: "Reason", value: (row) => row.reason },
+      // admin columns show the approver's email, staff columns the first name
+      {
+        id: "approvedBy",
+        header: " Approved By",
+        value: (row) => (isAdmin ? row.approvedBy?.email : row.approvedBy?.firstName) || "Nil",
+      },
+      { id: "approvalRemarks", header: " Approval Remarks", value: (row) => row.approvalRemarks || "Nil" },
+      {
+        id: "approvalStatus",
+        header: "Approval Status",
+        value: (row) => approvalLabel(row.approvalStatus),
+        cell: (row) => <ApprovalBadge value={row.approvalStatus} />,
+      },
+    ],
+    fields: [
+      { name: "startDate", label: "Start Date", kind: "datetime", span: 6 },
+      { name: "endDate", label: "End Date", kind: "datetime", span: 6 },
+      { name: "reason", label: "Reason", kind: "text", span: 6 },
+      {
+        name: "approvalStatus",
+        label: "Approval Status ",
+        kind: "select",
+        span: 6,
+        placeholder: "Select a Approval Status",
+        choices: [
+          { value: "", label: "Select One" },
+          { value: "yes", label: "Yes" },
+          { value: "no", label: "No" },
+        ],
+        hidden: (_values, session) => !session.isAdmin,
+      },
+      {
+        name: "approvalRemarks",
+        label: "Approval Remarks",
+        kind: "notes",
+        multiline: true,
+        rows: 3,
+        placeholder: "Input your Description Here",
+        hidden: (_values, session) => !session.isAdmin,
+      },
+    ],
+    toFormValues: (record) => ({
+      startDate: toDateTimeInput(record.startDate),
+      endDate: toDateTimeInput(record.endDate),
+      reason: record.reason ?? "",
+      approvalStatus: record.approvalStatus ?? "",
+      approvalRemarks: record.approvalRemarks ?? "",
+    }),
+    toPayload: (values: FormValues, record, session) => {
+      const entries = Object.entries(values).map(([key, value]): [string, string] => [key, str(value)]);
+      if (!record) {
+        // Create: the requester is the signed-in user; no approver yet
+        return { ...filled(entries), requestedBy: session.user._id };
+      }
+      // Update: an admin's save stamps them as the approver (as today). An
+      // employee editing their own request keeps the original approver (ledger #46).
+      return {
+        ...Object.fromEntries(entries),
+        ...(session.isAdmin ? { approvedBy: session.user._id } : {}),
+      };
+    },
+    can: (session) => ({ create: true, update: true, delete: session.isAdmin }),
+  };
+}
