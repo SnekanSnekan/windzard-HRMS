@@ -1,0 +1,11 @@
+# Secrets: live Mongo URL and JWT secret must never be uploaded
+.env
+.env.local
+.env*.local
+
+# Build output and dependencies (Vercel rebuilds these)
+.next
+node_modules
+
+# Planning docs, not part of the app
+blueprints
