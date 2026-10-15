@@ -46,7 +46,7 @@ type Person = {
 
 const people: Person[] = [
   {
-    _id: "demo-admin", titles: "Mr", firstName: "Demo", lastName: "Admin", email: "demo@windzard.local", userType: "employer",
+    _id: "demo-admin", titles: "Mr", firstName: "Demo", lastName: "Admin", email: "admin@demo.com", userType: "employer",
     gender: "Male", dob: "1986-04-12", joinedDate: "2019-06-03", mobileNumber: "9840012345", department: 0, designation: 2, workLocation: "ct-0",
     ctc: 1440000, bank: ["HDFC Bank", "HDFC0000082", "T Nagar"], father: "Raghavan S", mother: "Lakshmi R", maritalStatus: "Married",
     spouseName: "Priya Raghavan", bloodGroup: "B+", religion: "Hindu", address: "14, Usman Road, T Nagar, Chennai 600017",
@@ -60,7 +60,7 @@ const people: Person[] = [
     degree: ["Madras School of Social Work", "University of Madras", "MSW (HR)", "2013", "81"], past: ["Star Health and Allied Insurance", "2013", "2019", "HR Executive", "6"],
   },
   {
-    _id: "u-arun", titles: "Mr", firstName: "Arun", lastName: "Kumar", email: "arun.k@windzard.local", userType: "employee",
+    _id: "u-arun", titles: "Mr", firstName: "Arun", lastName: "Kumar", email: "employee@demo.com", userType: "employee",
     gender: "Male", dob: "1995-02-08", joinedDate: "2021-07-01", mobileNumber: "9790023456", department: 1, designation: 0, workLocation: "ct-0",
     ctc: 540000, bank: ["State Bank of India", "SBIN0001234", "Velachery"], father: "Kumar M", mother: "Revathi K", maritalStatus: "Married",
     spouseName: "Divya Arun", bloodGroup: "A+", religion: "Hindu", address: "7/2, Taramani Link Road, Velachery, Chennai 600042",

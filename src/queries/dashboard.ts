@@ -1,9 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSelector } from "react-redux";
+import { useSessionStore } from "@/features/session/session-store";
 import {
-  mockCurrentUser,
   mockDelay,
   mockEvents,
   mockMyAttendance,
@@ -27,6 +26,11 @@ export type SessionUser = PersonRef & {
   userType?: string;
   role?: string;
   isActive?: boolean;
+  /** shown on /profile (the real current-user document carries these) */
+  mobileNumber?: string;
+  address?: string;
+  userCode?: string;
+  joinedDate?: string;
 };
 
 export type Task = {
@@ -85,15 +89,13 @@ export type HrmsEvent = {
 
 /* ---------- session ---------- */
 
-// LayoutProvider still loads the user into Redux; this is the single place the
-// dashboard reads it, so the later move to a useCurrentUser() query is one edit.
-// Falls back to the demo user when no session user is loaded.
+// LayoutProvider loads the signed-in user into the session store (real login or
+// demo session). Until then, a guest with employee rights and no id: nothing is
+// fetched for them and no admin screen can render.
+const guestUser: SessionUser = { _id: "", firstName: "Guest", userType: "employee" };
+
 export function useSessionUser() {
-  const currentUser = useSelector(
-    (state: { users: { currentUser: SessionUser | null } }) =>
-      state.users.currentUser
-  );
-  const user = currentUser ?? mockCurrentUser;
+  const user = useSessionStore((state) => state.user) ?? guestUser;
   return {
     user,
     isAdmin: user.userType === "employer",

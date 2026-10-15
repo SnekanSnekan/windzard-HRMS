@@ -7,7 +7,8 @@ import { Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
 import { DataTable } from "@/ui/data-table";
-import { FieldShell, Select, TextInput } from "@/ui/form-controls";
+import { SearchableSelect } from "@/components/filters/searchable-select";
+import { FieldShell } from "@/ui/form-controls";
 import { legacyDeleteConfirm } from "@/features/resources/types";
 import { useResourceList } from "@/features/resources/use-resource";
 import { AttendanceForm } from "./attendance-form";
@@ -18,10 +19,9 @@ import { attendanceEndpoints, useAttendanceDelete, useAttendanceList } from "./u
 
 /**
  * Status header filter of the legacy table: the values differ in case, as today.
- * The first entry stands in for the antd filter dropdown's own "Reset" link.
+ * The pinned "Reset" (all) entry stands in for the antd filter dropdown's own "Reset" link.
  */
 const statusChoices = [
-  { value: "", label: "Reset" },
   { value: "Present", label: "Present" },
   { value: "absent", label: "Absent" },
 ];
@@ -68,9 +68,10 @@ export function AllAttendance() {
     );
   }, [data, filters]);
 
-  const monthOptions = unique(data.map((row) => (row.date ? formatMonthYear(row.date) : undefined)));
-  const emailOptions = unique(users.map((user) => user.email));
-  const codeOptions = unique(users.map((user) => user.userCode));
+  const asOptions = (values: string[]) => values.map((value) => ({ value, label: value }));
+  const monthOptions = asOptions(unique(data.map((row) => (row.date ? formatMonthYear(row.date) : undefined))));
+  const emailOptions = asOptions(unique(users.map((user) => user.email)));
+  const codeOptions = asOptions(unique(users.map((user) => user.userCode)));
 
   const set = (key: keyof typeof filters) => (value: string) => void setFilters({ [key]: value || null });
 
@@ -81,34 +82,18 @@ export function AllAttendance() {
     <>
       <div className="grid grid-cols-1 gap-3 rounded-2xl bg-canvas p-3 ring-1 ring-line sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
         <FieldShell id="filter-month" label="Search by Month: ">
-          <TextInput id="filter-month" kind="text" list="filter-month-options" value={filters.month} onValueChange={set("month")} placeholder="Ente your Month here" />
+          <SearchableSelect id="filter-month" options={monthOptions} value={filters.month} onValueChange={set("month")} placeholder="Ente your Month here" searchPlaceholder="Ente your Month here" allowCustomValue clearable />
         </FieldShell>
         <FieldShell id="filter-email" label="Search by Email: ">
-          <TextInput id="filter-email" kind="text" list="filter-email-options" value={filters.email} onValueChange={set("email")} placeholder="Enter email to filter" />
+          <SearchableSelect id="filter-email" options={emailOptions} value={filters.email} onValueChange={set("email")} placeholder="Enter email to filter" searchPlaceholder="Enter email to filter" allowCustomValue clearable />
         </FieldShell>
         <FieldShell id="filter-code" label="Search by User Code: ">
-          <TextInput id="filter-code" kind="text" list="filter-code-options" value={filters.code} onValueChange={set("code")} placeholder="Enter your User Code here" />
+          <SearchableSelect id="filter-code" options={codeOptions} value={filters.code} onValueChange={set("code")} placeholder="Enter your User Code here" searchPlaceholder="Enter your User Code here" allowCustomValue clearable />
         </FieldShell>
         <FieldShell id="filter-status" label="Status">
-          <Select id="filter-status" value={filters.status} onValueChange={set("status")} options={statusChoices} placeholder="Status" />
+          <SearchableSelect id="filter-status" options={statusChoices} value={filters.status} onValueChange={set("status")} placeholder="Status" searchPlaceholder="Search status" allLabel="Reset" />
         </FieldShell>
         <Button onClick={reset}>Reset</Button>
-
-        <datalist id="filter-month-options">
-          {monthOptions.map((value) => (
-            <option key={value} value={value} />
-          ))}
-        </datalist>
-        <datalist id="filter-email-options">
-          {emailOptions.map((value) => (
-            <option key={value} value={value} />
-          ))}
-        </datalist>
-        <datalist id="filter-code-options">
-          {codeOptions.map((value) => (
-            <option key={value} value={value} />
-          ))}
-        </datalist>
       </div>
 
       <DataTable

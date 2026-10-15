@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { RotateCcw, SlidersHorizontal } from "lucide-react";
 
 import { useResourceList, type Doc } from "@/features/resources/use-resource";
 import type { Session } from "@/features/resources/types";
 import { Button } from "@/ui/button";
+import { SearchableSelect } from "@/components/filters/searchable-select";
 import { FieldShell, TextInput } from "@/ui/form-controls";
 import { ADMIN_STATUSES, FILTER_CTC, FILTER_SOURCES } from "../constants";
 import type { Task } from "../types";
@@ -36,8 +37,6 @@ export function TaskFilters({ session, query, setFilter, reset, rows }: Props) {
   const { data: states = [] } = useResourceList("/api/states");
   const { data: experiences = [] } = useResourceList("/api/experiences");
   const { data: statuses = [] } = useResourceList("/api/status");
-  // the Experience box shows a name but filters by the picked experience's id
-  const [experienceText, setExperienceText] = useState<string | null>(null);
 
   const lists = useMemo(() => {
     const field = (docs: Doc[], key: string) => unique(docs.map((doc) => doc[key]));
@@ -52,14 +51,15 @@ export function TaskFilters({ session, query, setFilter, reset, rows }: Props) {
       location: unique([...states, ...cities].map((doc) => doc.name)),
       // tasks/page.js merged the API statuses with its own list, trimmed
       status: unique([...statuses.map((doc) => doc.name), ...ADMIN_STATUSES.map((status) => status.trim())]),
-      sources: FILTER_SOURCES.map((source) => source.name),
-      experience: unique(experiences.map((doc) => doc.name)),
+      sources: FILTER_SOURCES.map((source) => ({ value: source.value, label: source.name })),
+      // shows the name, filters by the picked experience's id
+      experience: experiences
+        .filter((doc) => typeof doc.name === "string" && doc.name !== "" && !isNil(doc.name))
+        .map((doc) => ({ value: String(doc._id), label: String(doc.name) })),
       ctc: FILTER_CTC,
     };
   }, [rows, users, clients, cities, states, statuses, experiences]);
 
-  const experienceName =
-    experienceText ?? (experiences.find((doc) => doc._id === query.selectedExperienceIn)?.name as string | undefined) ?? "";
   const active = FILTER_KEYS.filter((key) => query[key]).length;
 
   const text = (key: FilterKey, label: string, placeholder: string, list: string[]) => (
@@ -70,7 +70,7 @@ export function TaskFilters({ session, query, setFilter, reset, rows }: Props) {
       placeholder={placeholder}
       value={query[key]}
       onChange={(value) => setFilter(key, value)}
-      suggestions={list}
+      suggestions={list.map((item) => ({ value: item, label: item }))}
     />
   );
 
@@ -82,13 +82,7 @@ export function TaskFilters({ session, query, setFilter, reset, rows }: Props) {
           Filters:
           {active > 0 && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand">{active}</span>}
         </h2>
-        <Button
-          size="sm"
-          onClick={() => {
-            setExperienceText(null);
-            reset();
-          }}
-        >
+        <Button size="sm" onClick={reset}>
           <RotateCcw size={13} />
           Reset
         </Button>
@@ -125,21 +119,19 @@ export function TaskFilters({ session, query, setFilter, reset, rows }: Props) {
           label="Sourced From:"
           placeholder="Enter Sourced From name to filter"
           value={query.searchSourcedFrom}
-          // picking a source name filters by its stored value (legacy onSelect)
-          onChange={(value) => setFilter("searchSourcedFrom", FILTER_SOURCES.find((source) => source.name === value)?.value ?? value)}
+          // picking a source name filters by its stored value (legacy onSelect); other text is used as typed
+          onChange={(value) => setFilter("searchSourcedFrom", value)}
           suggestions={lists.sources}
         />
         <FilterBox
           id="filter-selectedExperienceIn"
           label="Experience In:"
           placeholder="Enter Experience name to filter"
-          value={experienceName}
+          value={query.selectedExperienceIn}
           // typed text alone never filtered; only a picked experience sends its id
-          onChange={(value) => {
-            setExperienceText(value);
-            setFilter("selectedExperienceIn", (experiences.find((doc) => doc.name === value)?._id as string | undefined) ?? "");
-          }}
+          onChange={(value) => setFilter("selectedExperienceIn", value)}
           suggestions={lists.experience}
+          pickOnly
         />
         {text("selectedCurrentOrganisation", "Current Organisation:", "Enter Sourced Fron name to filter", lists.organisation)}
         {text("selectedCurrentCtc", "Current CTC:", "Enter CTC to filter", lists.ctc)}
@@ -154,18 +146,24 @@ type FilterBoxProps = {
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
-  suggestions: string[];
+  suggestions: { value: string; label: string }[];
+  /** only a suggestion can be chosen (no free text) */
+  pickOnly?: boolean;
 };
 
-function FilterBox({ id, label, placeholder, value, onChange, suggestions }: FilterBoxProps) {
+function FilterBox({ id, label, placeholder, value, onChange, suggestions, pickOnly }: FilterBoxProps) {
   return (
     <FieldShell id={id} label={label}>
-      <TextInput id={id} kind="text" value={value} onValueChange={onChange} placeholder={placeholder} list={`${id}-list`} autoComplete="off" />
-      <datalist id={`${id}-list`}>
-        {suggestions.map((suggestion) => (
-          <option key={suggestion} value={suggestion} />
-        ))}
-      </datalist>
+      <SearchableSelect
+        id={id}
+        options={suggestions}
+        value={value}
+        onValueChange={onChange}
+        placeholder={placeholder}
+        searchPlaceholder={placeholder}
+        allowCustomValue={!pickOnly}
+        clearable
+      />
     </FieldShell>
   );
 }

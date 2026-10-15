@@ -70,6 +70,8 @@ type DataTableProps<T> = {
   emptyText?: string;
   pageSize?: number;
   toolbar?: ReactNode;
+  /** Replaces the default empty-row text (e.g. a message with a "Clear Filters" action) */
+  emptyState?: ReactNode;
 };
 
 const helper = createColumnHelper<typeof features, Row>();
@@ -86,6 +88,7 @@ export function DataTable<T>({
   emptyText = "No records yet.",
   pageSize = 25,
   toolbar,
+  emptyState,
 }: DataTableProps<T>) {
   const [query, setQuery] = useQueryStates({
     q: parseAsString.withDefault(""),
@@ -230,7 +233,7 @@ export function DataTable<T>({
             {!isLoading && pageRows.length === 0 && (
               <tr>
                 <td colSpan={columnCount} className="border-t border-line px-4 py-12 text-center text-muted">
-                  {query.q ? "No matching records." : emptyText}
+                  {emptyState ?? (query.q ? "No matching records." : emptyText)}
                 </td>
               </tr>
             )}

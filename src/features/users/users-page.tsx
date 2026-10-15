@@ -1,14 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { FilterX, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { http } from "@/lib/http";
 import { notify } from "@/lib/toast";
 import { toDateInput } from "@/lib/dates";
 import { legacyDeleteConfirm } from "@/features/resources/types";
 import { resourceKey, useResourceList } from "@/features/resources/use-resource";
+import { SearchableSelect } from "@/components/filters/searchable-select";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
 import { DataTable, type TableColumn } from "@/ui/data-table";
@@ -57,6 +59,17 @@ const columns: TableColumn<UserDoc>[] = [
   },
 ];
 
+const refId = (value: UserDoc["department"]) => (value && typeof value === "object" ? value._id : (value ?? ""));
+
+const statusOptions = [
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+];
+
+/** Same rule as the Status badge column: "active" is Active, any other set value is Inactive */
+const matchesStatus = (row: UserDoc, status: string) =>
+  status === "active" ? row.activeStatus === "active" : Boolean(row.activeStatus) && row.activeStatus !== "active";
+
 /**
  * /allusers (blueprint §9.3 module 5): users list with Add / Edit / Delete and
  * the one user form (ledger #49). Writes go to /api/users/register (POST create,
@@ -65,6 +78,34 @@ const columns: TableColumn<UserDoc>[] = [
 export function UsersPage() {
   const queryClient = useQueryClient();
   const { data = [], isLoading } = useResourceList<UserDoc>(LIST);
+  const { data: departments = [] } = useResourceList("/api/departments");
+  // dept / status are ours; q and page belong to the DataTable (same URL keys, nuqs keeps them in sync)
+  const [filters, setFilters] = useQueryStates({
+    dept: parseAsString.withDefault(""),
+    status: parseAsString.withDefault(""),
+    q: parseAsString.withDefault(""),
+    page: parseAsInteger,
+  });
+  const departmentOptions = useMemo(
+    () => departments.map((doc) => ({ value: String(doc._id), label: String(doc.name ?? doc._id) })),
+    [departments]
+  );
+  const hasFilters = Boolean(filters.dept || filters.status || filters.q);
+
+  const rows = useMemo(() => {
+    const byFilters = data
+      .filter((row) => !filters.dept || String(refId(row.department)) === filters.dept)
+      .filter((row) => !filters.status || matchesStatus(row, filters.status));
+    const needle = filters.q.toLowerCase();
+    const matched = needle
+      ? byFilters.filter((row) => columns.some((column) => column.value && String(column.value(row) ?? "").toLowerCase().includes(needle)))
+      : byFilters;
+    return { byFilters, count: matched.length };
+  }, [data, filters]);
+
+  const setFilter = (key: "dept" | "status") => (value: string) => void setFilters({ [key]: value || null, page: null });
+  const clearFilters = () => void setFilters({ q: null, dept: null, status: null, page: null });
+
   // reset on every Add, so Add after Edit always creates (ledger #37)
   const [modal, setModal] = useState<{ open: boolean; record: UserDoc | null }>({ open: false, record: null });
   const close = () => setModal((current) => ({ ...current, open: false }));
@@ -104,11 +145,56 @@ export function UsersPage() {
         </Button>
       }
     >
+      <p className="text-xs text-muted" aria-live="polite">
+        {isLoading ? "Loading…" : `Showing ${rows.count} of ${data.length} users`}
+      </p>
       <DataTable
-        rows={data}
+        rows={rows.byFilters}
         columns={columns}
         rowKey={(row) => row._id}
         isLoading={isLoading}
+        toolbar={
+          <>
+            <SearchableSelect
+              id="users-filter-dept"
+              aria-label="Filter by department"
+              className="sm:w-52"
+              options={departmentOptions}
+              value={filters.dept}
+              onValueChange={setFilter("dept")}
+              allLabel="All departments"
+              placeholder="All departments"
+              searchPlaceholder="Search departments"
+              emptyText="No departments found"
+            />
+            <SearchableSelect
+              id="users-filter-status"
+              aria-label="Filter by status"
+              className="sm:w-40"
+              options={statusOptions}
+              value={filters.status}
+              onValueChange={setFilter("status")}
+              allLabel="All statuses"
+              placeholder="All statuses"
+              searchPlaceholder="Search status"
+            />
+            <Button onClick={clearFilters} disabled={!hasFilters}>
+              <FilterX size={14} />
+              Clear Filters
+            </Button>
+          </>
+        }
+        emptyState={
+          hasFilters ? (
+            <div className="flex flex-col items-center gap-3">
+              <p className="font-medium text-ink-2">No users match your filters</p>
+              <Button onClick={clearFilters}>
+                <FilterX size={14} />
+                Clear Filters
+              </Button>
+            </div>
+          ) : undefined
+        }
         actions={(row) => (
           <>
             <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => setModal({ open: true, record: row })}>

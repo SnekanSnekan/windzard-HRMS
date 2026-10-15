@@ -60,7 +60,7 @@ export function PunchCard({ userId }: { userId?: string }) {
   };
 
   return (
-    <div className="relative flex h-full min-w-0 flex-col justify-between gap-2 rounded-2xl bg-ink p-3.5 text-white">
+    <div className="relative flex h-full min-w-0 flex-col justify-between gap-2 rounded-2xl bg-inverse p-3.5 text-white">
       <div className="flex items-center justify-between gap-2 text-xs text-white/60">
         <span className="truncate">{status}</span>
         <Clock3 size={14} className="shrink-0" />
@@ -89,7 +89,7 @@ export function PunchCard({ userId }: { userId?: string }) {
             aria-label={nextLabel}
             disabled={isLoading || punch.isPending}
             onClick={() => run(record ? next!.action : "officeIn")}
-            className="flex size-7 items-center justify-center rounded-lg bg-white text-ink hover:bg-brand hover:text-white disabled:opacity-50"
+            className="flex size-7 items-center justify-center rounded-lg bg-white text-neutral-900 hover:bg-brand hover:text-white disabled:opacity-50"
           >
             <ArrowRight size={14} />
           </button>
@@ -97,7 +97,7 @@ export function PunchCard({ userId }: { userId?: string }) {
       </div>
 
       {menuOpen && record && (
-        <ul className="absolute inset-x-2 top-full z-20 mt-1 rounded-xl bg-ink p-1 text-[13px] shadow-xl ring-1 ring-white/10">
+        <ul className="absolute inset-x-2 top-full z-20 mt-1 rounded-xl bg-inverse p-1 text-[13px] shadow-xl ring-1 ring-white/10">
           {pending.map((step) => (
             <li key={step.action}>
               <button

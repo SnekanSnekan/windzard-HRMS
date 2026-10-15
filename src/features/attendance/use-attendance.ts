@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { http } from "@/lib/http";
-import { isDemoMode } from "@/lib/demo";
+import { isDemoActive } from "@/lib/demo";
 import { notify } from "@/lib/toast";
 import { useResourceList } from "@/features/resources/use-resource";
 import type { Attendance } from "./types";
@@ -42,7 +42,7 @@ export function useClientIp() {
     queryKey: ["ipify"],
     queryFn: async () => {
       // Demo mode makes no external calls; the mock API fills in an address
-      if (isDemoMode) return "";
+      if (isDemoActive()) return "";
       try {
         const response = await fetch("https://api.ipify.org/?format=json");
         const body = (await response.json()) as { ip?: string };

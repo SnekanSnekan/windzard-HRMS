@@ -1,4 +1,4 @@
-import { isDemoMode } from "@/lib/demo";
+import { isDemoActive } from "@/lib/demo";
 
 /**
  * Upload files and return their URLs, the contract every legacy form used
@@ -10,7 +10,7 @@ import { isDemoMode } from "@/lib/demo";
  */
 export async function uploadFiles(files: File[]): Promise<string[]> {
   if (files.length === 0) return [];
-  if (isDemoMode) return files.map((file) => URL.createObjectURL(file));
+  if (isDemoActive()) return files.map((file) => URL.createObjectURL(file));
   const { uploadImagesAndReturnUrls } = await import("@/helpers/fileUploadHandling");
   return uploadImagesAndReturnUrls(files);
 }

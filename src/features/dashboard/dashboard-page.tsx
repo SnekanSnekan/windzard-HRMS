@@ -12,6 +12,7 @@ import {
 } from "@/queries/dashboard";
 import { Card } from "@/ui/card";
 
+import { WorkStatusReport } from "@/features/tasks/components/work-status-report";
 import { Announcements } from "./components/announcements";
 import { ClientList, ClientTrend, ShareStrip, SourceBars } from "./components/analytics-cards";
 import { DashboardHeader } from "./components/dashboard-header";
@@ -165,7 +166,7 @@ export function DashboardPage() {
               )
             }
           />
-          <KpiRow leader={leader || null} userId={user?._id} kpis={kpis} />
+           <KpiRow leader={leader || null} userId={user?._id} kpis={kpis} /> 
         </div>
 
         <ShareStrip items={shareItems} total={view.tasks.length} />
@@ -187,6 +188,9 @@ export function DashboardPage() {
 
           <RecruiterBoard recruiters={view.recruiters} allTasks={allTasks} />
         </div>
+
+        {/* The old Home page's per-status counts (legacy TaskCountForEmps), for admins and employees */}
+        <WorkStatusReport />
       </Card>
   );
 }

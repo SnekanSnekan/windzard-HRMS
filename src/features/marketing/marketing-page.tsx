@@ -29,7 +29,7 @@ const highlights = [
 const punchSteps = ["Office In", "Lunch In", "Lunch Out", "Break In", "Break Out", "Office Out"];
 
 const pipeline = [
-  { name: "Arun K.", initials: "AK", tint: "bg-[#fde2e3] text-[#a3161b]", status: "Interview Scheduled", count: 46 },
+  { name: "Arun K.", initials: "AK", tint: "bg-[#fde2e3] text-[#a3161b] dark:bg-[#3d2022] dark:text-[#f5a9ab]", status: "Interview Scheduled", count: 46 },
   { name: "Rahul V.", initials: "RV", tint: "bg-[#e7e7ea] text-[#404040]", status: "Joined Organisation", count: 39, active: true },
   { name: "Priya S.", initials: "PS", tint: "bg-[#e6f2e8] text-[#2c6a3a]", status: "2nd Followup", count: 38 },
 ];
@@ -79,6 +79,7 @@ export function MarketingPage() {
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Link
                 href="/dashboard"
+                prefetch={false}
                 className="flex items-center gap-2 rounded-full bg-brand py-2.5 pl-5 pr-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-10px_var(--color-brand)] hover:bg-brand-600"
               >
                 Open the dashboard
@@ -86,7 +87,7 @@ export function MarketingPage() {
                   <ArrowRight size={14} />
                 </span>
               </Link>
-              <Link href="/login" className="rounded-full bg-surface px-5 py-3 text-sm font-medium ring-1 ring-line hover:ring-brand">
+              <Link href="/login" prefetch={false} className="rounded-full bg-surface px-5 py-3 text-sm font-medium ring-1 ring-line hover:ring-brand">
                 Sign in to your account
               </Link>
             </div>
@@ -107,14 +108,14 @@ export function MarketingPage() {
             </div>
 
             {/* floating cards, same anatomy as the dashboard tiles */}
-            <div className="absolute -left-4 top-1/3 hidden w-52 rounded-2xl bg-ink p-4 text-white shadow-2xl lg:block">
+            <div className="absolute -left-4 top-1/3 hidden w-52 rounded-2xl bg-inverse p-4 text-white shadow-2xl lg:block">
               <p className="flex items-center justify-between text-xs text-white/60">
                 Attendance <Clock3 size={14} />
               </p>
               <LiveClock className="mt-2 block text-xl font-semibold" />
               <p className="mt-2 flex items-center justify-between text-[13px] font-semibold">
                 Lunch Out
-                <span className="flex size-7 items-center justify-center rounded-lg bg-white text-ink">
+                <span className="flex size-7 items-center justify-center rounded-lg bg-white text-neutral-900">
                   <ArrowRight size={14} />
                 </span>
               </p>
@@ -163,7 +164,7 @@ export function MarketingPage() {
 
             <div className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-6">
               {/* attendance: dark card */}
-              <article className="flex flex-col justify-between gap-8 rounded-3xl bg-ink p-6 text-white md:col-span-2">
+              <article className="flex flex-col justify-between gap-8 rounded-3xl bg-inverse p-6 text-white md:col-span-2">
                 <div>
                   <p className="flex items-center justify-between text-xs text-white/60">
                     Attendance <Clock3 size={15} />
@@ -214,7 +215,7 @@ export function MarketingPage() {
                           {row.status}
                         </span>
                       </span>
-                      <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-semibold text-white">{row.count}</span>
+                      <span className="rounded-full bg-inverse px-2 py-0.5 text-xs font-semibold text-white">{row.count}</span>
                     </div>
                   ))}
                 </div>
@@ -226,7 +227,7 @@ export function MarketingPage() {
                       Joined Organisation, and bulk-reassign when priorities change.
                     </p>
                   </div>
-                  <Link href="/dashboard" className="flex items-center gap-1 text-[13px] font-semibold text-brand hover:text-brand-600">
+                  <Link href="/dashboard" prefetch={false} className="flex items-center gap-1 text-[13px] font-semibold text-brand hover:text-brand-600">
                     See the leaderboard <ArrowUpRight size={15} />
                   </Link>
                 </div>
@@ -376,7 +377,7 @@ export function MarketingPage() {
               ].map((role) => (
                 <article
                   key={role.title}
-                  className={`flex flex-col gap-6 rounded-3xl p-6 sm:p-8 ${role.dark ? "bg-ink text-white" : "bg-canvas ring-1 ring-line"}`}
+                  className={`flex flex-col gap-6 rounded-3xl p-6 sm:p-8 ${role.dark ? "bg-inverse text-white" : "bg-canvas ring-1 ring-line"}`}
                 >
                   <div className="flex items-center gap-3">
                     <span
@@ -415,14 +416,15 @@ export function MarketingPage() {
             <div className="relative mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Link
                 href="/dashboard"
+                prefetch={false}
                 className="flex items-center gap-2 rounded-full bg-white py-2.5 pl-5 pr-2.5 text-sm font-semibold text-ink hover:bg-brand-50"
               >
                 Open the dashboard
-                <span className="flex size-7 items-center justify-center rounded-full bg-ink text-white">
+                <span className="flex size-7 items-center justify-center rounded-full bg-inverse text-white">
                   <ArrowRight size={14} />
                 </span>
               </Link>
-              <Link href="/login" className="rounded-full px-5 py-3 text-sm font-medium text-white ring-1 ring-white/40 hover:ring-white">
+              <Link href="/login" prefetch={false} className="rounded-full px-5 py-3 text-sm font-medium text-white ring-1 ring-white/40 hover:ring-white">
                 Sign in
               </Link>
             </div>
@@ -435,10 +437,10 @@ export function MarketingPage() {
           <Image src="/brand/windzard-logo.webp" alt="Windzard" width={88} height={46} className="h-auto w-22" />
           <p className="text-xs text-muted">© {new Date().getFullYear()} Windzard Technologies Private Limited</p>
           <div className="flex gap-4 text-xs font-medium text-ink-2">
-            <Link href="/login" className="hover:text-brand">
+            <Link href="/login" prefetch={false} className="hover:text-brand">
               Sign in
             </Link>
-            <Link href="/dashboard" className="hover:text-brand">
+            <Link href="/dashboard" prefetch={false} className="hover:text-brand">
               Dashboard
             </Link>
           </div>

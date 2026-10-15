@@ -5,6 +5,7 @@ import {
   ClipboardList,
   LayoutDashboard,
   Megaphone,
+  Settings,
   Users,
   Wallet,
   type LucideIcon,
@@ -98,4 +99,15 @@ export const employeeNavigation: NavGroup[] = [
       { label: "Payslip Request", href: "/payslip-requests" },
     ],
   },
+];
+
+/** Account pages, shown at the bottom of the rail/panel and findable in the top-bar search. */
+export const utilityNavigation: (NavLink & { icon: LucideIcon })[] = [
+  { label: "Settings", href: "/settings", icon: Settings },
+];
+
+/** Reachable from the avatar menu and the search, not listed in the rail. */
+export const accountLinks: NavLink[] = [
+  { label: "Profile", href: "/profile" },
+  { label: "Settings", href: "/settings" },
 ];

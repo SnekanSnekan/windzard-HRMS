@@ -4,32 +4,26 @@ import { useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useDispatch } from "react-redux";
-import { message } from "antd";
-import { ChevronDown, LogOut, Menu, PanelLeft, Plus, Search, X } from "lucide-react";
+import { ChevronDown, LogOut, Menu, PanelLeft, Plus, Search, Settings, User, X } from "lucide-react";
 
-import { SetCurrentUser } from "@/redux/usersSlice";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ThemeToggle } from "@/features/theme/theme-toggle";
+import { fullName } from "@/features/dashboard/lib/metrics";
+import { roleLabel } from "@/features/profile/profile-page";
+import { useApplyProfileOverrides } from "@/features/profile/profile-store";
+import { useLogout } from "@/features/session/use-logout";
 import { useSessionUser } from "@/queries/dashboard";
 import { useUIStore } from "@/stores/ui-store";
 import { Avatar } from "@/ui/avatar";
-import { adminNavigation, employeeNavigation, type NavGroup } from "./navigation";
+import { accountLinks, adminNavigation, employeeNavigation, utilityNavigation, type NavGroup } from "./navigation";
 
-function useLogout() {
-  const dispatch = useDispatch();
-  const router = useRouter();
-
-  return async () => {
-    try {
-      const response = await fetch("/api/users/logout", { method: "POST" });
-      if (!response.ok) throw new Error((await response.json()).message);
-      message.success("Logged out successfully");
-      dispatch(SetCurrentUser(null));
-      router.push("/login");
-    } catch (error) {
-      message.error((error as Error).message || "Something went wrong");
-    }
-  };
-}
+const isAccountPath = (pathname: string) => pathname === "/settings" || pathname === "/profile";
 
 const isGroupActive = (group: NavGroup, pathname: string) =>
   group.links.some((link) => link.href === pathname);
@@ -78,12 +72,30 @@ function IconRail({ groups, onLogout }: { groups: NavGroup[]; onLogout: () => vo
                     : "text-ink-2 hover:bg-surface hover:text-brand"
               }`}
             >
-              <Icon size={20} strokeWidth={1.7} />
+              <Icon size={18} strokeWidth={1.7} />
             </button>
           );
         })}
       </nav>
 
+      {utilityNavigation.map((link) => {
+        const Icon = link.icon;
+        const active = isAccountPath(pathname);
+        return (
+          <Link
+            key={link.href}
+            href={link.href}
+            title={link.label}
+            aria-label={link.label}
+            aria-current={active ? "page" : undefined}
+            className={`flex size-11 items-center justify-center rounded-full transition-colors ${
+              active ? "bg-brand text-white shadow-[0_8px_18px_-8px_var(--color-brand)]" : "text-ink-2 ring-1 ring-line hover:text-brand"
+            }`}
+          >
+            <Icon size={18} strokeWidth={1.7} />
+          </Link>
+        );
+      })}
       <button
         type="button"
         onClick={togglePanel}
@@ -178,6 +190,22 @@ function NavPanel({ groups, onNavigate }: { groups: NavGroup[]; onNavigate: () =
           );
         })}
       </nav>
+      <div className="mt-2 border-t border-line pt-2 text-[13px]">
+        {utilityNavigation.map((link) => {
+          const active = isAccountPath(pathname);
+          return (
+            <Link
+              key={link.href}
+              href={link.href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={`block rounded-lg px-2 py-1.5 font-semibold ${active ? "text-brand" : "text-ink hover:text-brand"}`}
+            >
+              {link.label}
+            </Link>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -188,10 +216,10 @@ function TopBar({ groups }: { groups: NavGroup[] }) {
   const router = useRouter();
   const { user } = useSessionUser();
   const openMobileNav = useUIStore((state) => state.openMobileNav);
-  const togglePanel = useUIStore((state) => state.togglePanel);
+  const logout = useLogout();
   const [query, setQuery] = useState("");
 
-  const links = groups.flatMap((group) => group.links);
+  const links = [...groups.flatMap((group) => group.links), ...accountLinks];
   const term = query.trim().toLowerCase();
   const matches = term ? links.filter((link) => link.label.toLowerCase().includes(term)) : [];
 
@@ -247,15 +275,38 @@ function TopBar({ groups }: { groups: NavGroup[] }) {
       </div>
 
       <div className="ml-auto flex items-center gap-2">
-        <button
-          type="button"
-          onClick={togglePanel}
-          aria-label="Toggle navigation panel"
-          className="hidden h-10 items-center gap-2.5 rounded-full bg-surface pl-3.5 pr-1 ring-1 ring-line md:flex"
-        >
-          <Menu size={16} className="text-ink-2" />
-          <Avatar person={user} size="sm" />
-        </button>
+        <ThemeToggle className="size-10 rounded-full border-0 bg-surface ring-1 ring-line hover:ring-brand-100" />
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label="Account menu"
+            className="flex size-10 items-center justify-center rounded-full bg-surface ring-1 ring-line hover:ring-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Avatar person={user} size="sm" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" sideOffset={8} className="w-64 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5">
+            <div className="flex items-center gap-3 px-2 py-2">
+              <Avatar person={user} size="md" />
+              <div className="min-w-0">
+                <p className="truncate text-[13px] font-medium text-foreground">{fullName(user)}</p>
+                <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                <span className="mt-1 inline-block rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
+                  {roleLabel(user)}
+                </span>
+              </div>
+            </div>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem render={<Link href="/profile" />} className="py-1.5 text-[13px]">
+              <User /> Profile
+            </DropdownMenuItem>
+            <DropdownMenuItem render={<Link href="/settings" />} className="py-1.5 text-[13px]">
+              <Settings /> Settings
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={logout} className="py-1.5 text-[13px]">
+              <LogOut /> Logout
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Link
           href="/tasks"
           title="Tasks"
@@ -278,6 +329,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isMobileNavOpen = useUIStore((state) => state.isMobileNavOpen);
   const closeMobileNav = useUIStore((state) => state.closeMobileNav);
   const logout = useLogout();
+  useApplyProfileOverrides();
   const groups = isAdmin ? adminNavigation : employeeNavigation;
 
   return (

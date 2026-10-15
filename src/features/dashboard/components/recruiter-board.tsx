@@ -68,18 +68,18 @@ function TasksDynamic({ tasks }: { tasks: Task[] }) {
         </svg>
         <span
           style={{ left: `${x(peak)}%`, top: `${y(series[peak].tasks)}%` }}
-          className="pointer-events-none absolute size-2 -translate-1/2 rounded-full bg-ink ring-2 ring-white"
+          className="pointer-events-none absolute size-2 -translate-1/2 rounded-full bg-inverse ring-2 ring-surface"
           aria-hidden="true"
         />
         {active && hover !== null && (
           <>
             <span
               style={{ left: `${x(hover)}%`, top: `${y(active.tasks)}%` }}
-              className="pointer-events-none absolute size-2.5 -translate-1/2 rounded-full bg-brand ring-2 ring-white"
+              className="pointer-events-none absolute size-2.5 -translate-1/2 rounded-full bg-brand ring-2 ring-surface"
             />
             <span
               style={{ left: `${Math.min(85, Math.max(15, x(hover)))}%` }}
-              className="pointer-events-none absolute -top-1 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg bg-ink px-2 py-1 text-[11px] text-white shadow"
+              className="pointer-events-none absolute -top-1 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg bg-inverse px-2 py-1 text-[11px] text-white shadow"
             >
               {active.range.start.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}: {formatNumber(active.tasks)} tasks
             </span>
@@ -101,7 +101,7 @@ function SourceTile({ group, total, size }: { group?: Group<null>; total: number
   if (size === "sm") {
     return (
       <div className="flex items-center gap-2 rounded-full bg-surface px-2.5 py-1.5 text-xs ring-1 ring-line">
-        <span className="size-2 rounded-full bg-ink" aria-hidden="true" />
+        <span className="size-2 rounded-full bg-inverse" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">{group.label}</span>
         <span className="font-semibold">{share}</span>
         <span className="text-subtle">{count}</span>
@@ -251,13 +251,13 @@ export function RecruiterBoard({ recruiters, allTasks }: RecruiterBoardProps) {
                   </span>
                   <span className="font-medium">{formatNumber(total)}</span>
                   <span className="hidden items-center gap-1 sm:flex">
-                    <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-semibold text-white">{interviews}</span>
+                    <span className="rounded-full bg-inverse px-2 py-0.5 text-xs font-semibold text-white">{interviews}</span>
                     <span className="rounded-full bg-well px-2 py-0.5 text-xs">{followups}</span>
                   </span>
                   <span className="hidden sm:block">{(percent(interviews, total) / 100).toFixed(2)}</span>
                   <span className="flex items-center gap-1">
                     <span className="w-8">{formatPercent(percent(joined, total), 0)}</span>
-                    <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-semibold text-white">{joined}</span>
+                    <span className="rounded-full bg-inverse px-2 py-0.5 text-xs font-semibold text-white">{joined}</span>
                     <span className="text-xs text-ink-2">{dropped}</span>
                   </span>
                   <span

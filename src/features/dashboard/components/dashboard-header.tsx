@@ -92,7 +92,7 @@ export function DashboardHeader({
             <span
               aria-hidden="true"
               className={`relative h-5 w-9 rounded-full transition-colors group-focus-visible:ring-2 group-focus-visible:ring-brand-100 ${
-                timeframeOn ? "bg-ink" : "bg-subtle"
+                timeframeOn ? "bg-inverse" : "bg-subtle"
               }`}
             >
               <span

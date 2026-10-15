@@ -43,7 +43,7 @@ export function ShareStrip({ items, total }: ShareStripProps) {
       </ul>
       <Link
         href="/tasks"
-        className="shrink-0 rounded-full bg-ink px-6 py-2.5 text-center text-[13px] font-semibold text-white hover:bg-graphite"
+        className="shrink-0 rounded-full bg-inverse px-6 py-2.5 text-center text-[13px] font-semibold text-white hover:bg-inverse/85"
       >
         Details
       </Link>
@@ -143,7 +143,7 @@ export function SourceBars({ sources }: { sources: Group<unknown>[] }) {
           const height = Math.max(22, (source.tasks.length / max) * 100);
           return (
             <li key={source.key} className="group relative flex h-full flex-1 flex-col justify-end">
-              <span className="pointer-events-none absolute -top-1 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg bg-ink px-2 py-1 text-[11px] text-white opacity-0 shadow transition-opacity group-hover:opacity-100">
+              <span className="pointer-events-none absolute -top-1 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg bg-inverse px-2 py-1 text-[11px] text-white opacity-0 shadow transition-opacity group-hover:opacity-100">
                 {source.label} · {formatNumber(source.tasks.length)}
               </span>
               <div
@@ -233,7 +233,7 @@ export function ClientTrend({ name, tasks }: ClientTrendProps) {
               aria-selected={metric === item.id}
               onClick={() => setMetric(item.id)}
               className={`rounded-full px-3 py-1 font-medium ${
-                metric === item.id ? "bg-ink text-white" : "text-ink-2 hover:text-ink"
+                metric === item.id ? "bg-inverse text-white" : "text-ink-2 hover:text-ink"
               }`}
             >
               {item.label}
@@ -293,12 +293,12 @@ export function ClientTrend({ name, tasks }: ClientTrendProps) {
                       {format(value)}
                     </span>
                   )}
-                  <span className="pointer-events-none absolute -top-2 left-1/2 z-20 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg bg-ink px-2 py-1 text-[11px] text-white opacity-0 shadow transition-opacity group-hover:opacity-100">
+                  <span className="pointer-events-none absolute -top-2 left-1/2 z-20 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg bg-inverse px-2 py-1 text-[11px] text-white opacity-0 shadow transition-opacity group-hover:opacity-100">
                     Week of {week.range.start.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}: {format(value)}
                   </span>
                   <div
                     style={{ height: `${height}%` }}
-                    className={`rounded-t-lg ${index % 3 === 1 ? "bg-[#dcdadf]" : "bg-hatch ring-1 ring-line"}`}
+                    className={`rounded-t-lg ${index % 3 === 1 ? "bg-subtle/50" : "bg-hatch ring-1 ring-line"}`}
                   />
                 </li>
               );

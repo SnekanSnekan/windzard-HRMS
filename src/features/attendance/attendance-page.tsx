@@ -4,7 +4,8 @@ import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } f
 
 import { cn } from "@/lib/cn";
 import { DataTable } from "@/ui/data-table";
-import { FieldShell, Select } from "@/ui/form-controls";
+import { SearchableSelect } from "@/components/filters/searchable-select";
+import { FieldShell } from "@/ui/form-controls";
 import { Page } from "@/ui/page";
 import { useResourceList } from "@/features/resources/use-resource";
 import { useSession } from "@/features/resources/use-session";
@@ -39,7 +40,7 @@ function MonthByUser({ userId, onUserChange }: { userId: string; onUserChange: (
   return (
     <>
       <FieldShell id="month-user" label="User" className="sm:max-w-sm">
-        <Select id="month-user" value={userId} onValueChange={onUserChange} options={options} placeholder="Enter email to filter" />
+        <SearchableSelect id="month-user" value={userId} onValueChange={onUserChange} options={options} placeholder="Enter email to filter" searchPlaceholder="Enter email to filter" clearable />
       </FieldShell>
       <UserAttendanceTable endpoint={attendanceEndpoints.month(userId)} enabled={Boolean(userId)} />
     </>

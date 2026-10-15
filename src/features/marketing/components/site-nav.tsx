@@ -32,11 +32,12 @@ export function SiteNav() {
         </ul>
 
         <div className="ml-auto hidden items-center gap-2 md:flex">
-          <Link href="/login" className="rounded-full px-4 py-2 text-[13px] font-medium text-ink-2 hover:text-ink">
+          <Link href="/login" prefetch={false} className="rounded-full px-4 py-2 text-[13px] font-medium text-ink-2 hover:text-ink">
             Sign in
           </Link>
           <Link
             href="/dashboard"
+            prefetch={false}
             className="flex items-center gap-2 rounded-full bg-brand py-2 pl-4 pr-2 text-[13px] font-semibold text-white shadow-[0_8px_18px_-8px_var(--color-brand)] hover:bg-brand-600"
           >
             Open dashboard
@@ -69,10 +70,10 @@ export function SiteNav() {
             ))}
           </ul>
           <div className="grid grid-cols-2 gap-2">
-            <Link href="/login" className="rounded-full bg-surface py-2.5 text-center text-[13px] font-medium ring-1 ring-line">
+            <Link href="/login" prefetch={false} className="rounded-full bg-surface py-2.5 text-center text-[13px] font-medium ring-1 ring-line">
               Sign in
             </Link>
-            <Link href="/dashboard" className="rounded-full bg-brand py-2.5 text-center text-[13px] font-semibold text-white">
+            <Link href="/dashboard" prefetch={false} className="rounded-full bg-brand py-2.5 text-center text-[13px] font-semibold text-white">
               Open dashboard
             </Link>
           </div>

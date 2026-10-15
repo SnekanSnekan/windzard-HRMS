@@ -15,7 +15,7 @@ import type {
   Task,
 } from "@/queries/dashboard";
 
-import { demoUser } from "@/lib/demo";
+import { demoAccounts } from "@/lib/demo";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -25,7 +25,7 @@ const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const pick = <T,>(items: T[], skew = 1) => items[Math.floor(random() ** skew * items.length)];
 
 // Same identity the app signs in with in demo mode
-export const mockCurrentUser: SessionUser = demoUser;
+export const mockCurrentUser: SessionUser = demoAccounts[0].user;
 
 export const mockRecruiters: PersonRef[] = [
   ["rec-arun", "Arun", "Kumar"],

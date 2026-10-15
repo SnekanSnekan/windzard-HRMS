@@ -1,18 +1,17 @@
 @import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");
 
 /*
- * Layer order. Legacy stylesheets sit in their own layer between Tailwind's
- * base and utilities, so utility classes always win over legacy element rules
- * (h1, p, div, a, td…). Under Tailwind v3 utilities won by specificity; v4
- * puts utilities in a cascade layer, and unlayered legacy CSS would beat them.
+ * Layer order. The legacy layer is kept so the order of the remaining layers is
+ * stable; no legacy stylesheet is imported any more (antd/legacy CSS was removed).
  */
 @layer theme, base, legacy, components, utilities;
 
 @import "tailwindcss";
-@import "../stylesheets/commonClasses.css" layer(legacy);
-@import "../stylesheets/antdOverride.css" layer(legacy);
-@import "../stylesheets/layout.css" layer(legacy);
-@import "../stylesheets/loader.css" layer(legacy);
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Dark mode is class based: <html class="dark"> (src/features/theme). */
+@custom-variant dark (&:is(.dark *));
 
 @theme {
   --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
@@ -32,6 +31,153 @@
   --color-canvas: #faf8f9;
   --color-surface: #ffffff;
   --color-well: #f4f2f3;
+
+  /* Always-dark surface with white text (punch card, dark CTA cards, active pills) */
+  --color-inverse: #1c1c20;
+}
+
+
+/*
+ * shadcn/ui semantic tokens (components in src/components/ui, built on Base UI),
+ * mapped onto the Windzard palette. `muted` is deliberately NOT mapped: the
+ * Windzard `text-muted` (grey text) keeps its meaning, and shadcn's tinted
+ * background is `bg-well` / `bg-accent` here.
+ */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Light and dark values. Unlayered on purpose: it must beat the @theme
+ * variables Tailwind emits in the theme layer, so `.dark` can redefine the
+ * Windzard tokens (bg-surface, text-ink, ring-line …) and every existing
+ * screen follows the theme without touching its classes.
+ */
+:root {
+  --background: #faf8f9;
+  --foreground: #1c1c20;
+  --card: #ffffff;
+  --card-foreground: #1c1c20;
+  --popover: #ffffff;
+  --popover-foreground: #1c1c20;
+  --primary: #e6494c;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f2f3;
+  --secondary-foreground: #1c1c20;
+  --muted-foreground: #8d8b93;
+  --accent: #f4f2f3;
+  --accent-foreground: #1c1c20;
+  --destructive: #cf3a3d;
+  --border: #eeecef;
+  --input: #e4e1e6;
+  --ring: #e6494c;
+  --chart-1: #e6494c;
+  --chart-2: #404040;
+  --chart-3: #8d8b93;
+  --chart-4: #cf3a3d;
+  --chart-5: #bdbbc2;
+  --radius: 0.75rem;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1c1c20;
+  --sidebar-primary: #e6494c;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f4f2f3;
+  --sidebar-accent-foreground: #1c1c20;
+  --sidebar-border: #eeecef;
+  --sidebar-ring: #e6494c;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Windzard tokens */
+  --color-brand-600: #f0595c;
+  --color-brand-100: #4a2528;
+  --color-brand-50: #2b191b;
+  --color-graphite: #d6d4da;
+  --color-ink: #f2f1f3;
+  --color-ink-2: #c9c7cf;
+  --color-muted: #9b99a2;
+  --color-subtle: #6b6972;
+  --color-line: #2e2e34;
+  --color-canvas: #121214;
+  --color-surface: #1b1b1f;
+  --color-well: #26262b;
+  --color-inverse: #2c2c33;
+
+  /* shadcn tokens */
+  --background: #121214;
+  --foreground: #f2f1f3;
+  --card: #1b1b1f;
+  --card-foreground: #f2f1f3;
+  --popover: #1b1b1f;
+  --popover-foreground: #f2f1f3;
+  --primary: #e6494c;
+  --primary-foreground: #ffffff;
+  --secondary: #26262b;
+  --secondary-foreground: #f2f1f3;
+  --muted-foreground: #9b99a2;
+  --accent: #26262b;
+  --accent-foreground: #f2f1f3;
+  --destructive: #f26467;
+  --border: #2e2e34;
+  --input: #34343b;
+  --ring: #e6494c;
+  --chart-1: #f26467;
+  --chart-2: #c9c7cf;
+  --chart-3: #9b99a2;
+  --chart-4: #e6494c;
+  --chart-5: #6b6972;
+  --sidebar: #1b1b1f;
+  --sidebar-foreground: #f2f1f3;
+  --sidebar-primary: #e6494c;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #26262b;
+  --sidebar-accent-foreground: #f2f1f3;
+  --sidebar-border: #2e2e34;
+  --sidebar-ring: #e6494c;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
 }
 
 /* Diagonal hatch used for secondary bars (reference "texture fill") */
@@ -102,9 +248,3 @@
 body {
   font-family: "Poppins", sans-serif;
 }
-
-table:not([data-wz]) {
-  border: 1px solid #a9a9a9 !important;
-  margin-top: 20px;
-}
-

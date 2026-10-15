@@ -10,7 +10,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary: "bg-brand text-white shadow-[0_8px_18px_-8px_var(--color-brand)] hover:bg-brand-600",
-        dark: "bg-ink text-white hover:bg-graphite",
+        dark: "bg-inverse text-white hover:bg-inverse/85",
         outline: "bg-surface text-ink ring-1 ring-line hover:ring-brand",
         ghost: "text-ink-2 hover:bg-well hover:text-ink",
         danger: "bg-surface text-brand ring-1 ring-brand-100 hover:bg-brand hover:text-white",

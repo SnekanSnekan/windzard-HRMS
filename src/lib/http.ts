@@ -1,4 +1,4 @@
-import { isDemoMode } from "@/lib/demo";
+import { isDemoActive } from "@/lib/demo";
 import { handleMockRequest } from "@/mocks/server";
 
 /** Every API route answers `{ message, data }` (blueprint §7). */
@@ -20,7 +20,7 @@ type Method = "GET" | "POST" | "PUT" | "DELETE";
  * deployed demo works without a database.
  */
 async function request<T>(method: Method, url: string, body?: unknown): Promise<Envelope<T>> {
-  if (isDemoMode) return handleMockRequest<T>(method, url, body);
+  if (isDemoActive()) return handleMockRequest<T>(method, url, body);
 
   const response = await fetch(url, {
     method,
