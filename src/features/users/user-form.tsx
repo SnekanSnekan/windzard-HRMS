@@ -2,8 +2,10 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { MinusCircle, Plus } from "lucide-react";
+import { toast } from "sonner";
 
 import { cn } from "@/lib/cn";
+import { dateError } from "@/fields/date-rules";
 import { fieldSchema, normaliseValue } from "@/fields/kinds";
 import { FieldControl } from "@/features/resources/resource-form";
 import type { FieldConfig, FormValue } from "@/features/resources/types";
@@ -123,6 +125,11 @@ export function UserForm({ record, onSubmit }: UserFormProps) {
     for (const field of allFields) {
       const result = fieldSchema(field.kind, isRequired(field), field.requiredMessage).safeParse(state.values[field.name]);
       if (!result.success) found[field.name] = result.error.issues[0]?.message ?? "Required";
+      // Date of Birth and Joined Date are historical: past dates stay valid, only impossible ones are rejected
+      else if (field.kind === "date") {
+        const message = dateError(undefined, String(state.values[field.name] ?? ""), state.values);
+        if (message) found[field.name] = message;
+      }
     }
     const repeaters = experienced ? [educationRepeater, experienceRepeater] : [educationRepeater];
     for (const repeater of repeaters) {
@@ -161,6 +168,7 @@ export function UserForm({ record, onSubmit }: UserFormProps) {
     const found = validate();
     setErrors(found);
     if (Object.keys(found).length > 0) {
+      toast.error("Please fix the highlighted fields");
       requestAnimationFrame(() => {
         const first = formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]");
         first?.scrollIntoView({ block: "center", behavior: "smooth" });

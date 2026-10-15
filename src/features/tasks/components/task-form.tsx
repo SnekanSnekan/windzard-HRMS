@@ -1,11 +1,13 @@
 "use client";
 
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { toast } from "sonner";
 
 import { cn } from "@/lib/cn";
 import { http } from "@/lib/http";
 import { toDateInput } from "@/lib/dates";
-import { normaliseValue, type FieldKind } from "@/fields/kinds";
+import { dateError, dateMin, type DateRule } from "@/fields/date-rules";
+import { fieldSchema, normaliseValue, type FieldKind } from "@/fields/kinds";
 import { useResourceList, type Doc } from "@/features/resources/use-resource";
 import { useSession } from "@/features/resources/use-session";
 import { Button } from "@/ui/button";
@@ -50,6 +52,8 @@ type Spec = {
   options?: SelectOption[];
   placeholder?: string;
   rows?: number;
+  /** no past dates (follow-ups, interview) and ordering between them */
+  dateRule?: DateRule;
 };
 
 const spans: Record<Span, string> = { 3: "sm:col-span-3", 4: "sm:col-span-4", 6: "sm:col-span-6", 12: "sm:col-span-12" };
@@ -177,16 +181,16 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
     assignedTo: { name: "assignedTo", label: "Assigned To", kind: "select", span: 4, star: true, options: options.users, placeholder: "Select a Assigned To" },
     taskStatus: { name: "taskStatus", label: isAdmin ? "Admin Status " : "Status", kind: "select", span: 12, star: edit, options: options.statuses, placeholder: "Select a Task Status" },
     // status sub-forms
-    statusFollowUpDate: { name: "statusFollowUpDate", label: "Followup Date", kind: "date", span: 4, star: true, required: true },
-    statusecondFollowUpDate: { name: "statusecondFollowUpDate", label: "2nd Followup Date", kind: "date", span: 4 },
-    statusLastFollowUpDate: { name: "statusLastFollowUpDate", label: "Final Followup Date", kind: "date", span: 4 },
+    statusFollowUpDate: { name: "statusFollowUpDate", label: "Followup Date", kind: "date", span: 4, star: true, required: true, dateRule: { notPast: true } },
+    statusecondFollowUpDate: { name: "statusecondFollowUpDate", label: "2nd Followup Date", kind: "date", span: 4, dateRule: { notPast: true, after: "statusFollowUpDate", afterLabel: "the first follow-up" } },
+    statusLastFollowUpDate: { name: "statusLastFollowUpDate", label: "Final Followup Date", kind: "date", span: 4, dateRule: { notPast: true, after: "statusecondFollowUpDate", afterLabel: "the 2nd follow-up" } },
     highCurrentCtc: { ...ctc, name: "currentCtc", label: "CURRENT CTC", span: 3, options: ctcChoices("Select One", "30 Lakhs PLUS") },
     highExpectedCtc: { ...ctc, name: "expectedCtc", label: "Expected CTC ", span: 3, options: ctcChoices("Select One", "30 Lakhs Plus") },
     statusCity: { name: "statusCity", label: "Select City ", kind: "select", span: 3, star: edit, options: options.cityIds, placeholder: "Select a City" },
     statusState: { name: "statusState", label: "Select State ", kind: "select", span: 3, star: edit, options: options.stateIds, placeholder: "Select a State" },
     statusExceededAge: { name: "statusExceededAge", label: "Enter Age ", kind: "integer", span: 4, star: edit, required: true },
     statusInterviewLocation: { name: "statusInterviewLocation", label: "Interview Location", kind: "select", span: 4, star: edit, options: options.cityNames, placeholder: "Select a City" },
-    statusInterviewDate: { name: "statusInterviewDate", label: "Interview Date", kind: "date", span: 4, star: edit, required: true },
+    statusInterviewDate: { name: "statusInterviewDate", label: "Interview Date", kind: "date", span: 4, star: edit, required: true, dateRule: { notPast: true } },
     statusInterviewBranch: { name: "statusInterviewBranch", label: "Interview Branch", kind: "text", span: 4, ...sub },
     statusCompanyFor: { name: "statusCompanyFor", label: "Company", kind: "text", span: 4, ...sub },
     statusCibilScore: { name: "statusCibilScore", label: "Cibil Score", kind: "integer", span: 4, ...sub },
@@ -233,9 +237,13 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
     ...(show.higherPackage ? [s.statusExpectedCtc] : []),
     ...(show.joined ? [s.statusJoinedOrganisation, s.joinedClient] : []),
   ];
-  const visible = [...main, ...statusFields, s.remarks];
+  const visible: Spec[] = [...main, ...statusFields, s.remarks];
 
-  const set = (name: string) => (value: string) => setValues((current) => ({ ...current, [name]: value }));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const set = (name: string) => (value: string) => {
+    setErrors((current) => (current[name] ? { ...current, [name]: "" } : current));
+    setValues((current) => ({ ...current, [name]: value }));
+  };
   const changed = (name: string) => (values[name] ?? "") !== (initial[name] ?? "");
 
   const buildBody = () => {
@@ -255,6 +263,30 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // inline validation (zod rules from the FFR kinds + date rules); nothing is sent while any field is invalid
+    const found: Record<string, string> = {};
+    for (const spec of visible) {
+      const value = values[spec.name] ?? "";
+      const fresh = edit ? changed(spec.name) : value !== "";
+      if (spec.required && value.trim() === "") {
+        found[spec.name] = "Required";
+        continue;
+      }
+      // stored "Nil" values stay editable: formats are checked once the value is new
+      if (fresh && value && (spec.kind === "email" || spec.kind === "phone")) {
+        const parsed = fieldSchema(spec.kind, false).safeParse(value);
+        if (!parsed.success) found[spec.name] = parsed.error.issues[0]?.message ?? "Invalid value";
+      }
+      if (DATE_FIELDS.includes(spec.name)) {
+        const message = dateError(spec.dateRule, value, values, initial[spec.name] ?? "");
+        if (message) found[spec.name] = message;
+      }
+    }
+    setErrors(found);
+    if (Object.keys(found).length) {
+      toast.error("Please fix the highlighted fields");
+      return;
+    }
     const body = buildBody();
     try {
       if (edit && task) {
@@ -289,11 +321,12 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
     const id = `task-${spec.name}-${spec.label.trim().replace(/\W+/g, "-")}`;
     const value = values[spec.name] ?? "";
     const fresh = edit ? changed(spec.name) : value !== "";
+    const liveDate = DATE_FIELDS.includes(spec.name) ? dateError(spec.dateRule, value, values, initial[spec.name] ?? "") : undefined;
     let input: ReactNode;
     if (spec.kind === "select") {
       input = <Select id={id} value={value} onValueChange={set(spec.name)} options={spec.options ?? []} placeholder={spec.placeholder} />;
     } else if (spec.kind === "notes") {
-      input = <TextArea id={id} value={value} onValueChange={set(spec.name)} rows={spec.rows} placeholder={spec.placeholder} required={spec.required} />;
+      input = <TextArea id={id} value={value} onValueChange={set(spec.name)} rows={spec.rows} placeholder={spec.placeholder} />;
     } else if (spec.kind === "email") {
       // format-checked only once typed (FFR applies to new writes; stored "Nil" stays editable)
       input = (
@@ -303,9 +336,7 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
           inputMode="email"
           value={value}
           onValueChange={set(spec.name)}
-          required={spec.required}
-          pattern={fresh ? "[^\\s@]+@[^\\s@]+\\.[^\\s@]+" : undefined}
-          title={fresh ? "Enter a valid email" : undefined}
+          invalid={Boolean(errors[spec.name])}
         />
       );
     } else {
@@ -315,14 +346,13 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
           kind={spec.kind}
           value={value}
           onValueChange={set(spec.name)}
-          required={spec.required}
-          pattern={spec.kind === "phone" && fresh ? "\\d{10}" : undefined}
-          title={spec.kind === "phone" && fresh ? "Enter a 10-digit number" : undefined}
+          invalid={Boolean(errors[spec.name] || liveDate)}
+          min={DATE_FIELDS.includes(spec.name) && spec.dateRule ? dateMin(spec.dateRule, "date", values) : undefined}
         />
       );
     }
     return (
-      <FieldShell key={id} id={id} label={spec.label} required={spec.star} className={cn("sm:col-span-12", spans[spec.span])}>
+      <FieldShell key={id} id={id} label={spec.label} required={spec.star} error={errors[spec.name] || liveDate} className={cn("sm:col-span-12", spans[spec.span])}>
         {input}
       </FieldShell>
     );
@@ -330,7 +360,7 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
 
   return (
     <div className="flex flex-col gap-8">
-      <form onSubmit={submit} className="flex flex-col gap-6">
+      <form noValidate onSubmit={submit} className="flex flex-col gap-6">
         {!edit && (
           <FileField
             id="task-files"

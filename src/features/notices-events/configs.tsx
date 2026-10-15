@@ -55,7 +55,7 @@ const commonColumns = {
 /* ---------- /notices ---------- */
 const noticeFields: FieldConfig[] = [
   filesField,
-  { name: "name", label: "notice Name", kind: "text", span: 6 },
+  { name: "name", label: "notice Name", kind: "text", span: 6, required: true },
   { name: "description", label: "Description", kind: "text", span: 6 },
   { name: "reason", label: "Notice Details", kind: "notes", multiline: true, rows: 8 },
   { name: "departments", label: "Departments", kind: "multiselect", placeholder: "Select a Department", options: departmentOptions },
@@ -77,10 +77,10 @@ export const noticesConfig: ResourceConfig<Notice> = {
 /* ---------- /events ---------- */
 const eventFields: FieldConfig[] = [
   filesField,
-  { name: "name", label: "EventName", kind: "text", span: 6 },
+  { name: "name", label: "EventName", kind: "text", span: 6, required: true },
   { name: "description", label: "Description", kind: "text", span: 6 },
   // the legacy datetime-local input had no label; "Event Date" is the list's column title
-  { name: "eventDate", label: "Event Date", kind: "datetime", span: 6 },
+  { name: "eventDate", label: "Event Date", kind: "datetime", span: 6, dateRule: { notPast: true } },
   { name: "reason", label: "Event Details", kind: "notes", multiline: true, rows: 8, span: 6 },
   { name: "clients", label: "Clients", kind: "multiselect", placeholder: "Select Clients", span: 6, options: clientOptions },
   { name: "departments", label: "Departments", kind: "multiselect", placeholder: "Select Departments", span: 6, options: departmentOptions },

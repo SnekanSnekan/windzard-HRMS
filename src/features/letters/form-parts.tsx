@@ -1,6 +1,7 @@
 "use client";
 
 import { useForm } from "@tanstack/react-form";
+import { toast } from "sonner";
 import { z } from "zod";
 
 import { cn } from "@/lib/cn";
@@ -45,6 +46,9 @@ export function useLetterForm(
   return useForm({
     defaultValues: initialValues,
     validators: { onSubmit: ({ value }) => validate(fields(value), value) },
+    onSubmitInvalid: () => {
+      toast.error("Please fix the highlighted fields");
+    },
     onSubmit: async ({ value }) => {
       const normalised: FormValues = { ...value };
       for (const field of fields(value)) normalised[field.name] = normaliseValue(field.kind, value[field.name] ?? emptyValue(field));

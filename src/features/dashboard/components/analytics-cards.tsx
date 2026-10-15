@@ -11,42 +11,144 @@ import { bucketSeries, formatNumber, formatPercent, percent, type Group } from "
 
 /* ---------- share strip (reference: $209,633 39.63% … [Details]) ---------- */
 
+type ShareItem = { key: string; label: string; person?: PersonRef; count: number; tasks?: Task[] };
+
 type ShareStripProps = {
-  items: { key: string; label: string; person?: PersonRef; count: number }[];
+  items: ShareItem[];
   total: number;
+  /** Admin: pills with `tasks` open a detail panel and Details toggles them all. Otherwise Details links to /tasks. */
+  expandable?: boolean;
+  /** Admin: Details toggles every panel. Employee: Details stays a link to /tasks and each panel links there too. */
+  detailsToggle?: boolean;
 };
 
-export function ShareStrip({ items, total }: ShareStripProps) {
+const isPending = (task: Task) => (task.taskStatus ?? "").trim().toLowerCase() in { "": 1, pending: 1 };
+const isFollowUp = (task: Task) => /follow/i.test(task.taskStatus ?? "");
+
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+
+function topClient(tasks: Task[]) {
+  const counts = new Map<string, number>();
+  tasks.forEach((task) => {
+    const name = task.client?.clientName?.trim();
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  });
+  const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  return best ? `${best[0]} (${best[1]})` : "-";
+}
+
+function SharePanel({ item, total }: { item: ShareItem; total: number }) {
+  const tasks = item.tasks ?? [];
+  const share = formatPercent(percent(item.count, total), 2);
+  // people: workload split. statuses (employee): how that status is spread
+  const stats = item.person
+    ? [
+        { label: "Total tasks", value: formatNumber(tasks.length) },
+        { label: "Pending", value: formatNumber(tasks.filter(isPending).length) },
+        { label: "Follow-up", value: formatNumber(tasks.filter(isFollowUp).length) },
+        { label: "Task share", value: share },
+      ]
+    : [
+        { label: "Total tasks", value: formatNumber(tasks.length) },
+        { label: "Task share", value: share },
+        { label: "This week", value: formatNumber(tasks.filter((task) => Date.now() - new Date(task.createdAt).getTime() <= WEEK).length) },
+        { label: "Top client", value: topClient(tasks) },
+      ];
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-      <ul className="grid min-w-0 flex-1 grid-cols-2 gap-1.5 sm:flex">
-        {items.map((item) => {
-          const share = percent(item.count, total);
-          return (
-            <li
-              key={item.key}
-              title={`${item.label}: ${formatNumber(item.count)} tasks`}
-              style={{ flexGrow: Math.max(share, 14) }}
-              className="flex min-w-0 basis-0 items-center gap-2 rounded-full bg-surface py-1 pl-1 pr-3 text-[13px] ring-1 ring-line"
-            >
-              {item.person ? (
-                <Avatar person={item.person} size="sm" />
-              ) : (
-                <span className="size-7 shrink-0 rounded-full bg-hatch ring-1 ring-line" />
-              )}
-              <span className="truncate font-semibold">{formatNumber(item.count)}</span>
-              <span className="ml-auto shrink-0 text-xs text-muted">{formatPercent(share, 2)}</span>
-            </li>
-          );
-        })}
-        {items.length === 0 && <li className="px-4 py-2 text-[13px] text-muted">No tasks in this period.</li>}
-      </ul>
-      <Link
-        href="/tasks"
-        className="shrink-0 rounded-full bg-inverse px-6 py-2.5 text-center text-[13px] font-semibold text-white hover:bg-inverse/85"
-      >
-        Details
-      </Link>
+    <div className="min-w-0 rounded-2xl bg-surface p-2.5 ring-1 ring-line">
+      <p className={`mb-1.5 truncate text-xs font-semibold text-ink ${item.person ? "sm:hidden" : ""}`}>{item.label}</p>
+      <dl className="grid grid-cols-2 gap-x-2 gap-y-1.5 sm:grid-cols-1 lg:grid-cols-2">
+        {stats.map((stat) => (
+          <div key={stat.label} className="flex min-w-0 flex-col sm:flex-row-reverse sm:items-baseline sm:justify-between sm:gap-2 lg:flex-col lg:items-stretch lg:justify-start">
+            <dd title={stat.value} className="min-w-0 truncate text-[13px] font-semibold">{stat.value}</dd>
+            <dt className="shrink-0 truncate text-[11px] text-muted">{stat.label}</dt>
+          </div>
+        ))}
+      </dl>
+      {!item.person && (
+        <Link href="/tasks" className="mt-2 inline-block text-[11px] font-medium text-brand hover:underline">
+          View tasks
+        </Link>
+      )}
+    </div>
+  );
+}
+
+export function ShareStrip({ items, total, expandable = false, detailsToggle = true }: ShareStripProps) {
+  const [open, setOpen] = useState<string[]>([]);
+  const canExpand = expandable && items.some((item) => item.tasks);
+  const allOpen = canExpand && items.length > 0 && items.every((item) => open.includes(item.key));
+  const toggle = (key: string) => setOpen((current) => (current.includes(key) ? current.filter((value) => value !== key) : [...current, key]));
+  const shown = items.filter((item) => open.includes(item.key));
+
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+      {/* sm:pt keeps the pills vertically centred against Details, as items-center did before the panels existed */}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:pt-[1.3px]">
+        <ul className="grid min-w-0 flex-1 grid-cols-2 gap-1.5 sm:flex">
+          {items.map((item) => {
+            const share = percent(item.count, total);
+            const interactive = canExpand && Boolean(item.tasks);
+            return (
+              <li
+                key={item.key}
+                title={`${item.label}: ${formatNumber(item.count)} tasks`}
+                className="relative flex min-w-0 basis-0 grow items-center gap-2 rounded-full bg-surface py-1 pl-1 pr-3 text-[13px] ring-1 ring-line"
+              >
+                {item.person ? (
+                  <Avatar person={item.person} size="sm" />
+                ) : (
+                  <span className="size-7 shrink-0 rounded-full bg-hatch ring-1 ring-line" />
+                )}
+                <span className="truncate font-semibold">{formatNumber(item.count)}</span>
+                <span className="ml-auto shrink-0 text-xs text-muted">{formatPercent(share, 2)}</span>
+                {interactive && (
+                  <button
+                    type="button"
+                    onClick={() => toggle(item.key)}
+                    aria-expanded={open.includes(item.key)}
+                    aria-label={`${item.label} details`}
+                    className="absolute inset-0 cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  />
+                )}
+              </li>
+            );
+          })}
+          {items.length === 0 && <li className="px-4 py-2 text-[13px] text-muted">No tasks in this period.</li>}
+        </ul>
+
+        {shown.length > 0 && (
+          <ul className="flex min-w-0 flex-col gap-1.5 sm:flex-row" aria-live="polite">
+            {items.map((item) => (
+              <li
+                key={item.key}
+                className={open.includes(item.key) ? "min-w-0 sm:grow sm:basis-0" : "hidden min-w-0 sm:block sm:grow sm:basis-0"}
+                aria-hidden={!open.includes(item.key)}
+              >
+                {open.includes(item.key) && <SharePanel item={item} total={total} />}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {canExpand && detailsToggle ? (
+        <button
+          type="button"
+          onClick={() => setOpen(allOpen ? [] : items.map((item) => item.key))}
+          aria-expanded={allOpen}
+          className="shrink-0 cursor-pointer rounded-full bg-inverse px-6 py-2.5 text-center text-[13px] font-semibold text-white hover:bg-inverse/85"
+        >
+          Details
+        </button>
+      ) : (
+        <Link
+          href="/tasks"
+          className="shrink-0 rounded-full bg-inverse px-6 py-2.5 text-center text-[13px] font-semibold text-white hover:bg-inverse/85"
+        >
+          Details
+        </Link>
+      )}
     </div>
   );
 }

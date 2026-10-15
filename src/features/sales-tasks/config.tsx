@@ -50,6 +50,8 @@ const fields: FieldConfig[] = [
     kind: "select",
     placeholder: "Select Clients",
     span: 6,
+    required: true,
+    requiredMessage: "Client is required",
     options: { endpoint: "/api/clients", value: (doc) => doc._id, label: (doc) => String(doc.clientName ?? "") },
   },
   {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
 
 import type { FieldKind } from "@/fields/kinds";
 import { useResourceList } from "@/features/resources/use-resource";
@@ -142,6 +143,7 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
   const [totalDeductions, setTotalDeductions] = useState<Amount>(() => record?.totalDeductions);
   const [netEarnings, setNetEarnings] = useState<Amount>(() => record?.netEarnings);
   const [dateError, setDateError] = useState<string>();
+  const [userError, setUserError] = useState<string>();
 
   const userOptions = users.map((user) => ({ value: user._id, label: user.email ?? "" }));
 
@@ -172,8 +174,10 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     // the month box was natively `required`
-    if (!payslipDate) {
-      setDateError("Required");
+    if (!payslipDate || !selectedUser) {
+      if (!payslipDate) setDateError("Required");
+      if (!selectedUser) setUserError("Select a user");
+      toast.error("Please fix the highlighted fields");
       return;
     }
     await onSubmit({
@@ -239,11 +243,15 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
             invalid={Boolean(dateError)}
           />
         </FieldShell>
-        <FieldShell id="payslip-user" label="User" className="sm:col-span-6">
+        <FieldShell id="payslip-user" label="User" required error={userError} className="sm:col-span-6">
           <Select
             id="payslip-user"
             value={selectedUser}
-            onValueChange={pickUser}
+            onValueChange={(value) => {
+              setUserError(undefined);
+              pickUser(value);
+            }}
+            invalid={Boolean(userError)}
             options={userOptions}
             placeholder={usersLoading ? "Loading…" : "Select a User"}
           />

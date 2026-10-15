@@ -240,7 +240,7 @@ export const holidaysConfig: ResourceConfig = {
     { id: "user", header: " Created By", value: (row) => (row.user as { email?: string } | null)?.email },
   ],
   fields: [
-    { name: "date", label: "Date", kind: "datetime", span: 4 },
+    { name: "date", label: "Date", kind: "datetime", span: 4, required: true, dateRule: { notPast: true } },
     {
       name: "user",
       label: "Created By",

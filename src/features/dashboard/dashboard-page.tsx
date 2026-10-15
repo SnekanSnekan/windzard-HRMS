@@ -127,15 +127,16 @@ export function DashboardPage() {
         label: group.label,
         person: group.meta,
         count: group.tasks.length,
+        tasks: group.tasks,
       }))
-    : view.statuses.slice(0, 4).map((group) => ({ key: group.key, label: group.label, count: group.tasks.length }));
+    : view.statuses.slice(0, 4).map((group) => ({ key: group.key, label: group.label, count: group.tasks.length, tasks: group.tasks }));
 
   const rangeLabel = timeframeOn ? formatRange(current) : "All time";
   const greeting = `Welcome ${user?.firstName ?? ""} ${user?.lastName ?? ""}`;
 
   return (
       <Card className="flex flex-col gap-6 rounded-[2rem] p-4 shadow-[0_24px_60px_-32px_rgb(28_28_32/0.18)] sm:p-6">
-        <DashboardHeader
+       <DashboardHeader
           greeting={greeting}
           people={view.recruiters.slice(0, 3).map((group) => group.meta)}
           timeframeOn={timeframeOn}
@@ -143,7 +144,6 @@ export function DashboardPage() {
           rangeLabel={rangeLabel}
           isAdmin={isAdmin}
         />
-
         <div className="flex flex-col gap-4 xl:flex-row xl:items-stretch xl:justify-between xl:gap-6">
           <Headline
             label={isAdmin ? "Tasks" : "My tasks"}
@@ -169,7 +169,7 @@ export function DashboardPage() {
            <KpiRow leader={leader || null} userId={user?._id} kpis={kpis} /> 
         </div>
 
-        <ShareStrip items={shareItems} total={view.tasks.length} />
+        <ShareStrip items={shareItems} total={view.tasks.length} expandable />
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-3">

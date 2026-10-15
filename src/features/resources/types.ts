@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import type { DateRule } from "@/fields/date-rules";
 import type { FieldKind } from "@/fields/kinds";
 import type { SessionUser } from "@/queries/dashboard";
 import type { TableColumn } from "@/ui/data-table";
@@ -49,6 +50,8 @@ export type FieldConfig = {
   /** hide the field for some values or users (e.g. admin-only fields) */
   hidden?: (values: FormValues, session: Session) => boolean;
   disabled?: boolean;
+  /** date and datetime fields: no past dates, end after start */
+  dateRule?: DateRule;
   /** text shown under the field */
   hint?: string;
 };

@@ -78,7 +78,7 @@ export function DashboardHeader({
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div>
           <p className="text-xs text-muted">{greeting}</p>
-          <h1 className="text-[28px] font-medium leading-tight tracking-tight text-subtle">Dashboard</h1>
+          <h1 className="text-[28px] font-bold leading-tight tracking-tight text-subtle text-shadow-xs dark:text-white">Dashboard</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-[13px]">

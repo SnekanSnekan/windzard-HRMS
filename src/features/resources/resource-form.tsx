@@ -2,9 +2,11 @@
 
 import { useMemo, type ReactNode } from "react";
 import { useForm, useStore } from "@tanstack/react-form";
+import { toast } from "sonner";
 import { z } from "zod";
 
 import { cn } from "@/lib/cn";
+import { dateError, dateMin } from "@/fields/date-rules";
 import { arrayKinds, fieldSchema, normaliseValue } from "@/fields/kinds";
 import { Button } from "@/ui/button";
 import { FieldShell, FileField, MultiSelect, Select, TextArea, TextInput, type SelectOption } from "@/ui/form-controls";
@@ -37,10 +39,12 @@ type ControlProps = {
   onChange: (value: FormValue) => void;
   onBlur: () => void;
   invalid: boolean;
+  /** earliest date the picker allows (date and datetime fields) */
+  min?: string;
 };
 
 /** One input for one field config, by kind. Usable outside ResourceForm too. */
-export function FieldControl({ field, value, onChange, onBlur, invalid }: ControlProps) {
+export function FieldControl({ field, value, onChange, onBlur, invalid, min }: ControlProps) {
   const id = `field-${field.name}`;
   const { options, isLoading } = useFieldOptions(field);
   const placeholder = isLoading ? "Loading…" : field.placeholder;
@@ -56,7 +60,7 @@ export function FieldControl({ field, value, onChange, onBlur, invalid }: Contro
       return field.multiline ? (
         <TextArea id={id} value={value as string} onValueChange={onChange} onBlur={onBlur} placeholder={field.placeholder} rows={field.rows} invalid={invalid} disabled={field.disabled} />
       ) : (
-        <TextInput id={id} kind={field.kind} value={value as string} onValueChange={onChange} onBlur={onBlur} placeholder={field.placeholder} invalid={invalid} disabled={field.disabled} />
+        <TextInput id={id} kind={field.kind} value={value as string} onValueChange={onChange} onBlur={onBlur} placeholder={field.placeholder} invalid={invalid} disabled={field.disabled} min={min} />
       );
   }
 }
@@ -92,11 +96,20 @@ export function ResourceForm({ fields, initialValues, submitting, onSubmit, onCa
           Object.fromEntries(visible.map((field) => [field.name, fieldSchema(field.kind, Boolean(field.required), field.requiredMessage)]))
         );
         const result = schema.safeParse(value);
-        if (result.success) return undefined;
-        return {
-          fields: Object.fromEntries(result.error.issues.map((issue) => [String(issue.path[0]), issue.message])),
-        };
+        const errors: Record<string, string> = result.success
+          ? {}
+          : Object.fromEntries(result.error.issues.map((issue) => [String(issue.path[0]), issue.message]));
+        // date rules: no past dates, end after start, typed values included
+        for (const field of visible) {
+          if ((field.kind !== "date" && field.kind !== "datetime") || errors[field.name]) continue;
+          const message = dateError(field.dateRule, String(value[field.name] ?? ""), value, String(initialValues[field.name] ?? ""));
+          if (message) errors[field.name] = message;
+        }
+        return Object.keys(errors).length ? { fields: errors } : undefined;
       },
+    },
+    onSubmitInvalid: () => {
+      toast.error("Please fix the highlighted fields");
     },
     onSubmit: async ({ value }) => {
       const visible = fields.filter((field) => !field.hidden?.(value, session));
@@ -123,7 +136,12 @@ export function ResourceForm({ fields, initialValues, submitting, onSubmit, onCa
           config.hidden?.(values, session) ? null : (
             <form.Field key={config.name} name={config.name}>
               {(field) => {
-                const error = errorText(field.state.meta.errors);
+                const isDate = config.kind === "date" || config.kind === "datetime";
+                // dates are checked as they are typed or picked, not only on submit
+                const liveDate = isDate
+                  ? dateError(config.dateRule, String(field.state.value ?? ""), values, String(initialValues[config.name] ?? ""))
+                  : undefined;
+                const error = errorText(field.state.meta.errors) ?? liveDate;
                 return (
                   <FieldShell
                     id={`field-${config.name}`}
@@ -139,6 +157,7 @@ export function ResourceForm({ fields, initialValues, submitting, onSubmit, onCa
                       onChange={field.handleChange}
                       onBlur={field.handleBlur}
                       invalid={Boolean(error)}
+                      min={isDate ? dateMin(config.dateRule, config.kind as "date" | "datetime", values) : undefined}
                     />
                   </FieldShell>
                 );

@@ -13,6 +13,7 @@ import { legacyDeleteConfirm } from "@/features/resources/types";
 import { useResourceList } from "@/features/resources/use-resource";
 import { AttendanceForm } from "./attendance-form";
 import { allAttendanceColumns } from "./columns";
+import { DateRangeFilterControls, useDateRangeFilter } from "./date-range-filter";
 import { formatMonthYear } from "./format";
 import type { Attendance, AttendanceUser } from "./types";
 import { attendanceEndpoints, useAttendanceDelete, useAttendanceList } from "./use-attendance";
@@ -37,6 +38,7 @@ export function AllAttendance() {
   const { data = [], isLoading } = useAttendanceList(attendanceEndpoints.all);
   // GET /api/users feeds the email and user-code suggestions, as on the legacy page
   const { data: users = [] } = useResourceList<AttendanceUser & { _id: string }>("/api/users");
+  const dateFilter = useDateRangeFilter();
   const remove = useAttendanceDelete();
   const [editing, setEditing] = useState<{ open: boolean; record: Attendance | null }>({ open: false, record: null });
 
@@ -63,10 +65,12 @@ export function AllAttendance() {
         .filter((row) => !filters.email || (row.user?.email ?? "").startsWith(filters.email))
         .filter((row) => !filters.code || (row.user?.userCode ?? "").startsWith(filters.code))
         .filter((row) => !filters.status || (row.status ?? "").startsWith(filters.status))
+        .filter((row) => dateFilter.matches(row.date))
         // Default order: Date descending
         .toSorted((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")))
     );
-  }, [data, filters]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, filters, dateFilter.range, dateFilter.from, dateFilter.to]);
 
   const asOptions = (values: string[]) => values.map((value) => ({ value, label: value }));
   const monthOptions = asOptions(unique(data.map((row) => (row.date ? formatMonthYear(row.date) : undefined))));
@@ -91,9 +95,10 @@ export function AllAttendance() {
           <SearchableSelect id="filter-code" options={codeOptions} value={filters.code} onValueChange={set("code")} placeholder="Enter your User Code here" searchPlaceholder="Enter your User Code here" allowCustomValue clearable />
         </FieldShell>
         <FieldShell id="filter-status" label="Status">
-          <SearchableSelect id="filter-status" options={statusChoices} value={filters.status} onValueChange={set("status")} placeholder="Status" searchPlaceholder="Search status" allLabel="Reset" />
+          <SearchableSelect id="filter-status" options={statusChoices} value={filters.status} onValueChange={set("status")} placeholder="Status" searchPlaceholder="Search status" allLabel="ALL" />
         </FieldShell>
         <Button onClick={reset}>Reset</Button>
+        <DateRangeFilterControls filter={dateFilter} className="sm:col-span-2 lg:col-span-5" />
       </div>
 
       <DataTable

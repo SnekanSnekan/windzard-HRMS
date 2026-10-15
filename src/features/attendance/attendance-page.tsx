@@ -10,6 +10,7 @@ import { Page } from "@/ui/page";
 import { useResourceList } from "@/features/resources/use-resource";
 import { useSession } from "@/features/resources/use-session";
 import { AllAttendance } from "./all-attendance";
+import { DateRangeFilterControls, useDateRangeFilter } from "./date-range-filter";
 import { userAttendanceColumns } from "./columns";
 import { PunchRegister } from "./punch-register";
 import type { AttendanceUser } from "./types";
@@ -30,6 +31,24 @@ function UserAttendanceTable({ endpoint, enabled = true }: { endpoint: string; e
       isLoading={enabled && isLoading}
       pageSize={10}
     />
+  );
+}
+
+/**
+ * Employee: their own records. This month by default (GET /api/attendance/{userId});
+ * a date filter reads the full list and keeps only their own rows, so past ranges work.
+ */
+function OwnAttendance({ userId }: { userId: string }) {
+  const filter = useDateRangeFilter();
+  const { data = [], isLoading } = useAttendanceList(filter.active ? attendanceEndpoints.all : attendanceEndpoints.month(userId), Boolean(userId));
+  const rows = data.filter((row) => (!filter.active || row.user?._id === userId) && filter.matches(row.date));
+  return (
+    <>
+      <div className="rounded-2xl bg-canvas p-3 ring-1 ring-line">
+        <DateRangeFilterControls filter={filter} />
+      </div>
+      <DataTable rows={rows} columns={userAttendanceColumns} rowKey={(row) => row._id} isLoading={isLoading} pageSize={10} />
+    </>
   );
 }
 
@@ -101,7 +120,7 @@ export function AttendancePage() {
           )}
         </>
       ) : (
-        <UserAttendanceTable endpoint={attendanceEndpoints.month(user?._id ?? "")} enabled={Boolean(user?._id)} />
+        <OwnAttendance userId={user?._id ?? ""} />
       )}
     </Page>
   );

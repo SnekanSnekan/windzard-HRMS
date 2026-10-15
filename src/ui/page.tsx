@@ -17,7 +17,7 @@ export function Page({ title, description, actions, children, className }: PageP
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           {description && <p className="text-xs text-muted">{description}</p>}
-          <h1 className="text-[28px] font-medium leading-tight tracking-tight text-subtle">{title}</h1>
+          <h1 className="text-[28px] font-bold leading-tight tracking-tight text-subtle text-shadow-xs dark:text-white">{title}</h1>
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </header>

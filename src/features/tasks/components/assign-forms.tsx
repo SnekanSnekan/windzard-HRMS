@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 
+import { toast } from "sonner";
+
 import { http } from "@/lib/http";
 import { useResourceList } from "@/features/resources/use-resource";
 import { useSession } from "@/features/resources/use-session";
@@ -55,7 +57,10 @@ export function AddTaskForm({ onClose }: { onClose: () => void }) {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!assignedTo) return setError("Please select an assignee!");
+    if (!assignedTo) {
+      toast.error("Please select an assignee!");
+      return setError("Please select an assignee!");
+    }
     try {
       await create.mutateAsync({
         assignedTo,
@@ -98,7 +103,10 @@ export function BulkAssignForm({ taskIds, onDone, onClose }: { taskIds: string[]
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!assignedTo) return setError("Please select an assignee!");
+    if (!assignedTo) {
+      toast.error("Please select an assignee!");
+      return setError("Please select an assignee!");
+    }
     try {
       await assign.mutateAsync({ taskIds, assignedTo, taskStatus: "pending" });
       onDone();

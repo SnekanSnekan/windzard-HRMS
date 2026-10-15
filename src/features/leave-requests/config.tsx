@@ -93,9 +93,9 @@ export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveReque
       },
     ],
     fields: [
-      { name: "startDate", label: "Start Date", kind: "datetime", span: 6 },
-      { name: "endDate", label: "End Date", kind: "datetime", span: 6 },
-      { name: "reason", label: "Reason", kind: "text", span: 6 },
+      { name: "startDate", label: "Start Date", kind: "datetime", span: 6, required: true, dateRule: { notPast: true } },
+      { name: "endDate", label: "End Date", kind: "datetime", span: 6, required: true, dateRule: { notPast: true, after: "startDate", afterLabel: "the start date" } },
+      { name: "reason", label: "Reason", kind: "text", span: 6, required: true },
       {
         name: "approvalStatus",
         label: "Approval Status ",
