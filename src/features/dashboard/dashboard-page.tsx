@@ -31,6 +31,7 @@ import {
   isInterview,
   isJoined,
   monthRange,
+  monthlySeries,
   percent,
   shortName,
 } from "./lib/metrics";
@@ -155,6 +156,7 @@ export function DashboardPage() {
                 : `${formatNumber(view.joined)} joined`
             }
             isLoading={tasksQuery.isLoading}
+            trend={monthlySeries(allTasks, 6).map((month) => month.tasks)}
             footnote={
               timeframeOn ? (
                 <>
@@ -166,7 +168,7 @@ export function DashboardPage() {
               )
             }
           />
-           <KpiRow leader={leader || null} userId={user?._id} kpis={kpis} /> 
+            <KpiRow leader={leader || null} userId={user?._id} kpis={kpis} /> 
         </div>
 
         <ShareStrip items={shareItems} total={view.tasks.length} expandable />
