@@ -18,7 +18,7 @@ import { Dialog } from "@/ui/dialog";
 import { Page } from "@/ui/page";
 import { UserForm } from "./user-form";
 import type { UserDoc } from "./user-model";
-
+import { useRouter } from "next/navigation";
 const LIST = "/api/users/allusers";
 /** Legacy forms posted to the relative "api/users/register" (ledger #52: now absolute) */
 const REGISTER = "/api/users/register";
@@ -91,7 +91,7 @@ export function UsersPage() {
     [departments]
   );
   const hasFilters = Boolean(filters.dept || filters.status || filters.q);
-
+  const router = useRouter();
   const rows = useMemo(() => {
     const byFilters = data
       .filter((row) => !filters.dept || String(refId(row.department)) === filters.dept)
@@ -139,7 +139,7 @@ export function UsersPage() {
     <Page
       title="Users"
       actions={
-        <Button variant="primary" onClick={() => setModal({ open: true, record: null })}>
+        <Button variant="primary" onClick={() => router.push("/allusers/new")}>
           <Plus size={15} />
           Add User
         </Button>
@@ -197,7 +197,7 @@ export function UsersPage() {
         }
         actions={(row) => (
           <>
-            <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => setModal({ open: true, record: row })}>
+            <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => router.push(`/allusers/${row._id}/edit`)}>
               <Pencil size={14} />
             </Button>
             <Confirm

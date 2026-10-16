@@ -241,9 +241,21 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
   const reviewItems = (fields: FieldDef[]) => fields.map((field) => ({ label: field.label, value: labelOf(field).trim() }));
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-5">
-      <StepperNav steps={STEPS} stepper={stepper} />
+    
+<form
+  noValidate
+  onSubmit={submit}
+  className="grid w-full min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[250px_minmax(0,1fr)]"
+>
 
+      
+<StepperNav
+  steps={STEPS}
+  stepper={stepper}
+  className="!w-full min-w-0 lg:sticky lg:top-6"
+/>
+
+       <div className="flex min-w-0 flex-col gap-5 rounded-2xl border border-line bg-surface p-4 sm:p-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
         {stepper.index === 0 && (
           <>
@@ -332,9 +344,15 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
           </div>
         )}
       </div>
-
+      <StepperFooter
+        stepper={stepper}
+        onCancel={onCancel}
+        submitting={submitting}
+        className="mt-auto "
+      />
+     </div>
       {/* Legacy "Submit" and "Cancel"; Cancel closes instead of reloading (ledger #40) */}
-      <StepperFooter stepper={stepper} onCancel={onCancel} submitting={submitting} />
+      
     </form>
   );
 }

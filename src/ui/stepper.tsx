@@ -41,62 +41,41 @@ export function useStepper(count: number) {
 
 export type StepperState = ReturnType<typeof useStepper>;
 
-/** Windzard red (#EF4444) for the active and completed steps, the progress line and the primary buttons. */
-const RED = "#ef4444";
-
-/** Numbered steps joined by a line that fills red as you go, with a progress bar underneath. */
+/** Compact vertical navigation for full-page forms. */
 export function StepperNav({ steps, stepper, className }: { steps: StepDef[]; stepper: StepperState; className?: string }) {
   const { index, furthest, go } = stepper;
   const percent = Math.round(((index + 1) / steps.length) * 100);
   return (
-    <nav aria-label="Form steps" className={cn("flex flex-col gap-4 rounded-2xl bg-canvas/90 p-4 ring-1 ring-line sm:p-5", className)}>
-      <ol className="flex items-start">
+    <nav aria-label="Form steps" className={cn("min-w-0 rounded-2xl bg-canvas/90 p-3 ring-1 ring-line sm:p-4 lg:sticky lg:top-5", className)}>
+      <p className="mb-5 text-[11px] font-semibold uppercase tracking-widest text-[#ef4444]">Form steps</p>
+      <ol className="flex flex-col">
         {steps.map((step, position) => {
-          const done = position < index;
           const current = position === index;
+          const done = position < furthest && !current;
           const reachable = position <= furthest;
-          const last = position === steps.length - 1;
           return (
-            <li key={step.id} className={cn("flex min-w-0 flex-col gap-2", !last && "flex-1")}>
-              <div className="flex items-center">
-                <button
-                  type="button"
-                  onClick={() => reachable && go(position)}
-                  disabled={!reachable}
-                  aria-current={current ? "step" : undefined}
-                  aria-label={`Step ${position + 1}: ${step.title}`}
-                  className={cn(
-                    "flex size-9 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold outline-none transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-default",
-                    current && "text-white shadow-[0_8px_18px_-8px_#ef4444] ring-4 ring-[#ef4444]/20",
-                    done && "text-white",
-                    !current && !done && "bg-surface text-muted ring-1 ring-line"
-                  )}
-                  style={current || done ? { backgroundColor: RED } : undefined}
-                >
-                  {done ? <Check size={16} strokeWidth={3} aria-hidden="true" /> : position + 1}
+            <li key={step.id} className="flex min-w-0 gap-2.5">
+              <div className="flex flex-col items-center">
+                <button type="button" disabled={!reachable} onClick={() => go(position)}
+                  aria-current={current ? "step" : undefined} aria-label={`Step ${position + 1}: ${step.title}`}
+                  className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ef4444] disabled:cursor-default", (current || done) ? "border-[#ef4444] bg-[#ef4444] text-white" : "border-line bg-surface text-muted", current && "ring-4 ring-[#ef4444]/15")}>
+                  {done ? <Check size={15} aria-hidden="true" /> : position + 1}
                 </button>
-                {!last && (
-                  <span aria-hidden="true" className="mx-2 h-0.5 flex-1 overflow-hidden rounded-full bg-line">
-                    <span className="block h-full transition-[width] duration-300" style={{ width: done ? "100%" : "0%", backgroundColor: RED }} />
-                  </span>
-                )}
+                {position < steps.length - 1 && <span aria-hidden="true" className={cn("my-1 min-h-5  w-0.5 flex-1 rounded-full", position < furthest ? "bg-[#ef4444]" : "bg-line")} />}
               </div>
-              <div className="hidden min-w-0 pr-2 sm:block">
-                <p className={cn("text-[11px]", current ? "font-medium text-[#ef4444]" : "text-muted")}>Step {position + 1}</p>
-                <p className={cn("truncate text-[13px] font-semibold", current || done ? "text-ink" : "text-muted")}>{step.title}</p>
+              <div className={cn("mb-3 min-w-0 flex-1 rounded-lg px-1 py-1.5", current && "bg-[#ef4444]/10 px-2")}>
+                <p className={cn("break-words text-xs font-semibold leading-5", current ? "text-[#ef4444]" : done ? "text-ink" : "text-muted")}>{step.title}</p>
+                {step.description && <p className="mt-0.5 text-[11px] text-muted">{step.description}</p>}
               </div>
             </li>
           );
         })}
       </ol>
-      <div className="flex items-center gap-3">
-        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Form progress">
-          <div className="h-full rounded-full transition-[width] duration-300" style={{ width: `${percent}%`, backgroundColor: RED }} />
+      <div className="mt-3 border-t border-line pt-3">
+        <div className="mb-2 flex justify-between text-xs text-muted"><span>Progress</span><span className="font-semibold text-[#ef4444]">{percent}%</span></div>
+        <div role="progressbar" aria-label="Form progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1.5 overflow-hidden rounded-full bg-line">
+          <div className="h-full rounded-full bg-[#ef4444] transition-[width] duration-300" style={{ width: `${percent}%` }} />
         </div>
-        <p className="shrink-0 text-xs text-muted">
-          <span className="font-semibold text-ink">{percent}%</span>
-          <span className="sm:hidden"> · {steps[index].title}</span>
-        </p>
       </div>
     </nav>
   );
@@ -115,7 +94,7 @@ type FooterProps = {
 export function StepperFooter({ stepper, onCancel, submitting = false, submitLabel = "Submit", className }: FooterProps) {
   return (
     <div // sticks to the bottom of the dialog's scroll area; the negative margins cancel the dialog body padding
-    className={cn("sticky bottom-0 z-10 -mx-6 -mb-4 flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-6 py-4", className)}>
+    className={cn("sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-2 py-4", className)}>
       <div>
         {onCancel && (
           <Button variant="ghost" onClick={onCancel} disabled={submitting}>

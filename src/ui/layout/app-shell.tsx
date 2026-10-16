@@ -25,8 +25,13 @@ import { accountLinks, adminNavigation, employeeNavigation, utilityNavigation, t
 
 const isAccountPath = (pathname: string) => pathname === "/settings" || pathname === "/profile";
 
+
+const isNavActive = (href: string, pathname: string) =>
+  pathname === href ||
+  (href !== "/" && pathname.startsWith(`${href}/`));
+
 const isGroupActive = (group: NavGroup, pathname: string) =>
-  group.links.some((link) => link.href === pathname);
+  group.links.some((link) => isNavActive(link.href, pathname));
 
 /* ---------- icon rail (reference: round icon buttons, active = filled brand) ---------- */
 

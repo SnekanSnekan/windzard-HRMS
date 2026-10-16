@@ -331,11 +331,11 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
         if (stepper.isLast) void submit();
         else next();
       }}
-      className="flex flex-col gap-5"
+      className="grid  grid-cols-1 items-start gap-6 lg:grid-cols-[250px_minmax(0,1fr)]"
     >
       <StepperNav steps={STEPS} stepper={stepper} />
 
-      <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4">
         {show("photo") && (
           <Section id="photo" heading="Upload Your Passport Size Photo :-">
             <PhotoField id="field-photo" value={state.photo} onValueChange={(photo) => setState((current) => ({ ...current, photo }))} />
@@ -364,9 +364,13 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
         {show("checklist") && sectionBlock("checklist")}
 
         {stepId === "review" && <ReviewList groups={reviewGroups()} onEdit={stepper.go} />}
+        <StepperFooter
+        stepper={stepper}
+        onCancel={onCancel}
+        submitting={submitting}
+        className="mt-auto"
+      />
       </div>
-
-      <StepperFooter stepper={stepper} onCancel={onCancel} submitting={submitting} />
     </form>
   );
 }

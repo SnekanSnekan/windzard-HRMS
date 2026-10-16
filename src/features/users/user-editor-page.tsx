@@ -1,0 +1,48 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
+import { http } from "@/lib/http";
+import { notify } from "@/lib/toast";
+import { resourceKey, useResourceList } from "@/features/resources/use-resource";
+import { Button } from "@/ui/button";
+import { Page } from "@/ui/page";
+import { UserForm } from "./user-form";
+import type { UserDoc } from "./user-model";
+
+const LIST = "/api/users/allusers";
+const REGISTER = "/api/users/register";
+
+export function UserEditorPage({ id }: { id?: string }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { data = [], isLoading, isError } = useResourceList<UserDoc>(LIST, Boolean(id));
+  const record = id ? data.find((user) => user._id === id) : null;
+  const save = useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      id ? http.put(REGISTER, { ...body, _id: id }) : http.post(REGISTER, body),
+    onSuccess: async (response: { message?: string }) => {
+      notify.success(response.message);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: resourceKey(LIST) }),
+        queryClient.invalidateQueries({ queryKey: resourceKey("/api/users") }),
+      ]);
+    },
+    onError: notify.error,
+  });
+  const back = () => router.push("/allusers");
+  return (
+    <Page
+      title={id ? "Edit User" : "Add User"}
+      
+      actions={<Button type="button" variant="outline" onClick={back}><ArrowLeft size={15} /> Back to Users</Button>}
+      className="min-w-0"
+    >
+      {id && isLoading ? <p className="text-sm text-muted">Loading user…</p> :
+       id && (isError || !record) ? <p role="alert" className="text-sm text-muted">User not found or unable to load user.</p> :
+       <UserForm key={id ?? "new"} record={record ?? null} onCancel={back} submitting={save.isPending}
+         onSubmit={async (body) => { await save.mutateAsync(body); back(); }} />}
+    </Page>
+  );
+}
