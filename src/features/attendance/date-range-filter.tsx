@@ -6,7 +6,8 @@ import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { cn } from "@/lib/cn";
 import { dateError } from "@/fields/date-rules";
 import { Button } from "@/ui/button";
-import { FieldShell, TextInput } from "@/ui/form-controls";
+import { FieldShell } from "@/ui/form-controls";
+import { DateRangePicker } from "@/ui/date-picker";
 
 export const dateRanges = ["today", "week", "month", "custom"] as const;
 export type DateRangeKey = (typeof dateRanges)[number];
@@ -63,6 +64,7 @@ export function useDateRangeFilter() {
     setRange: (next: DateRangeKey) => void setState({ range: next, ...(next === "custom" ? {} : { from: null, to: null }), page: null }),
     setFrom: (value: string) => void setState({ from: value || null, page: null }),
     setTo: (value: string) => void setState({ to: value || null, page: null }),
+    setDates: (from: string, to: string) => void setState({ from: from || null, to: to || null, page: null }),
     clear: () => void setState({ range: null, from: null, to: null, page: null }),
   };
 }
@@ -91,14 +93,15 @@ export function DateRangeFilterControls({ filter, className }: { filter: DateRan
       </div>
 
       {filter.range === "custom" && (
-        <>
-          <FieldShell id="range-from" label="From" error={filter.fromError} className="w-40">
-            <TextInput id="range-from" kind="date" value={filter.from} onValueChange={filter.setFrom} max={filter.to || filter.todayIso} invalid={Boolean(filter.fromError)} />
-          </FieldShell>
-          <FieldShell id="range-to" label="To" error={filter.toMessage} className="w-40">
-            <TextInput id="range-to" kind="date" value={filter.to} onValueChange={filter.setTo} min={filter.from || undefined} max={filter.todayIso} invalid={Boolean(filter.toMessage)} />
-          </FieldShell>
-        </>
+        <FieldShell id="range-dates" label="Dates" error={filter.fromError || filter.toMessage} className="w-72 max-w-full">
+          <DateRangePicker
+            id="range-dates"
+            from={filter.from}
+            to={filter.to}
+            max={filter.todayIso}
+            onChange={filter.setDates}
+          />
+        </FieldShell>
       )}
 
       {filter.active && (

@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { notify } from "@/lib/toast";
 import { fileLabel, uploadFiles } from "@/lib/uploads";
 import { kinds, type FieldKind } from "@/fields/kinds";
+import { DatePicker } from "@/ui/date-picker";
 
 /*
  * antdOverride.css forces `input, select { height; width; padding-left }` with
@@ -58,6 +59,24 @@ type TextInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "
 };
 
 export function TextInput({ kind, value, onValueChange, invalid, className, id, ...props }: TextInputProps) {
+  // every date, datetime and month field is a calendar picker (same value formats as the native inputs)
+  if (kind === "date" || kind === "datetime" || kind === "month") {
+    return (
+      <DatePicker
+        id={id}
+        name={props.name}
+        kind={kind}
+        value={value}
+        onValueChange={onValueChange}
+        min={typeof props.min === "string" ? props.min : undefined}
+        max={typeof props.max === "string" ? props.max : undefined}
+        invalid={invalid}
+        disabled={props.disabled}
+        placeholder={props.placeholder}
+        className={className}
+      />
+    );
+  }
   const rule = kinds[kind];
   return (
     <div className={cn(chrome, className)}>

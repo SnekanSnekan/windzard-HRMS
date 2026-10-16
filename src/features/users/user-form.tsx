@@ -8,9 +8,11 @@ import { cn } from "@/lib/cn";
 import { dateError } from "@/fields/date-rules";
 import { fieldSchema, normaliseValue } from "@/fields/kinds";
 import { FieldControl } from "@/features/resources/resource-form";
+import { ReviewValue } from "@/features/resources/review-value";
 import type { FieldConfig, FormValue } from "@/features/resources/types";
 import { Button } from "@/ui/button";
 import { FieldShell, TextInput } from "@/ui/form-controls";
+import { ReviewList, StepperFooter, StepperNav, useStepper, type ReviewGroup, type StepDef } from "@/ui/stepper";
 import { educationRepeater, empExpField, experienceRepeater, sections, allFields, type Repeater } from "./fields";
 import { PhotoField } from "./photo-field";
 import { emptyRow, toFormState, type RepeaterRow, type UserDoc, type UserFormState } from "./user-model";
@@ -76,9 +78,21 @@ const rowErrorKey = (repeater: Repeater, row: RepeaterRow, field: string) => `${
 
 type UserFormProps = {
   record: UserDoc | null;
-  /** Submit and Cancel live in the dialog footer (submit targets USER_FORM_ID) */
   onSubmit: (body: Record<string, unknown>) => Promise<unknown>;
+  /** Back, Next, Submit and Cancel live in the form's own stepper footer */
+  onCancel: () => void;
+  submitting?: boolean;
 };
+
+/** The form's steps, in the legacy section order; the last one reviews everything before submitting. */
+const STEPS: (StepDef & { sections: string[] })[] = [
+  { id: "basic", title: "Basic details", sections: ["photo", "basic"] },
+  { id: "personal", title: "Personal", sections: ["personal"] },
+  { id: "history", title: "Education & work", sections: ["education", "experience"] },
+  { id: "pay", title: "Salary & bank", sections: ["salary", "bank"] },
+  { id: "documents", title: "Earnings & documents", sections: ["earnings", "checklist"] },
+  { id: "review", title: "Review & submit", sections: [] },
+];
 
 export const USER_FORM_ID = "user-form";
 
@@ -87,8 +101,9 @@ export const USER_FORM_ID = "user-form";
  * order: photo, basic, personal, education, experience, salary, bank, earnings,
  * checklist + signer.
  */
-export function UserForm({ record, onSubmit }: UserFormProps) {
+export function UserForm({ record, onSubmit, onCancel, submitting = false }: UserFormProps) {
   const isEdit = Boolean(record);
+  const stepper = useStepper(STEPS.length);
   const [initial] = useState<UserFormState>(() => toFormState(record));
   const [state, setState] = useState<UserFormState>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -164,19 +179,74 @@ export function UserForm({ record, onSubmit }: UserFormProps) {
     return body;
   };
 
+  /** Field and repeater-row error keys that belong to a step's sections */
+  const stepOwns = (stepIndex: number, key: string) => {
+    const ids = STEPS[stepIndex].sections;
+    const names = new Set<string>();
+    for (const id of ids) {
+      sections.find((section) => section.id === id)?.fields.forEach((field) => names.add(field.name));
+      if (id === "experience") names.add(empExpField.name);
+    }
+    if (names.has(key)) return true;
+    if (ids.includes("education") && key.startsWith(`${educationRepeater.name}.`)) return true;
+    return ids.includes("experience") && key.startsWith(`${experienceRepeater.name}.`);
+  };
+
+  const focusFirstError = () =>
+    requestAnimationFrame(() => {
+      const first = formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]");
+      first?.scrollIntoView({ block: "center", behavior: "smooth" });
+      first?.focus({ preventScroll: true });
+    });
+
+  /** Next: only the current step's fields must be valid before moving on */
+  const next = () => {
+    const found = validate();
+    const mine = Object.fromEntries(Object.entries(found).filter(([key]) => stepOwns(stepper.index, key)));
+    setErrors((current) => ({ ...Object.fromEntries(Object.entries(current).filter(([key]) => !stepOwns(stepper.index, key))), ...mine }));
+    if (Object.keys(mine).length > 0) {
+      toast.error("Please fix the highlighted fields");
+      focusFirstError();
+      return;
+    }
+    stepper.next();
+  };
+
   const submit = async () => {
     const found = validate();
     setErrors(found);
     if (Object.keys(found).length > 0) {
       toast.error("Please fix the highlighted fields");
-      requestAnimationFrame(() => {
-        const first = formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]");
-        first?.scrollIntoView({ block: "center", behavior: "smooth" });
-        first?.focus({ preventScroll: true });
-      });
+      // go back to the first step that has a problem
+      const firstBad = STEPS.findIndex((_, index) => Object.keys(found).some((key) => stepOwns(index, key)));
+      if (firstBad >= 0) stepper.go(firstBad);
+      focusFirstError();
       return;
     }
     await onSubmit(buildPayload()).catch(() => undefined);
+  };
+
+  const reviewGroups = (): ReviewGroup[] => {
+    const group = (title: string, step: number, fields: FieldConfig[]): ReviewGroup => ({
+      title,
+      step,
+      items: fields.map((field) => ({ label: field.label, value: <ReviewValue field={field} value={state.values[field.name]} /> })),
+    });
+    const rows = (repeater: Repeater) =>
+      state[repeater.name].flatMap((row, index) =>
+        repeater.fields.map((field) => ({ label: `${field.label} ${index + 1}`, value: row.values[field.name] ?? "" }))
+      );
+    const sec = (id: string) => sections.find((section) => section.id === id)!;
+    return [
+      group("Basic details", 0, sec("basic").fields),
+      group("Personal details", 1, sec("personal").fields),
+      { title: "Education", step: 2, items: rows(educationRepeater) },
+      { title: "Employment experience", step: 2, items: [...[empExpField].map((field) => ({ label: field.label, value: <ReviewValue field={field} value={state.values[field.name]} /> })), ...(experienced ? rows(experienceRepeater) : [])] },
+      group("Salary details", 3, sec("salary").fields),
+      group("Bank details", 3, sec("bank").fields),
+      group("Earnings per month", 4, sec("earnings").fields),
+      group("Document checklist", 4, sec("checklist").fields),
+    ];
   };
 
   const renderFields = (fields: FieldConfig[]) => (
@@ -246,6 +316,9 @@ export function UserForm({ record, onSubmit }: UserFormProps) {
     );
   };
 
+  const stepId = STEPS[stepper.index].id;
+  const show = (id: string) => STEPS[stepper.index].sections.includes(id);
+
   return (
     <form
       id={USER_FORM_ID}
@@ -254,30 +327,46 @@ export function UserForm({ record, onSubmit }: UserFormProps) {
       autoComplete="off"
       onSubmit={(event) => {
         event.preventDefault();
-        void submit();
+        // Enter or Next moves on; only the review step submits
+        if (stepper.isLast) void submit();
+        else next();
       }}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
     >
-      <Section id="photo" heading="Upload Your Passport Size Photo :-">
-        <PhotoField id="field-photo" value={state.photo} onValueChange={(photo) => setState((current) => ({ ...current, photo }))} />
-      </Section>
+      <StepperNav steps={STEPS} stepper={stepper} />
 
-      {sectionBlock("basic")}
-      {sectionBlock("personal")}
+      <div className="flex flex-col gap-4">
+        {show("photo") && (
+          <Section id="photo" heading="Upload Your Passport Size Photo :-">
+            <PhotoField id="field-photo" value={state.photo} onValueChange={(photo) => setState((current) => ({ ...current, photo }))} />
+          </Section>
+        )}
 
-      <Section id="education" heading="Education Details:- ">
-        {renderRepeater(educationRepeater)}
-      </Section>
+        {show("basic") && sectionBlock("basic")}
+        {show("personal") && sectionBlock("personal")}
 
-      <Section id="experience" heading=" EMPLOYEMENT  EXPERIENCE DETAILS:-">
-        {renderFields([empExpField])}
-        {experienced && renderRepeater(experienceRepeater)}
-      </Section>
+        {show("education") && (
+          <Section id="education" heading="Education Details:- ">
+            {renderRepeater(educationRepeater)}
+          </Section>
+        )}
 
-      {sectionBlock("salary")}
-      {sectionBlock("bank")}
-      {sectionBlock("earnings")}
-      {sectionBlock("checklist")}
+        {show("experience") && (
+          <Section id="experience" heading=" EMPLOYEMENT  EXPERIENCE DETAILS:-">
+            {renderFields([empExpField])}
+            {experienced && renderRepeater(experienceRepeater)}
+          </Section>
+        )}
+
+        {show("salary") && sectionBlock("salary")}
+        {show("bank") && sectionBlock("bank")}
+        {show("earnings") && sectionBlock("earnings")}
+        {show("checklist") && sectionBlock("checklist")}
+
+        {stepId === "review" && <ReviewList groups={reviewGroups()} onEdit={stepper.go} />}
+      </div>
+
+      <StepperFooter stepper={stepper} onCancel={onCancel} submitting={submitting} />
     </form>
   );
 }

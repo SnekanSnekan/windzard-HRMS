@@ -1,7 +1,18 @@
 "use client";
 
+import { useState, type ComponentType } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
+import { Briefcase, Calendar, CalendarDays, ChevronDown, ChevronRight, FileText, ListChecks, Power, Target } from "lucide-react";
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { formatRange, inRange, monthRange } from "@/features/dashboard/lib/metrics";
 import { http } from "@/lib/http";
 import { useSession } from "@/features/resources/use-session";
 import type { Task } from "../types";
@@ -86,36 +97,142 @@ export function countStatus(tasks: Task[], status: string | null) {
   return status === null ? tasks.length : tasks.filter((task) => task.taskStatus === status).length;
 }
 
+/** One pastel palette per column (headers, icon chip and count badges), with dark-theme variants. */
+const PALETTES: { icon: ComponentType<{ className?: string }>; header: string; chip: string; badge: string }[] = [
+  {
+    icon: ListChecks,
+    header: "bg-linear-to-r from-rose-100 to-rose-50 dark:from-rose-500/20 dark:to-rose-500/5",
+    chip: "bg-linear-to-br from-rose-400 to-rose-500 text-white",
+    badge: "bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300",
+  },
+  {
+    icon: Power,
+    header: "bg-linear-to-r from-orange-100 to-orange-50 dark:from-orange-500/20 dark:to-orange-500/5",
+    chip: "bg-linear-to-br from-orange-300 to-orange-400 text-white",
+    badge: "bg-orange-100 text-orange-600 dark:bg-orange-500/20 dark:text-orange-300",
+  },
+  {
+    icon: Calendar,
+    header: "bg-linear-to-r from-sky-100 to-sky-50 dark:from-sky-500/20 dark:to-sky-500/5",
+    chip: "bg-linear-to-br from-sky-400 to-blue-500 text-white",
+    badge: "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300",
+  },
+  {
+    icon: Briefcase,
+    header: "bg-linear-to-r from-emerald-100 to-emerald-50 dark:from-emerald-500/20 dark:to-emerald-500/5",
+    chip: "bg-linear-to-br from-emerald-400 to-emerald-500 text-white",
+    badge: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
+  },
+  {
+    icon: Target,
+    header: "bg-linear-to-r from-violet-100 to-violet-50 dark:from-violet-500/20 dark:to-violet-500/5",
+    chip: "bg-linear-to-br from-violet-400 to-violet-500 text-white",
+    badge: "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300",
+  },
+];
+
+/** The legacy label minus its trailing " (" counter prefix */
+const plain = (label: string) => label.replace(/[\s\u00a0]*\($/, "").trim();
+
+/** A click opens the Tasks page filtered by that status (a "contains" match there). */
+const tasksHref = (status: string | null) => (status === null ? "/tasks" : `/tasks?searchStatus=${encodeURIComponent(status.trim())}`);
+
+type Range = "all" | "month" | "last";
+const rangeLabels: Record<Range, string> = { all: "All time", month: "This month", last: "Last month" };
+
 export function WorkStatusReport() {
   const { user, isAdmin } = useSession();
+  const [range, setRange] = useState<Range>("all");
   const url = isAdmin ? "/api/tasks/taskStats" : `/api/tasks/taskStats/${user._id}`;
-  const { data: tasks, isLoading } = useQuery({
+  const { data: all, isLoading } = useQuery({
     queryKey: ["tasks", "taskStats", url],
     queryFn: async () => (await http.get<Task[]>(url)).data ?? [],
   });
+  const period = range === "month" ? monthRange(0) : range === "last" ? monthRange(-1) : null;
+  const tasks = all && (period ? all.filter((task) => task.createdAt && inRange(task.createdAt, period)) : all);
 
   return (
-    <section aria-labelledby="work-status-report" className="rounded-3xl bg-surface p-4 ring-1 ring-line sm:p-6">
-      <h3 id="work-status-report" className="mb-4 text-center text-base font-semibold text-ink">
-        Work Status Report
-      </h3>
+    <section aria-labelledby="work-status-report" className="rounded-3xl bg-surface p-4 shadow-[0_18px_50px_-30px_rgb(28_28_32/0.25)] ring-1 ring-line sm:p-6">
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-4">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-500 dark:bg-rose-500/20 dark:text-rose-300">
+            <FileText size={24} aria-hidden="true" />
+          </span>
+          <div>
+            <h3 id="work-status-report" className="text-lg font-semibold leading-tight text-ink">
+              Work Status Report
+            </h3>
+            <p className="text-[13px] text-muted">Overview of current work progress and employee activity</p>
+          </div>
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label="Report period"
+            className="flex h-10 items-center gap-2 rounded-full bg-surface px-4 text-[13px] text-ink-2 ring-1 ring-line outline-none hover:ring-brand-100 focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <CalendarDays size={15} aria-hidden="true" />
+            {period ? formatRange(period) : rangeLabels.all}
+            <ChevronDown size={14} aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuRadioGroup value={range} onValueChange={(value) => setRange(value as Range)}>
+              {(Object.keys(rangeLabels) as Range[]).map((key) => (
+                <DropdownMenuRadioItem key={key} value={key}>
+                  {rangeLabels[key]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+
       {isLoading || !tasks ? (
         <p className="py-8 text-center text-[13px] text-muted" role="status">
           Loading...
         </p>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {COLUMNS.map((column, index) => (
-            <ul key={index} className="overflow-hidden rounded-2xl text-[13px] ring-1 ring-line">
-              <li className="bg-brand px-4 py-2 font-semibold text-white">{index + 1}.</li>
-              {column.map(([label, status]) => (
-                <li key={label} className="border-t border-line px-4 py-2 text-ink">
-                  {label}
-                  {countStatus(tasks, status)})
-                </li>
-              ))}
-            </ul>
-          ))}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {COLUMNS.map((column, index) => {
+            const palette = PALETTES[index];
+            const Icon = palette.icon;
+            const [headLabel, headStatus] = column[0];
+            // the first column keeps its "Total tasks" row; the others show their first status in the header
+            const rows = index === 0 ? column : column.slice(1);
+            return (
+              <section key={index} aria-label={plain(headLabel)} className="flex min-w-0 flex-col overflow-hidden rounded-2xl bg-surface shadow-[0_10px_30px_-20px_rgb(28_28_32/0.3)] ring-1 ring-line">
+                <Link
+                  href={tasksHref(headStatus)}
+                  className={`flex items-center gap-3 px-3.5 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${palette.header}`}
+                >
+                  <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${palette.chip}`}>
+                    <Icon className="size-[18px]" />
+                  </span>
+                  <h4 className="min-w-0 flex-1 text-[13px] font-semibold leading-snug text-ink">
+                    {index + 1}. {plain(headLabel)}
+                  </h4>
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${palette.badge}`}>
+                    {countStatus(tasks, headStatus)}
+                  </span>
+                </Link>
+                <ul className="flex flex-1 flex-col px-3.5 pb-2 pt-1 text-[13px]">
+                  {rows.map(([label, status]) => (
+                    <li key={label} className="border-b border-line last:border-b-0">
+                      <Link
+                        href={tasksHref(status)}
+                        className="group flex items-center gap-3 rounded-lg py-3 text-ink outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <span className="min-w-0 flex-1 leading-snug">{plain(label)}</span>
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${palette.badge}`}>
+                          {countStatus(tasks, status)}
+                        </span>
+                        <ChevronRight size={14} className="shrink-0 text-muted group-hover:text-brand" aria-hidden="true" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
         </div>
       )}
     </section>

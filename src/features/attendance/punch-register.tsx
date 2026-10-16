@@ -6,7 +6,8 @@ import { Clock3 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatTime } from "@/lib/dates";
 import { Button } from "@/ui/button";
-import { workingHours } from "./format";
+import { OfficeOutDrawer } from "@/features/dashboard/components/office-out-drawer";
+import { formatDuration, workedMs } from "@/queries/dashboard";
 import type { Attendance, PunchField } from "./types";
 import { attendanceEndpoints, useAttendanceList, useAttendanceWrite, useClientIp } from "./use-attendance";
 
@@ -43,6 +44,8 @@ export function PunchRegister({ userId }: { userId?: string }) {
   const { data: ipAddress = "" } = useClientIp();
   const { create, update } = useAttendanceWrite();
   const busy = create.isPending || update.isPending;
+  // Office Out is confirmed in the drawer, after the day's tasks are updated
+  const [closing, setClosing] = useState<Attendance | null>(null);
 
   const officeIn = () => {
     // new Date() serialised as the JSON body did before: an ISO string
@@ -55,12 +58,7 @@ export function PunchRegister({ userId }: { userId?: string }) {
     const punchedAt = new Date();
     const stamp = punchedAt.toISOString();
     if (field === "officeOut") {
-      update.mutate({
-        _id: record._id,
-        officeOut: stamp,
-        totalWorkingHours: workingHours(record.officeIn, punchedAt),
-        buttonDisabledOfficeOut: true,
-      });
+      setClosing(record);
       return;
     }
     const flag = `buttonDisabled${field[0].toUpperCase()}${field.slice(1)}`;
@@ -109,6 +107,36 @@ export function PunchRegister({ userId }: { userId?: string }) {
           })}
         </div>
       ))}
+
+      {closing && (
+        <OfficeOutDrawer
+          open
+          onClose={() => setClosing(null)}
+          record={{
+            _id: closing._id,
+            createdAt: closing.createdAt ?? "",
+            officeIn: closing.officeIn,
+            lunchIn: closing.lunchIn,
+            lunchOut: closing.lunchOut,
+          }}
+          submitting={update.isPending}
+          onConfirm={(extra) => {
+            const out = new Date();
+            update.mutate(
+              {
+                _id: closing._id,
+                officeOut: out.toISOString(),
+                // lunch is not counted as work time
+                totalWorkingHours: formatDuration(workedMs({ _id: closing._id, createdAt: "", officeIn: closing.officeIn, lunchIn: closing.lunchIn, lunchOut: closing.lunchOut }, out)),
+                buttonDisabledOfficeOut: true,
+                ...(extra.workSummary ? { workSummary: extra.workSummary } : {}),
+                dayStatus: extra.dayStatus,
+              },
+              { onSuccess: () => setClosing(null) }
+            );
+          }}
+        />
+      )}
     </section>
   );
 }

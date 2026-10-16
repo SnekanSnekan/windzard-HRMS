@@ -10,7 +10,7 @@ import { dateError, dateMin, type DateRule } from "@/fields/date-rules";
 import { fieldSchema, normaliseValue, type FieldKind } from "@/fields/kinds";
 import { useResourceList, type Doc } from "@/features/resources/use-resource";
 import { useSession } from "@/features/resources/use-session";
-import { Button } from "@/ui/button";
+import { ReviewList, StepperFooter, StepperNav, useStepper, type StepDef } from "@/ui/stepper";
 import { FieldShell, FileField, Select, TextArea, TextInput, type SelectOption } from "@/ui/form-controls";
 import { useTaskMutation } from "../api";
 import {
@@ -261,11 +261,10 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
 
   const submitting = update.isPending || track.isPending || create.isPending;
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    // inline validation (zod rules from the FFR kinds + date rules); nothing is sent while any field is invalid
+  /** Inline validation (zod rules from the FFR kinds + date rules) for some of the visible fields */
+  const check = (specs: Spec[]) => {
     const found: Record<string, string> = {};
-    for (const spec of visible) {
+    for (const spec of specs) {
       const value = values[spec.name] ?? "";
       const fresh = edit ? changed(spec.name) : value !== "";
       if (spec.required && value.trim() === "") {
@@ -282,9 +281,37 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
         if (message) found[spec.name] = message;
       }
     }
+    return found;
+  };
+
+  const steps: StepDef[] = [
+    { id: "candidate", title: "Candidate details" },
+    { id: "status", title: "Status & remarks" },
+    { id: "review", title: "Review & submit" },
+  ];
+  const stepper = useStepper(steps.length);
+  const stepSpecs = [main, [...statusFields, s.remarks]];
+
+  const next = () => {
+    const found = check(stepSpecs[stepper.index]);
+    setErrors((current) => ({ ...current, ...Object.fromEntries(stepSpecs[stepper.index].map((spec) => [spec.name, found[spec.name] ?? ""])) }));
+    if (Object.keys(found).length) {
+      toast.error("Please fix the highlighted fields");
+      return;
+    }
+    stepper.next();
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    // Enter or Next moves on; only the review step submits
+    if (!stepper.isLast) return next();
+    const found = check(visible);
     setErrors(found);
     if (Object.keys(found).length) {
       toast.error("Please fix the highlighted fields");
+      // back to the first step with a problem
+      stepper.go(stepSpecs.findIndex((specs) => specs.some((spec) => found[spec.name])));
       return;
     }
     const body = buildBody();
@@ -358,35 +385,54 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
     );
   };
 
+  /** A field's value for the Review step: option labels, no-break spaces and "Nil" tidied */
+  const display = (spec: Spec) => {
+    const value = values[spec.name] ?? "";
+    const label = spec.options?.find((option) => option.value === value)?.label ?? value;
+    const text = label.trim();
+    return text === "Nil" ? "" : text;
+  };
+
   return (
     <div className="flex flex-col gap-8">
       <form noValidate onSubmit={submit} className="flex flex-col gap-6">
-        {!edit && (
-          <FileField
-            id="task-files"
-            value={files}
-            onValueChange={(next) => setFiles(next.slice(0, 5))}
-            prompt="Click To Upload or Your Files Here"
+        <StepperNav steps={steps} stepper={stepper} />
+
+        {stepper.index === 0 && (
+          <>
+            {!edit && (
+              <FileField
+                id="task-files"
+                value={files}
+                onValueChange={(next) => setFiles(next.slice(0, 5))}
+                prompt="Click To Upload or Your Files Here"
+              />
+            )}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">{main.map(control)}</div>
+          </>
+        )}
+
+        {stepper.index === 1 && (
+          <>
+            {statusFields.length > 0 && (
+              <div className="grid grid-cols-1 gap-4 rounded-2xl bg-canvas p-4 ring-1 ring-line sm:grid-cols-12">{statusFields.map(control)}</div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-12">{control(s.remarks)}</div>
+          </>
+        )}
+
+        {stepper.isLast && (
+          <ReviewList
+            onEdit={stepper.go}
+            groups={[
+              { title: "Candidate details", step: 0, items: main.map((spec) => ({ label: spec.label, value: display(spec) })) },
+              { title: "Status & remarks", step: 1, items: [...statusFields, s.remarks].map((spec) => ({ label: spec.label, value: display(spec) })) },
+            ]}
           />
         )}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">{main.map(control)}</div>
-
-        {statusFields.length > 0 && (
-          <div className="grid grid-cols-1 gap-4 rounded-2xl bg-canvas p-4 ring-1 ring-line sm:grid-cols-12">{statusFields.map(control)}</div>
-        )}
-
-        <div className="grid grid-cols-1 sm:grid-cols-12">{control(s.remarks)}</div>
-
         {/* Legacy labels "Submit" / "Cancel"; Cancel now closes instead of reloading (ledger #40) */}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" loading={submitting}>
-            Submit
-          </Button>
-        </div>
+        <StepperFooter stepper={stepper} onCancel={onClose} submitting={submitting} />
       </form>
 
       {edit && task && <StatusHistory taskId={task._id} />}

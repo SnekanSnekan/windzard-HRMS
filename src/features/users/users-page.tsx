@@ -16,7 +16,7 @@ import { Confirm } from "@/ui/confirm";
 import { DataTable, type TableColumn } from "@/ui/data-table";
 import { Dialog } from "@/ui/dialog";
 import { Page } from "@/ui/page";
-import { USER_FORM_ID, UserForm } from "./user-form";
+import { UserForm } from "./user-form";
 import type { UserDoc } from "./user-model";
 
 const LIST = "/api/users/allusers";
@@ -219,19 +219,8 @@ export function UsersPage() {
         onOpenChange={(open) => (open ? null : close())}
         title={modal.record ? "Update User" : "Add User"}
         size="xl"
-        footer={
-          <>
-            {/* Cancel closes the dialog instead of reloading the page (ledger #40) */}
-            <Button variant="ghost" onClick={close}>
-              Cancel
-            </Button>
-            <Button type="submit" form={USER_FORM_ID} variant="primary" loading={save.isPending}>
-              Submit
-            </Button>
-          </>
-        }
       >
-        {modal.open && <UserForm key={modal.record?._id ?? "new"} record={modal.record} onSubmit={submit} />}
+        {modal.open && <UserForm key={modal.record?._id ?? "new"} record={modal.record} onSubmit={submit} onCancel={close} submitting={save.isPending} />}
       </Dialog>
     </Page>
   );

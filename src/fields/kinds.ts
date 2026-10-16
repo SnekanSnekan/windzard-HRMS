@@ -89,9 +89,9 @@ export const kinds: Record<FieldKind, KindRule> = {
   amount: { type: "text", inputMode: "decimal", maxLength: 12, filter: decimal },
   percent: { type: "text", inputMode: "decimal", maxLength: 6, filter: decimal },
   year: { type: "text", inputMode: "numeric", maxLength: 4, filter: digits },
-  date: { type: "date" },
+  date: { type: "date", pattern: { regex: /^\d{4}-\d{2}-\d{2}$/, message: "Enter a valid date" } },
   /** stored as the raw "YYYY-MM-DDTHH:mm" string, like the legacy datetime-local inputs */
-  datetime: { type: "datetime-local" },
+  datetime: { type: "datetime-local", pattern: { regex: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/, message: "Enter a valid date and time" } },
   pan: {
     type: "text",
     maxLength: 10,
@@ -134,7 +134,7 @@ export const kinds: Record<FieldKind, KindRule> = {
   },
   /** never trimmed or normalised */
   password: { type: "password", maxLength: 128 },
-  month: { type: "month" },
+  month: { type: "month", pattern: { regex: /^\d{4}-\d{2}$/, message: "Enter a valid month" } },
   time: { type: "time" },
   select: { type: "text" },
   multiselect: { type: "text" },

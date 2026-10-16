@@ -4,7 +4,8 @@ import { useStore } from "@tanstack/react-form";
 
 import { toDateInput } from "@/lib/dates";
 import type { FieldConfig, FormValues } from "@/features/resources/types";
-import { Button } from "@/ui/button";
+import { ReviewList, StepperFooter, StepperNav, useStepper, type StepDef } from "@/ui/stepper";
+import { ReviewValue } from "@/features/resources/review-value";
 import {
   LetterField,
   MirrorInput,
@@ -14,6 +15,7 @@ import {
   roleChoices,
   titleChoices,
   useLetterForm,
+  validateStep,
   useUserDetails,
   userField,
 } from "./form-parts";
@@ -21,11 +23,12 @@ import { refId, refName, type EmployeeLetter } from "./lib";
 
 /* Labels and options verbatim from EmployeeLetterForm.js */
 const fields = {
-  user: userField("user", "User"),
+  user: { ...userField("user", "User"), required: true },
   letterType: {
     name: "letterType",
     label: "LETTER TYPE ",
     kind: "select",
+    required: true,
     placeholder: "SELECT",
     choices: [
       { value: "nil", label: "SELECT" },
@@ -54,8 +57,16 @@ type Props = {
   onCancel: () => void;
 };
 
+const STEPS: StepDef[] = [
+  { id: "employee", title: "Employee" },
+  { id: "letter", title: "Letter details" },
+  { id: "review", title: "Review & submit" },
+];
+const STEP_FIELDS = [["user", "letterType"], ["relievedDate", "reason", "signedBy"]];
+
 export function EmployeeLetterForm({ record, submitting, onSubmit, onCancel }: Props) {
   const { details } = useUserDetails(record?.user);
+  const stepper = useStepper(STEPS.length);
 
   const form = useLetterForm(
     {
@@ -92,44 +103,80 @@ export function EmployeeLetterForm({ record, submitting, onSubmit, onCancel }: P
   const user = details(String(values.user));
   const relievedRequired = values.letterType === "Relieving";
 
+  const next = async () => {
+    if (await validateStep(form, STEP_FIELDS[stepper.index])) stepper.next();
+  };
+  const reviewField = (config: FieldConfig) => ({ label: config.label, value: <ReviewValue field={config} value={values[config.name]} /> });
+
   return (
     <form
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        void form.handleSubmit();
+        // Enter or Next moves on; only the review step submits
+        if (stepper.isLast) void form.handleSubmit();
+        else void next();
       }}
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-5"
     >
+      <StepperNav steps={STEPS} stepper={stepper} />
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-        <p className="text-[13px] text-ink-2 sm:col-span-12">Date</p>
-        <LetterField form={form} field={fields.user} />
-        <LetterField form={form} field={fields.letterType} />
+        {stepper.index === 0 && (
+          <>
+            <p className="text-[13px] text-ink-2 sm:col-span-12">Date</p>
+            <LetterField form={form} field={fields.user} />
+            <LetterField form={form} field={fields.letterType} />
 
-        <MirrorSelect name="titles" label="Title" value={user?.titles ?? ""} options={titleChoices} />
-        <MirrorInput name="firstName" label="First Name" value={user?.firstName ?? ""} />
-        <MirrorInput name="lastName" label="Last Name" value={user?.lastName ?? ""} />
-        <MirrorInput name="email" label="Email" value={user?.email ?? ""} />
-        <MirrorInput name="mobileNumber" label="Mobile" value={user?.mobileNumber ?? ""} />
-        <MirrorInput name="workLocation" label="Location" value={refName(user?.workLocation)} />
-        <MirrorSelect name="role" label="Role" value={user?.role ?? ""} options={roleChoices} />
-        <MirrorInput name="userCode" label="User Code" value={user?.userCode ?? ""} />
-        <MirrorInput name="joinedDate" label="Start Date" kind="date" value={toDateInput(user?.joinedDate)} />
-        <LetterField form={form} field={{ ...fields.relievedDate, required: relievedRequired }} />
-        <LetterField form={form} field={fields.reason} />
+            <MirrorSelect name="titles" label="Title" value={user?.titles ?? ""} options={titleChoices} />
+            <MirrorInput name="firstName" label="First Name" value={user?.firstName ?? ""} />
+            <MirrorInput name="lastName" label="Last Name" value={user?.lastName ?? ""} />
+            <MirrorInput name="email" label="Email" value={user?.email ?? ""} />
+            <MirrorInput name="mobileNumber" label="Mobile" value={user?.mobileNumber ?? ""} />
+            <MirrorInput name="workLocation" label="Location" value={refName(user?.workLocation)} />
+            <MirrorSelect name="role" label="Role" value={user?.role ?? ""} options={roleChoices} />
+            <MirrorInput name="userCode" label="User Code" value={user?.userCode ?? ""} />
+            <MirrorInput name="joinedDate" label="Start Date" kind="date" value={toDateInput(user?.joinedDate)} />
+          </>
+        )}
 
-        <LetterField form={form} field={fields.signedBy} />
+        {stepper.index === 1 && (
+          <>
+            <LetterField form={form} field={{ ...fields.relievedDate, required: relievedRequired }} />
+            <LetterField form={form} field={fields.reason} />
+            <LetterField form={form} field={fields.signedBy} />
+          </>
+        )}
+
+        {stepper.isLast && (
+          <div className="sm:col-span-12">
+            <ReviewList
+              onEdit={stepper.go}
+              groups={[
+                {
+                  title: "Employee",
+                  step: 0,
+                  items: [
+                    reviewField(fields.user),
+                    reviewField(fields.letterType),
+                    { label: "Name", value: [user?.firstName, user?.lastName].filter(Boolean).join(" ") },
+                    { label: "Email", value: user?.email ?? "" },
+                    { label: "User Code", value: user?.userCode ?? "" },
+                  ],
+                },
+                {
+                  title: "Letter details",
+                  step: 1,
+                  items: [reviewField(fields.relievedDate), reviewField(fields.reason), reviewField(fields.signedBy)],
+                },
+              ]}
+            />
+          </div>
+        )}
       </div>
 
       {/* Legacy "Submit" / "Cancel"; Cancel closes instead of reloading (ledger #40) */}
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="primary" loading={submitting}>
-          Submit
-        </Button>
-      </div>
+      <StepperFooter stepper={stepper} onCancel={onCancel} submitting={submitting} />
     </form>
   );
 }

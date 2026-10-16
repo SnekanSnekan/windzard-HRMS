@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import type { FieldKind } from "@/fields/kinds";
 import { useResourceList } from "@/features/resources/use-resource";
-import { Button } from "@/ui/button";
+import { ReviewList, StepperFooter, StepperNav, useStepper, type StepDef } from "@/ui/stepper";
 import { FieldShell, Select, TextInput, type SelectOption } from "@/ui/form-controls";
 import { refId, toMonthInput } from "./format";
 import type { Payslip, PayslipUser } from "./types";
@@ -132,7 +132,15 @@ type PayslipFormProps = {
   onCancel: () => void;
 };
 
+const STEPS: StepDef[] = [
+  { id: "employee", title: "Employee" },
+  { id: "bank", title: "Bank & professional" },
+  { id: "pay", title: "Salary & deductions" },
+  { id: "review", title: "Review & submit" },
+];
+
 export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipFormProps) {
+  const stepper = useStepper(STEPS.length);
   const mode = record ? "edit" : "create";
   const { data: users = [], isLoading: usersLoading } = useResourceList<PayslipUser>("/api/users/allusers");
 
@@ -171,15 +179,23 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
     setNetEarnings(Number(totalEarnings) - deductions);
   };
 
+  /** The month and the user are the only inputs that must be filled; both live on the first step */
+  const checkEmployee = () => {
+    if (!payslipDate) setDateError("Required");
+    if (!selectedUser) setUserError("Select a user");
+    const ok = Boolean(payslipDate && selectedUser);
+    if (!ok) toast.error("Please fix the highlighted fields");
+    return ok;
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    // the month box was natively `required`
-    if (!payslipDate || !selectedUser) {
-      if (!payslipDate) setDateError("Required");
-      if (!selectedUser) setUserError("Select a user");
-      toast.error("Please fix the highlighted fields");
-      return;
+    // Enter or Next moves on; only the review step submits
+    if (!stepper.isLast) {
+      if (stepper.index === 0 && !checkEmployee()) return;
+      return stepper.next();
     }
+    if (!checkEmployee()) return stepper.go(0);
     await onSubmit({
       ...values,
       ...(record ? { _id: record._id } : {}),
@@ -220,64 +236,105 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
     <h4 className="border-b border-line pb-2 text-[13px] font-semibold text-ink sm:col-span-12">{text}</h4>
   );
 
+  const text = (name: string) => values[name] ?? "";
+  const labelOf = (field: FieldDef) => field.choices?.find((choice) => choice.value === text(field.name))?.label ?? text(field.name);
+  const reviewItems = (fields: FieldDef[]) => fields.map((field) => ({ label: field.label, value: labelOf(field).trim() }));
+
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-6">
+    <form noValidate onSubmit={submit} className="flex flex-col gap-5">
+      <StepperNav steps={STEPS} stepper={stepper} />
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-        <FieldShell
-          id="payslipDate"
-          label="Date"
-          required
-          error={dateError}
-          hint={`Selected Date : ${payslipDate}`}
-          className="sm:col-span-6"
-        >
-          <TextInput
-            id="payslipDate"
-            kind="month"
-            name="payslipDate"
-            value={payslipDate}
-            onValueChange={(value) => {
-              setPayslipDate(value);
-              setDateError(undefined);
-            }}
-            invalid={Boolean(dateError)}
-          />
-        </FieldShell>
-        <FieldShell id="payslip-user" label="User" required error={userError} className="sm:col-span-6">
-          <Select
-            id="payslip-user"
-            value={selectedUser}
-            onValueChange={(value) => {
-              setUserError(undefined);
-              pickUser(value);
-            }}
-            invalid={Boolean(userError)}
-            options={userOptions}
-            placeholder={usersLoading ? "Loading…" : "Select a User"}
-          />
-        </FieldShell>
+        {stepper.index === 0 && (
+          <>
+            <FieldShell
+              id="payslipDate"
+              label="Date"
+              required
+              error={dateError}
+              hint={`Selected Date : ${payslipDate}`}
+              className="sm:col-span-6"
+            >
+              <TextInput
+                id="payslipDate"
+                kind="month"
+                name="payslipDate"
+                value={payslipDate}
+                onValueChange={(value) => {
+                  setPayslipDate(value);
+                  setDateError(undefined);
+                }}
+                invalid={Boolean(dateError)}
+              />
+            </FieldShell>
+            <FieldShell id="payslip-user" label="User" required error={userError} className="sm:col-span-6">
+              <Select
+                id="payslip-user"
+                value={selectedUser}
+                onValueChange={(value) => {
+                  setUserError(undefined);
+                  pickUser(value);
+                }}
+                invalid={Boolean(userError)}
+                options={userOptions}
+                placeholder={usersLoading ? "Loading…" : "Select a User"}
+              />
+            </FieldShell>
 
-        {basicFields.map(renderField)}
+            {basicFields.map(renderField)}
+          </>
+        )}
 
-        {heading("Bank And Professional Details :-")}
-        {bankFields.map(renderField)}
+        {stepper.index === 1 && (
+          <>
+            {heading("Bank And Professional Details :-")}
+            {bankFields.map(renderField)}
+          </>
+        )}
 
-        {heading("Other Details :-")}
-        {otherFields.map(renderField)}
-        {total("payslip-totalEarnings", "Total Earnings", totalEarnings)}
-        {total("payslip-totalDeductions", "Total Deductions", totalDeductions)}
-        {total("payslip-netEarnings", "Net Earnings", netEarnings)}
+        {stepper.index === 2 && (
+          <>
+            {heading("Other Details :-")}
+            {otherFields.map(renderField)}
+            {total("payslip-totalEarnings", "Total Earnings", totalEarnings)}
+            {total("payslip-totalDeductions", "Total Deductions", totalDeductions)}
+            {total("payslip-netEarnings", "Net Earnings", netEarnings)}
+          </>
+        )}
+
+        {stepper.isLast && (
+          <div className="sm:col-span-12">
+            <ReviewList
+              onEdit={stepper.go}
+              groups={[
+                {
+                  title: "Employee",
+                  step: 0,
+                  items: [
+                    { label: "Date", value: payslipDate },
+                    { label: "User", value: userOptions.find((option) => option.value === selectedUser)?.label ?? "" },
+                    ...reviewItems(basicFields),
+                  ],
+                },
+                { title: "Bank and professional details", step: 1, items: reviewItems(bankFields) },
+                {
+                  title: "Salary and deductions",
+                  step: 2,
+                  items: [
+                    ...reviewItems(otherFields),
+                    { label: "Total Earnings", value: totalEarnings == null ? "" : String(totalEarnings) },
+                    { label: "Total Deductions", value: totalDeductions == null ? "" : String(totalDeductions) },
+                    { label: "Net Earnings", value: netEarnings == null ? "" : String(netEarnings) },
+                  ],
+                },
+              ]}
+            />
+          </div>
+        )}
       </div>
 
       {/* Legacy "Submit" and "Cancel"; Cancel closes instead of reloading (ledger #40) */}
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="primary" loading={submitting}>
-          Submit
-        </Button>
-      </div>
+      <StepperFooter stepper={stepper} onCancel={onCancel} submitting={submitting} />
     </form>
   );
 }

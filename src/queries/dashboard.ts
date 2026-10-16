@@ -60,6 +60,9 @@ export type AttendanceRecord = {
   buttonDisabledBreakOut?: boolean;
   buttonDisabledOfficeOut?: boolean;
   totalWorkingHours?: string | null;
+  /** set from the Office Out drawer */
+  workSummary?: string;
+  dayStatus?: string;
 };
 
 export type Notice = {
@@ -134,10 +137,64 @@ export function useTodayAttendanceAll(enabled: boolean) {
   });
 }
 
+/* ---------- demo punch state: kept in this browser, one record per user per day ---------- */
+
+const PUNCH_KEY = "wz-demo-punch";
+const dayKey = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+};
+
+function readPunches(): Record<string, { day: string; record: AttendanceRecord }> {
+  try {
+    return JSON.parse(window.localStorage.getItem(PUNCH_KEY) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function savePunch(userId: string | undefined, record: AttendanceRecord | undefined) {
+  if (!userId || !record) return;
+  try {
+    window.localStorage.setItem(PUNCH_KEY, JSON.stringify({ ...readPunches(), [userId]: { day: dayKey(), record } }));
+  } catch {}
+}
+
+/** Today's stored record for this user, or null (a record from another day no longer counts). */
+function restorePunch(userId: string | undefined) {
+  const stored = userId ? readPunches()[userId] : undefined;
+  return stored && stored.day === dayKey() ? stored.record : null;
+}
+
+/**
+ * Time worked in ms: office in up to `until` (office out, or now), minus the
+ * lunch break (lunch in to lunch out; an open lunch counts up to `until`).
+ */
+export function workedMs(record: AttendanceRecord, until: Date) {
+  if (!record.officeIn) return 0;
+  const end = record.officeOut ? new Date(record.officeOut) : until;
+  let ms = end.getTime() - new Date(record.officeIn).getTime();
+  if (record.lunchIn) {
+    const lunchEnd = record.lunchOut ? new Date(record.lunchOut) : end;
+    ms -= Math.max(0, Math.min(lunchEnd.getTime(), end.getTime()) - new Date(record.lunchIn).getTime());
+  }
+  return Math.max(0, ms);
+}
+
+export function formatDuration(ms: number) {
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return `${pad(Math.floor(ms / 3_600_000))}:${pad(Math.floor((ms % 3_600_000) / 60_000))}:${pad(Math.floor((ms % 60_000) / 1000))}`;
+}
+
 export function useMyTodayAttendance(userId?: string) {
   return useQuery({
     queryKey: ["attendance", "today", userId],
-    queryFn: () => mockDelay(mockMyAttendance.map((record) => ({ ...record }))),
+    queryFn: () => {
+      // start from what this browser stored for today (nothing = not punched in yet)
+      const stored = restorePunch(userId);
+      mockMyAttendance.splice(0, mockMyAttendance.length, ...(stored ? [stored] : []));
+      return mockDelay(mockMyAttendance.map((record) => ({ ...record })));
+    },
     enabled: Boolean(userId),
   });
 }
@@ -166,21 +223,11 @@ export type PunchAction =
   | "breakOut"
   | "officeOut";
 
-// HH:MM:SS between office in and now; lunch and break are not deducted (as today).
-function workingHours(officeIn: string, officeOut: Date) {
-  const ms = officeOut.getTime() - new Date(officeIn).getTime();
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  const hours = Math.floor(ms / 3_600_000);
-  const minutes = Math.floor((ms % 3_600_000) / 60_000);
-  const seconds = Math.floor((ms % 60_000) / 1000);
-  return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
-}
-
 export function usePunch(userId?: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ action }: { action: PunchAction }) => {
+    mutationFn: async ({ action, workSummary, dayStatus }: { action: PunchAction; workSummary?: string; dayStatus?: string }) => {
       const now = new Date().toISOString();
 
       if (action === "officeIn") {
@@ -190,6 +237,7 @@ export function usePunch(userId?: string) {
           user: userId ? { _id: userId } : null,
           officeIn: now,
         });
+        savePunch(userId, mockMyAttendance.at(-1));
         return mockDelay(null, 150);
       }
 
@@ -203,11 +251,15 @@ export function usePunch(userId?: string) {
         breakOut: { breakOut: now, buttonDisabledBreakOut: true },
         officeOut: {
           officeOut: now,
-          totalWorkingHours: workingHours(record.officeIn ?? now, new Date(now)),
+          // lunch is not counted as work time
+          totalWorkingHours: formatDuration(workedMs({ ...record, officeOut: now }, new Date(now))),
           buttonDisabledOfficeOut: true,
+          ...(workSummary ? { workSummary } : {}),
+          ...(dayStatus ? { dayStatus } : {}),
         },
       };
       Object.assign(record, updates[action]);
+      savePunch(userId, record);
       return mockDelay(null, 150);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["attendance"] }),

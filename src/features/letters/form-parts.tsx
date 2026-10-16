@@ -59,6 +59,25 @@ export function useLetterForm(
 
 export type LetterForm = ReturnType<typeof useLetterForm>;
 
+/**
+ * Next on a stepped letter form: run the form's zod validator, then keep only the
+ * current step's errors (fields on later steps are validated when their step is reached).
+ */
+export async function validateStep(form: LetterForm, stepFields: string[]) {
+  await form.validate("submit");
+  let ok = true;
+  for (const name of Object.keys(form.state.fieldMeta)) {
+    const errors = (form.getFieldMeta(name as never)?.errors ?? []).filter(Boolean);
+    if (stepFields.includes(name)) {
+      if (errors.length) ok = false;
+    } else if (errors.length) {
+      form.setFieldMeta(name as never, (meta) => ({ ...meta, errorMap: { ...meta.errorMap, onSubmit: undefined } }));
+    }
+  }
+  if (!ok) toast.error("Please fix the highlighted fields");
+  return ok;
+}
+
 function errorText(errors: unknown[]) {
   const first = errors.find(Boolean);
   if (!first) return undefined;
