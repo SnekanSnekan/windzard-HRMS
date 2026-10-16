@@ -49,7 +49,7 @@ export function StepperNav({ steps, stepper, className }: { steps: StepDef[]; st
   const { index, furthest, go } = stepper;
   const percent = Math.round(((index + 1) / steps.length) * 100);
   return (
-    <nav aria-label="Form steps" className={cn("flex flex-col gap-4 rounded-2xl bg-canvas/70 p-4 ring-1 ring-line sm:p-5", className)}>
+    <nav aria-label="Form steps" className={cn("flex flex-col gap-4 rounded-2xl bg-canvas/90 p-4 ring-1 ring-line sm:p-5", className)}>
       <ol className="flex items-start">
         {steps.map((step, position) => {
           const done = position < index;

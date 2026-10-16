@@ -104,7 +104,7 @@ export function OfficeOutDrawer({ open, onClose, record, submitting, onConfirm }
         <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/30 duration-150 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
         <DialogPrimitive.Popup
           aria-describedby={undefined}
-          className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[400px] flex-col bg-surface text-sm text-ink shadow-2xl ring-1 ring-line outline-none duration-200 data-open:animate-in data-open:slide-in-from-right data-closed:animate-out data-closed:slide-out-to-right"
+          className="fixed inset-y-1 right-1 z-50 flex w-full  max-w-[400px] flex-col rounded-3xl bg-surface text-sm text-ink shadow-2xl ring-1 ring-line outline-none duration-200 data-open:animate-in data-open:slide-in-from-right data-closed:animate-out data-closed:slide-out-to-right"
         >
           <form
             noValidate
