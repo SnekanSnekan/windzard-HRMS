@@ -18,7 +18,7 @@ import { TaskForm } from "./components/task-form";
 import { TasksTable } from "./components/tasks-table";
 import type { Task } from "./types";
 import { useDebounced, useTaskQuery } from "./use-task-query";
-
+import { useRouter } from "next/navigation";
 const NO_TASKS: Task[] = [];
 
 type View = { kind: "edit"; task: Task } | { kind: "create" } | { kind: "add" } | { kind: "bulk" };
@@ -51,7 +51,7 @@ export function TasksPage() {
   const url = useDebounced(taskListUrl(session, query));
   const { data, isLoading, isFetching } = useTaskPage(url);
   const rows = data?.data ?? NO_TASKS;
-
+  const router = useRouter();
   // selection belongs to the page of results it was made on (antd dropped it on page change)
   const [selection, setSelection] = useState<{ url: string; ids: RowSelectionState }>({ url, ids: {} });
   const selected = selection.url === url ? selection.ids : {};
@@ -86,10 +86,13 @@ export function TasksPage() {
             </Button>
           ) : (
             // Add always opens an empty form, even after an edit (ledger #37)
-            <Button variant="primary" onClick={() => open({ kind: "create" })}>
-              <Plus size={15} />
-              Add Task emp
-            </Button>
+            <Button
+  variant="primary"
+  onClick={() => router.push("/tasks/new")}
+>
+  <Plus size={15} />
+  Add Task emp
+</Button>
           )}
           {isAdmin && (
             <Button onClick={exportCsv}>
@@ -138,9 +141,29 @@ export function TasksPage() {
         onSelectionChange={(ids) => setSelection({ url, ids })}
         actions={(task) => (
           <>
-            <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => open({ kind: "edit", task })}>
-              <Pencil size={14} />
-            </Button>
+            <Button
+  size="icon-sm"
+  aria-label="Edit"
+  title="Edit"
+  onClick={() => {
+  console.log("EDIT CLICKED:", task);
+  console.log("TASK ID:", task._id);
+
+  sessionStorage.setItem(
+    `windzard-task-edit-${task._id}`,
+    JSON.stringify(task)
+  );
+
+  console.log(
+    "SAVED DATA:",
+    sessionStorage.getItem(`windzard-task-edit-${task._id}`)
+  );
+
+  router.push(`/tasks/${encodeURIComponent(task._id)}/edit`);
+}}
+>
+  <Pencil size={14} />
+</Button>
             {isAdmin && (
               <Confirm
                 title={legacyDeleteConfirm.title}
@@ -163,7 +186,7 @@ export function TasksPage() {
         title={titles[view.kind]}
         size={view.kind === "bulk" ? "md" : "xl"}
       >
-        {modal.open && view.kind === "edit" && <TaskForm key={view.task._id} mode="edit" task={view.task} onClose={close} />}
+       
         {modal.open && view.kind === "create" && <TaskForm key="new" mode="create" task={null} onClose={close} />}
         {modal.open && view.kind === "add" && <AddTaskForm onClose={close} />}
         {modal.open && view.kind === "bulk" && <BulkAssignForm taskIds={selectedIds} onDone={clearSelection} onClose={close} />}

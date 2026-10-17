@@ -24,7 +24,7 @@ import {
   statusShows,
 } from "../constants";
 import type { Task } from "../types";
-import { StatusHistory } from "./status-history";
+
 
 /*
  * One form for the two legacy task forms (they differ only by role and mode):
@@ -393,31 +393,51 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
     return text === "Nil" ? "" : text;
   };
 
-  return (
-    <div className="flex flex-col gap-8">
-      <form noValidate onSubmit={submit} className="flex flex-col gap-6">
-        <StepperNav steps={steps} stepper={stepper} />
+ 
+return (
+  <div className="flex min-w-0 flex-col gap-6">
+    <form
+      noValidate
+      onSubmit={submit}
+      className="grid w-full min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[250px_minmax(0,1fr)]"
+    >
+      <StepperNav
+        steps={steps}
+        stepper={stepper}
+        className="!w-full min-w-0 lg:sticky lg:top-6"
+      />
 
+      <div className="flex min-h-[65vh] min-w-0 flex-col gap-5 rounded-2xl border border-line bg-surface p-4 sm:p-6">
         {stepper.index === 0 && (
           <>
             {!edit && (
               <FileField
                 id="task-files"
                 value={files}
-                onValueChange={(next) => setFiles(next.slice(0, 5))}
+                onValueChange={(next) =>
+                  setFiles(next.slice(0, 5))
+                }
                 prompt="Click To Upload or Your Files Here"
               />
             )}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">{main.map(control)}</div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+              {main.map(control)}
+            </div>
           </>
         )}
 
         {stepper.index === 1 && (
           <>
             {statusFields.length > 0 && (
-              <div className="grid grid-cols-1 gap-4 rounded-2xl bg-canvas p-4 ring-1 ring-line sm:grid-cols-12">{statusFields.map(control)}</div>
+              <div className="grid grid-cols-1 gap-4 rounded-2xl bg-canvas p-4 ring-1 ring-line sm:grid-cols-12">
+                {statusFields.map(control)}
+              </div>
             )}
-            <div className="grid grid-cols-1 sm:grid-cols-12">{control(s.remarks)}</div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12">
+              {control(s.remarks)}
+            </div>
           </>
         )}
 
@@ -425,17 +445,38 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
           <ReviewList
             onEdit={stepper.go}
             groups={[
-              { title: "Candidate details", step: 0, items: main.map((spec) => ({ label: spec.label, value: display(spec) })) },
-              { title: "Status & remarks", step: 1, items: [...statusFields, s.remarks].map((spec) => ({ label: spec.label, value: display(spec) })) },
+              {
+                title: "Candidate details",
+                step: 0,
+                items: main.map((spec) => ({
+                  label: spec.label,
+                  value: display(spec),
+                })),
+              },
+              {
+                title: "Status & remarks",
+                step: 1,
+                items: [...statusFields, s.remarks].map(
+                  (spec) => ({
+                    label: spec.label,
+                    value: display(spec),
+                  })
+                ),
+              },
             ]}
           />
         )}
 
-        {/* Legacy labels "Submit" / "Cancel"; Cancel now closes instead of reloading (ledger #40) */}
-        <StepperFooter stepper={stepper} onCancel={onClose} submitting={submitting} />
-      </form>
+       <StepperFooter
+  stepper={stepper}
+  onCancel={onClose}
+  submitting={submitting}
+  className="!sticky !bottom-0 !z-20 !m-0 mt-auto w-full shrink-0 border-t border-line !bg-surface px-4 py-4 shadow-sm rounded-2xl"
+/>
+      </div>
+    </form>
 
-      {edit && task && <StatusHistory taskId={task._id} />}
-    </div>
-  );
+    
+  </div>
+);
 }
