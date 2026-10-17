@@ -134,7 +134,7 @@ export function TasksPage() {
         page={query.page}
         pageSize={query.limit}
         total={data?.total ?? 0}
-        onPageChange={(page, limit) => void setQuery({ page: page === 1 ? null : page, limit: limit === 50 ? null : limit })}
+        onPageChange={(page, limit) => void setQuery({ page: page === 1 ? null : page, limit: limit === 10 ? null : limit })}
         sort={query.sort}
         onSortChange={(sort) => void setQuery({ sort: sort || null })}
         selection={selected}

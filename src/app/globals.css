@@ -230,8 +230,12 @@
     line-height: inherit;
   }
 
-  .wz-app :where(a, button) {
-    transition: none;
+  /* Global motion: one subtle 200ms transition for every interactive surface.
+     :where() keeps specificity at zero, so any `transition-*` utility still wins. */
+  .wz-app :where(a, button, input, select, textarea, summary, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="combobox"], label, tbody tr) {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform, fill, stroke;
+    transition-duration: var(--wz-duration);
+    transition-timing-function: var(--wz-ease);
   }
 
   .wz-app :where(a:hover) {
@@ -247,4 +251,89 @@
 
 body {
   font-family: "Poppins", sans-serif;
+}
+
+
+.tasks-table-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
+
+.tasks-table-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+
+.tasks-table-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tasks-table-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-line);
+  border-radius: 9999px;
+}
+
+.tasks-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--color-brand);
+}
+
+
+/*
+ * Motion tokens and shared animations. Page content and the mobile drawer
+ * reuse these; reduced-motion users get none of them.
+ */
+:root {
+  --wz-duration: 200ms;
+  --wz-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes wz-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes wz-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes wz-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+
+/* Route content: new page elements fade up once as they mount (no layout shift: transform only) */
+.wz-app main > * {
+  animation: wz-fade-up 240ms var(--wz-ease) backwards;
+}
+
+.wz-fade-in {
+  animation: wz-fade 200ms var(--wz-ease) backwards;
+}
+
+.wz-slide-in {
+  animation: wz-slide-right 220ms var(--wz-ease) backwards;
+}
+
+/* Set by applyTheme() for one frame so every element changes theme at the same instant */
+.wz-no-transition,
+.wz-no-transition *,
+.wz-no-transition *::before,
+.wz-no-transition *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,8 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 
-import { THEME_KEY, isTheme, type Theme } from "./theme";
+import { DARK_QUERY, THEME_KEY, applyTheme, isTheme, type Theme } from "./theme";
 
 type ThemeContextValue = {
   /** what the user picked */
@@ -14,7 +14,17 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-const prefersDark = () => window.matchMedia("(prefers-color-scheme: dark)").matches;
+/*
+ * Theme state lives in two external stores (localStorage choice, OS preference)
+ * read with useSyncExternalStore: the server snapshot is "system"/light so
+ * hydration matches, and the client snapshot is the real value from the first
+ * client render. The `dark` class is set by the inline script in <head> before
+ * paint and afterwards only by applyTheme() when the resolved theme changes, so
+ * mounting never strips it (the old effect did, causing a light flash).
+ */
+
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((listener) => listener());
 
 function readStoredTheme(): Theme {
   try {
@@ -25,43 +35,47 @@ function readStoredTheme(): Theme {
   }
 }
 
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  const query = window.matchMedia(DARK_QUERY);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === THEME_KEY || event.key === null) listener();
+  };
+  query.addEventListener("change", listener);
+  window.addEventListener("storage", onStorage); // another tab changed the theme
+  return () => {
+    listeners.delete(listener);
+    query.removeEventListener("change", listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+const getTheme = readStoredTheme;
+const getSystemDark = () => window.matchMedia(DARK_QUERY).matches;
+
 /**
  * Light / Dark / System for the whole app. The choice is saved in localStorage;
- * System follows the OS setting live. Tailwind reads the `dark` class on <html>.
+ * System follows the OS setting live.
  */
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("system");
-  const [systemDark, setSystemDark] = useState(false);
-
-  // Read the saved choice and the OS preference once on the client
-  useEffect(() => {
-    setThemeState(readStoredTheme());
-    setSystemDark(prefersDark());
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches);
-    query.addEventListener("change", onChange);
-    // another tab changed the theme
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === THEME_KEY) setThemeState(readStoredTheme());
-    };
-    window.addEventListener("storage", onStorage);
-    return () => {
-      query.removeEventListener("change", onChange);
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
+  const theme = useSyncExternalStore(subscribe, getTheme, () => "system" as Theme);
+  const systemDark = useSyncExternalStore(subscribe, getSystemDark, () => false);
 
   const resolvedTheme = theme === "system" ? (systemDark ? "dark" : "light") : theme;
 
+  // Keeps <html> in step when the choice or the OS preference changes. It reads the stores, not
+  // the render values: during hydration those are the server snapshot and would undo the inline script.
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
-  }, [resolvedTheme]);
+    const sync = () => applyTheme(getTheme() === "dark" || (getTheme() === "system" && getSystemDark()));
+    sync();
+    return subscribe(sync);
+  }, []);
 
   const setTheme = useCallback((next: Theme) => {
-    setThemeState(next);
     try {
       window.localStorage.setItem(THEME_KEY, next);
     } catch {}
+    notify();
   }, []);
 
   const value = useMemo(() => ({ theme, resolvedTheme, setTheme }), [theme, resolvedTheme, setTheme]);

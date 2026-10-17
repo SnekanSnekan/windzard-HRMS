@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import {
   columnFilteringFeature,
   createColumnHelper,
@@ -23,6 +23,7 @@ import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Search } from "lucide-react";
 
 import { cn } from "@/lib/cn";
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES, PageSizeSelect } from "@/components/table/page-size-select";
 
 /*
  * House data table (blueprint §9.1): TanStack Table v9 with client-side search,
@@ -68,7 +69,6 @@ type DataTableProps<T> = {
   actions?: (row: T) => ReactNode;
   searchPlaceholder?: string;
   emptyText?: string;
-  pageSize?: number;
   toolbar?: ReactNode;
   /** Replaces the default empty-row text (e.g. a message with a "Clear Filters" action) */
   emptyState?: ReactNode;
@@ -86,7 +86,6 @@ export function DataTable<T>({
   actions,
   searchPlaceholder = "Search",
   emptyText = "No records yet.",
-  pageSize = 25,
   toolbar,
   emptyState,
 }: DataTableProps<T>) {
@@ -94,7 +93,10 @@ export function DataTable<T>({
     q: parseAsString.withDefault(""),
     sort: parseAsString.withDefault(""),
     page: parseAsInteger.withDefault(1),
+    size: parseAsInteger.withDefault(DEFAULT_PAGE_SIZE),
   });
+  // an unsupported ?size= falls back to the default
+  const pageSize = (PAGE_SIZES as readonly number[]).includes(query.size) ? query.size : DEFAULT_PAGE_SIZE;
 
   const tableColumns = useMemo(
     () =>
@@ -130,7 +132,10 @@ export function DataTable<T>({
     },
     onPaginationChange: (updater) => {
       const next = apply(updater, pagination);
-      void setQuery({ page: next.pageIndex === 0 ? null : next.pageIndex + 1 });
+      void setQuery({
+        page: next.pageIndex === 0 ? null : next.pageIndex + 1,
+        size: next.pageSize === DEFAULT_PAGE_SIZE ? null : next.pageSize,
+      });
     },
     onGlobalFilterChange: (updater) => {
       const next = apply(updater, query.q);
@@ -146,6 +151,12 @@ export function DataTable<T>({
   const pageCount = Math.max(1, table.getPageCount());
   const firstIndex = pagination.pageIndex * pageSize;
   const columnCount = columns.length + (serialNumber ? 1 : 0) + (actions ? 1 : 0);
+
+  // Filtering can shrink the result set below the URL's page: step back to the last valid page
+  const pageOutOfRange = !isLoading && pagination.pageIndex >= pageCount;
+  useEffect(() => {
+    if (pageOutOfRange) void setQuery({ page: pageCount === 1 ? null : pageCount });
+  }, [pageOutOfRange, pageCount, setQuery]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -167,7 +178,7 @@ export function DataTable<T>({
         </p>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl ring-1 ring-line">
+      <div className= "tasks-table-scroll overflow-x-auto rounded-2xl ring-1 ring-line">
         <table data-wz className="w-full min-w-[40rem] border-separate border-spacing-0 text-left text-[13px]">
           <thead className="bg-well text-xs text-muted">
             <tr>
@@ -230,7 +241,7 @@ export function DataTable<T>({
                 );
               })}
 
-            {!isLoading && pageRows.length === 0 && (
+            {!isLoading && pageRows.length === 0 && !pageOutOfRange && (
               <tr>
                 <td colSpan={columnCount} className="border-t border-line px-4 py-12 text-center text-muted">
                   {emptyState ?? (query.q ? "No matching records." : emptyText)}
@@ -241,8 +252,9 @@ export function DataTable<T>({
         </table>
       </div>
 
-      {pageCount > 1 && (
-        <nav aria-label="Pagination" className="flex items-center justify-end gap-2 text-xs text-ink-2">
+      {filteredCount > DEFAULT_PAGE_SIZE && (
+        <nav aria-label="Pagination" className="flex flex-wrap items-center justify-end gap-2 text-xs text-ink-2">
+          <PageSizeSelect total={filteredCount} pageSize={pageSize} onChange={(size) => table.setPagination({ pageIndex: 0, pageSize: size })} />
           <span>
             Page {pagination.pageIndex + 1} of {pageCount}
           </span>

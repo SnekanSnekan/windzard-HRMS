@@ -17,12 +17,12 @@ import {
   type Updater,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown } from "lucide-react";
-
+import { Checkbox } from "@/ui/checkbox";
 import { cn } from "@/lib/cn";
 import { formatDateTime } from "@/lib/dates";
 import { formatDayMonthYear } from "../api";
 import type { Task } from "../types";
-
+import { PageSizeSelect } from "@/components/table/page-size-select";
 /*
  * The Tasks table (blueprint §9.3): server-paginated, with row selection for
  * bulk reassign and delete. The house DataTable pages on the client, so this is
@@ -117,8 +117,6 @@ type TasksTableProps = {
   actions: (task: Task) => ReactNode;
 };
 
-const PAGE_SIZES = [10, 20, 50, 100];
-
 export function TasksTable({
   rows,
   isLoading,
@@ -173,21 +171,19 @@ export function TasksTable({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="overflow-x-auto rounded-2xl ring-1 ring-line">
+      <div className="tasks-table-scroll overflow-x-auto rounded-2xl ring-1 ring-line">
         <table data-wz className={cn("w-full min-w-max border-separate border-spacing-0 text-left text-[13px]", isFetching && !isLoading && "opacity-70")}>
           <thead className="bg-well text-xs text-muted">
             <tr>
               <th className="sticky left-0 z-10 w-10 bg-well px-3 py-3">
-                <input
-                  type="checkbox"
-                  aria-label="Select all rows on this page"
-                  checked={allSelected}
-                  ref={(input) => {
-                    if (input) input.indeterminate = someSelected && !allSelected;
-                  }}
-                  onChange={(event) => table.toggleAllPageRowsSelected(event.target.checked)}
-                  className="size-4 accent-[var(--color-brand)]"
-                />
+                <Checkbox
+  aria-label="Select all rows on this page"
+  checked={allSelected}
+  indeterminate={someSelected && !allSelected}
+  onChange={(event) =>
+    table.toggleAllPageRowsSelected(event.target.checked)
+  }
+/>
               </th>
               <th className="px-3 py-3 font-medium">No</th>
               {headers.map((header, index) => {
@@ -231,13 +227,11 @@ export function TasksTable({
                 return (
                   <tr key={row.id} className={cn("group", selected ? "bg-brand-50" : "hover:bg-canvas")}>
                     <td className={cn("sticky left-0 z-10 border-t border-line px-3 py-2", selected ? "bg-brand-50" : "bg-surface group-hover:bg-canvas")}>
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${task.candidateName ?? "task"}`}
-                        checked={selected}
-                        onChange={row.getToggleSelectedHandler()}
-                        className="size-4 accent-[var(--color-brand)]"
-                      />
+                      <Checkbox
+  aria-label={`Select ${task.candidateName ?? "task"}`}
+  checked={selected}
+  onChange={row.getToggleSelectedHandler()}
+/>
                     </td>
                     <td className="border-t border-line px-3 py-2 text-muted">{(page - 1) * pageSize + index + 1}</td>
                     {COLUMNS.map((column) => (
@@ -265,20 +259,7 @@ export function TasksTable({
 
       <nav aria-label="Pagination" className="flex flex-wrap items-center justify-end gap-2 text-xs text-ink-2">
         <span className="mr-auto text-muted">{isLoading ? "Loading…" : `${total} record${total === 1 ? "" : "s"}`}</span>
-        <label className="flex items-center gap-1.5">
-          <span className="sr-only">Rows per page</span>
-          <select
-            value={pageSize}
-            onChange={(event) => onPageChange(1, Number(event.target.value))}
-            className="h-8 rounded-full bg-surface px-2 ring-1 ring-line"
-          >
-            {PAGE_SIZES.map((size) => (
-              <option key={size} value={size}>
-                {size} / page
-              </option>
-            ))}
-          </select>
-        </label>
+        <PageSizeSelect total={total} pageSize={pageSize} onChange={(size) => onPageChange(1, size)} />
         <span>
           Page {Math.min(page, pageCount)} of {pageCount}
         </span>

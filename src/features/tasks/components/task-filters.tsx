@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { RotateCcw, SlidersHorizontal } from "lucide-react";
+import { useMemo, useState } from "react";
+import { RotateCcw, SlidersHorizontal,ChevronDown } from "lucide-react";
 
 import { useResourceList, type Doc } from "@/features/resources/use-resource";
 import type { Session } from "@/features/resources/types";
@@ -11,7 +11,7 @@ import { FieldShell, TextInput } from "@/ui/form-controls";
 import { ADMIN_STATUSES, FILTER_CTC, FILTER_SOURCES } from "../constants";
 import type { Task } from "../types";
 import { FILTER_KEYS, type FilterKey, type TaskQuery } from "../use-task-query";
-
+import { cn } from "@/lib/cn";
 type Props = {
   session: Session;
   query: TaskQuery;
@@ -31,6 +31,7 @@ const unique = (values: unknown[]) =>
  * as before, now as a literal substring (ledger #16).
  */
 export function TaskFilters({ session, query, setFilter, reset, rows }: Props) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const { data: users = [] } = useResourceList("/api/users/allusers");
   const { data: clients = [] } = useResourceList("/api/clients");
   const { data: cities = [] } = useResourceList("/api/cities");
@@ -74,70 +75,162 @@ export function TaskFilters({ session, query, setFilter, reset, rows }: Props) {
     />
   );
 
-  return (
-    <section aria-labelledby="task-filters" className="rounded-3xl bg-canvas p-4 ring-1 ring-line sm:p-5">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 id="task-filters" className="flex items-center gap-2 text-sm font-semibold text-ink">
-          <SlidersHorizontal size={15} className="text-brand" />
-          Filters:
-          {active > 0 && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand">{active}</span>}
-        </h2>
+  
+return (
+  <section
+    aria-labelledby="task-filters"
+    className="overflow-hidden rounded-2xl bg-canvas ring-1 ring-line"
+  >
+    {/* Collapsible Header */}
+    <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+      <button
+        type="button"
+        aria-expanded={filtersOpen}
+        aria-controls="task-filters-content"
+        onClick={() => setFiltersOpen((prev) => !prev)}
+        className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-semibold text-ink"
+      >
+        <SlidersHorizontal size={16} className="shrink-0 text-brand" />
+
+        <span id="task-filters">Filters</span>
+
+        {active > 0 && (
+          <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand">
+            {active}
+          </span>
+        )}
+
+        <ChevronDown
+          size={16}
+          className={cn(
+            "ml-1 shrink-0 text-muted transition-transform duration-200",
+            filtersOpen && "rotate-180"
+          )}
+        />
+      </button>
+
+     
         <Button size="sm" onClick={reset}>
           <RotateCcw size={13} />
           Reset
         </Button>
-      </div>
+      
+    </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <FieldShell id="filter-created" label="Created Date:">
-          <TextInput
-            id="filter-created"
-            kind="date"
-            value={query.selectedCreatedDate}
-            onValueChange={(value) => setFilter("selectedCreatedDate", value)}
+    {/* Collapsible Content */}
+    <div
+      id="task-filters-content"
+      aria-hidden={!filtersOpen}
+      inert={!filtersOpen}
+      className={cn(
+        "grid transition-[grid-template-rows,opacity] duration-300 ease-in-out",
+        filtersOpen
+          ? "grid-rows-[1fr] opacity-100"
+          : "grid-rows-[0fr] opacity-0"
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <div className="grid grid-cols-1 gap-3 border-t border-line p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4">
+          <FieldShell id="filter-created" label="Created Date:">
+            <TextInput
+              id="filter-created"
+              kind="date"
+              value={query.selectedCreatedDate}
+              onValueChange={(value) =>
+                setFilter("selectedCreatedDate", value)
+              }
+            />
+          </FieldShell>
+
+          <FieldShell id="filter-updated" label="Updated Date:">
+            <TextInput
+              id="filter-updated"
+              kind="date"
+              value={query.selectedUpdatedDate}
+              onValueChange={(value) =>
+                setFilter("selectedUpdatedDate", value)
+              }
+            />
+          </FieldShell>
+
+          {text("searchName", "Name:", "Ente your Month here", lists.name)}
+          {text("searchEmail", "Email:", "Enter email to filter", lists.email)}
+          {text("searchPhone", "Phone:", "Enter phone to filter", lists.phone)}
+
+          {text(
+            "searchAssignedBy",
+            "Assigned By:",
+            "Enter assigned by to filter",
+            lists.assignedBy
+          )}
+
+          {session.isAdmin &&
+            text(
+              "searchAssignedTo",
+              "Assigned To :",
+              "Enter assigned to to filter",
+              lists.assignedTo
+            )}
+
+          {text(
+            "searchClients",
+            "Clients:",
+            "Enterclient name to filter",
+            lists.clients
+          )}
+
+          {text(
+            "searchLocation",
+            "Location:",
+            "Enter the location to filter",
+            lists.location
+          )}
+
+          {text(
+            "searchStatus",
+            "Status:",
+            "Enter the status to filter",
+            lists.status
+          )}
+
+          <FilterBox
+            id="filter-searchSourcedFrom"
+            label="Sourced From:"
+            placeholder="Enter Sourced From name to filter"
+            value={query.searchSourcedFrom}
+            onChange={(value) => setFilter("searchSourcedFrom", value)}
+            suggestions={lists.sources}
           />
-        </FieldShell>
-        <FieldShell id="filter-updated" label="Updated Date:">
-          <TextInput
-            id="filter-updated"
-            kind="date"
-            value={query.selectedUpdatedDate}
-            onValueChange={(value) => setFilter("selectedUpdatedDate", value)}
+
+          <FilterBox
+            id="filter-selectedExperienceIn"
+            label="Experience In:"
+            placeholder="Enter Experience name to filter"
+            value={query.selectedExperienceIn}
+            onChange={(value) => setFilter("selectedExperienceIn", value)}
+            suggestions={lists.experience}
+            pickOnly
           />
-        </FieldShell>
-        {text("searchName", "Name:", "Ente your Month here", lists.name)}
-        {text("searchEmail", "Email:", "Enter email to filter", lists.email)}
-        {text("searchPhone", "Phone:", "Enter phone to filter", lists.phone)}
-        {text("searchAssignedBy", "Assigned By:", "Enter assigned by to filter", lists.assignedBy)}
-        {/* Ledger #26: the employee list is always their own tasks, so no Assigned To filter */}
-        {session.isAdmin && text("searchAssignedTo", "Assigned To :", "Enter assigned to to filter", lists.assignedTo)}
-        {text("searchClients", "Clients:", "Enterclient name to filter", lists.clients)}
-        {text("searchLocation", "Location:", "Enter the location to filter", lists.location)}
-        {text("searchStatus", "Status:", "Enter the status to filter", lists.status)}
-        <FilterBox
-          id="filter-searchSourcedFrom"
-          label="Sourced From:"
-          placeholder="Enter Sourced From name to filter"
-          value={query.searchSourcedFrom}
-          // picking a source name filters by its stored value (legacy onSelect); other text is used as typed
-          onChange={(value) => setFilter("searchSourcedFrom", value)}
-          suggestions={lists.sources}
-        />
-        <FilterBox
-          id="filter-selectedExperienceIn"
-          label="Experience In:"
-          placeholder="Enter Experience name to filter"
-          value={query.selectedExperienceIn}
-          // typed text alone never filtered; only a picked experience sends its id
-          onChange={(value) => setFilter("selectedExperienceIn", value)}
-          suggestions={lists.experience}
-          pickOnly
-        />
-        {text("selectedCurrentOrganisation", "Current Organisation:", "Enter Sourced Fron name to filter", lists.organisation)}
-        {text("selectedCurrentCtc", "Current CTC:", "Enter CTC to filter", lists.ctc)}
+
+          {text(
+            "selectedCurrentOrganisation",
+            "Current Organisation:",
+            "Enter Sourced Fron name to filter",
+            lists.organisation
+          )}
+
+          {text(
+            "selectedCurrentCtc",
+            "Current CTC:",
+            "Enter CTC to filter",
+            lists.ctc
+          )}
+        </div>
       </div>
-    </section>
-  );
+    </div>
+  </section>
+);
+
 }
 
 type FilterBoxProps = {

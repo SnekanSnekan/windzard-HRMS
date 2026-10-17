@@ -29,7 +29,6 @@ function UserAttendanceTable({ endpoint, enabled = true }: { endpoint: string; e
       columns={userAttendanceColumns}
       rowKey={(row) => row._id}
       isLoading={enabled && isLoading}
-      pageSize={10}
     />
   );
 }
@@ -47,7 +46,7 @@ function OwnAttendance({ userId }: { userId: string }) {
       <div className="rounded-2xl bg-canvas p-3 ring-1 ring-line">
         <DateRangeFilterControls filter={filter} />
       </div>
-      <DataTable rows={rows} columns={userAttendanceColumns} rowKey={(row) => row._id} isLoading={isLoading} pageSize={10} />
+      <DataTable rows={rows} columns={userAttendanceColumns} rowKey={(row) => row._id} isLoading={isLoading} />
     </>
   );
 }

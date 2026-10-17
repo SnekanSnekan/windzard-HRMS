@@ -361,14 +361,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {/* Mobile drawer */}
         {isMobileNavOpen && (
-          <div className="fixed inset-0 z-40 md:hidden">
+          <div className="wz-fade-in fixed inset-0 z-40 md:hidden">
             <button
               type="button"
               aria-label="Close menu"
               onClick={closeMobileNav}
               className="absolute inset-0 bg-ink/30"
             />
-            <aside className="relative flex h-full w-fit bg-canvas shadow-xl">
+            <aside className="wz-slide-in relative flex h-full w-fit bg-canvas shadow-xl">
               <IconRail groups={groups} onLogout={logout} />
               <NavPanel groups={groups} onNavigate={closeMobileNav} />
               <button

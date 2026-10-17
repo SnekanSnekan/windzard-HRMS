@@ -9,7 +9,7 @@ import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
  */
 const parsers = {
   page: parseAsInteger.withDefault(1),
-  limit: parseAsInteger.withDefault(50),
+  limit: parseAsInteger.withDefault(10),
   sort: parseAsString.withDefault(""),
   selectedCreatedDate: parseAsString.withDefault(""),
   selectedUpdatedDate: parseAsString.withDefault(""),

@@ -25,6 +25,7 @@ export type SearchableSelectProps = {
   className?: string;
   disabled?: boolean;
   clearable?: boolean;
+  searchable?: boolean;
   /** Free-text mode: the typed text itself can become the value (suggestions stay available). */
   allowCustomValue?: boolean;
 };
@@ -49,6 +50,7 @@ export function SearchableSelect({
   className,
   disabled,
   clearable,
+  searchable = true,
   allowCustomValue,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
@@ -98,10 +100,18 @@ export function SearchableSelect({
           <span className={cn("truncate", display ? "text-ink" : "text-subtle")}>{display || placeholder}</span>
           <ChevronDown size={15} className="shrink-0 text-muted" aria-hidden />
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-(--anchor-width) min-w-56 gap-0 p-1">
+        <PopoverContent align="start" className={cn("w-(--anchor-width) gap-0 p-1", searchable && "min-w-56")}>
           <Command shouldFilter={false} loop className="p-0">
-            <CommandInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder} aria-label={searchPlaceholder} autoFocus />
-            <CommandList id={listId} className="mt-1">
+            {searchable && (
+              <CommandInput
+                value={query}
+                onValueChange={setQuery}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
+                autoFocus
+              />
+            )}
+            <CommandList id={listId} className={searchable ? "mt-1" : "mt-0"}>
               {showCustom && (
                 <CommandItem value={CUSTOM + text} onSelect={() => pick(text)}>
                   <span className="truncate">Use “{text}”</span>

@@ -1,8 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  Pencil,
+  Plus,
+  RotateCcw,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 
+import { DatePicker } from "@/ui/date-picker";
+import { SearchableSelect } from "@/components/filters/searchable-select";
+import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
 import { DataTable } from "@/ui/data-table";
@@ -37,10 +47,116 @@ export function defaultFormValues<T extends Doc>(config: Pick<ResourceConfig<T>,
  */
 export function ResourcePage<T extends Doc>({ config }: { config: ResourceConfig<T> }) {
   const session = useSession();
+  const isSalesTasks = config.endpoint === "/api/sales-tasks";
+
+const [filtersOpen, setFiltersOpen] = useState(false);
+
+const [salesFilters, setSalesFilters] = useState({
+  from: "",
+  to: "",
+  client: "",
+  assignedTo: "",
+  status: "",
+});
+
+const resetSalesFilters = () => {
+  setSalesFilters({
+    from: "",
+    to: "",
+    client: "",
+    assignedTo: "",
+    status: "",
+  });
+};
   const listEndpoint =
     typeof config.listEndpoint === "function" ? config.listEndpoint(session) : (config.listEndpoint ?? config.endpoint);
   const { data = [], isLoading } = useResourceList<T>(listEndpoint);
-  const rows = config.selectRows ? config.selectRows(data, session) : data;
+  const baseRows = config.selectRows
+  ? config.selectRows(data, session)
+  : data;
+
+const getRefId = (value: unknown) => {
+  if (!value) return "";
+
+  if (typeof value === "object" && "_id" in value) {
+    return String((value as Doc)._id);
+  }
+
+  return String(value);
+};
+
+const getRefLabel = (value: unknown, key: string) => {
+  if (!value || typeof value !== "object") return "";
+
+  return String(
+    (value as Record<string, unknown>)[key] ?? ""
+  );
+};
+
+const salesRows = isSalesTasks
+  ? baseRows.filter((row) => {
+      const date = String(row.date ?? "").slice(0, 10);
+
+      if (salesFilters.from && (!date || date < salesFilters.from)) {
+        return false;
+      }
+
+      if (salesFilters.to && (!date || date > salesFilters.to)) {
+        return false;
+      }
+
+      if (
+        salesFilters.client &&
+        getRefId(row.client) !== salesFilters.client
+      ) {
+        return false;
+      }
+
+      if (
+        salesFilters.assignedTo &&
+        getRefId(row.assignedTo) !== salesFilters.assignedTo
+      ) {
+        return false;
+      }
+
+      if (
+        salesFilters.status &&
+        getRefId(row.salesStatus) !== salesFilters.status
+      ) {
+        return false;
+      }
+
+      return true;
+    })
+  : baseRows;
+
+const rows = salesRows;
+
+const salesFilterOptions = (
+  key: string,
+  labelKey: string
+) => {
+  const map = new Map<string, string>();
+
+  baseRows.forEach((row) => {
+    const value = row[key];
+    const id = getRefId(value);
+    const label = getRefLabel(value, labelKey);
+
+    if (id && label) {
+      map.set(id, label);
+    }
+  });
+
+  return Array.from(map, ([value, label]) => ({
+    value,
+    label,
+  }));
+};
+
+const activeSalesFilters = Object.values(salesFilters).filter(
+  Boolean
+).length;
   const can = { create: true, update: true, delete: true, ...config.can?.(session) };
   const { create, update, remove } = useResourceMutations(config.endpoint, listEndpoint);
   // `editing` is reset on every Add, so Add after Edit always creates (ledger #37)
@@ -74,6 +190,165 @@ export function ResourcePage<T extends Doc>({ config }: { config: ResourceConfig
       }
     >
       {config.above?.(rows, session)}
+      
+{isSalesTasks && (
+  <section className="overflow-hidden rounded-2xl bg-canvas ring-1 ring-line">
+    <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+      <button
+        type="button"
+        aria-expanded={filtersOpen}
+        aria-controls="sales-task-filters"
+        onClick={() => setFiltersOpen((prev) => !prev)}
+        className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-semibold text-ink"
+      >
+        <SlidersHorizontal size={16} className="text-brand" />
+
+        <span>Filters</span>
+
+        {activeSalesFilters > 0 && (
+          <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand">
+            {activeSalesFilters}
+          </span>
+        )}
+
+        <ChevronDown
+          size={16}
+          className={cn(
+            "ml-1 text-muted transition-transform duration-200",
+            filtersOpen && "rotate-180"
+          )}
+        />
+      </button>
+
+      <Button size="sm" onClick={resetSalesFilters}>
+        <RotateCcw size={13} />
+        Reset
+      </Button>
+    </div>
+
+    <div
+      id="sales-task-filters"
+      aria-hidden={!filtersOpen}
+      inert={!filtersOpen}
+      className={cn(
+        "grid transition-[grid-template-rows,opacity] duration-300 ease-in-out",
+        filtersOpen
+          ? "grid-rows-[1fr] opacity-100"
+          : "grid-rows-[0fr] opacity-0"
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <div className="grid grid-cols-1 gap-3 border-t border-line p-4 sm:grid-cols-2 lg:grid-cols-4">
+
+<div className="flex flex-col gap-1.5">
+  <label
+    htmlFor="sales-from-date"
+    className="text-xs font-medium text-ink"
+  >
+    From Date
+  </label>
+
+  <DatePicker
+    id="sales-from-date"
+    kind="date"
+    value={salesFilters.from}
+    max={salesFilters.to || undefined}
+    onValueChange={(value) =>
+      setSalesFilters((prev) => ({
+        ...prev,
+        from: value,
+      }))
+    }
+    placeholder="Select from date"
+  />
+</div>
+
+<div className="flex flex-col gap-1.5">
+  <label
+    htmlFor="sales-to-date"
+    className="text-xs font-medium text-ink"
+  >
+    To Date
+  </label>
+
+  <DatePicker
+    id="sales-to-date"
+    kind="date"
+    value={salesFilters.to}
+    min={salesFilters.from || undefined}
+    onValueChange={(value) =>
+      setSalesFilters((prev) => ({
+        ...prev,
+        to: value,
+      }))
+    }
+    placeholder="Select to date"
+  />
+</div>
+
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-ink">
+              Client
+            </label>
+            <SearchableSelect
+              options={salesFilterOptions("client", "clientName")}
+              value={salesFilters.client}
+              onValueChange={(value) =>
+                setSalesFilters((prev) => ({
+                  ...prev,
+                  client: value,
+                }))
+              }
+              placeholder="All Clients"
+              searchPlaceholder="Search client..."
+              clearable
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-ink">
+              Assigned To
+            </label>
+            <SearchableSelect
+              options={salesFilterOptions("assignedTo", "firstName")}
+              value={salesFilters.assignedTo}
+              onValueChange={(value) =>
+                setSalesFilters((prev) => ({
+                  ...prev,
+                  assignedTo: value,
+                }))
+              }
+              placeholder="All Members"
+              searchPlaceholder="Search member..."
+              clearable
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-ink">
+              Status
+            </label>
+            <SearchableSelect
+              options={salesFilterOptions("salesStatus", "name")}
+              value={salesFilters.status}
+              onValueChange={(value) =>
+                setSalesFilters((prev) => ({
+                  ...prev,
+                  status: value,
+                }))
+              }
+              placeholder="All Statuses"
+              searchPlaceholder="Search status..."
+              clearable
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+)}
+
       <DataTable
         rows={rows}
         columns={config.columns}
