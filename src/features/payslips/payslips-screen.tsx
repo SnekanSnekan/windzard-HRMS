@@ -7,7 +7,7 @@ import { ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { legacyDeleteConfirm } from "@/features/resources/types";
 import {
-  useResourceList,
+  useServerList,
   useResourceMutations,
 } from "@/features/resources/use-resource";
 import { formatMonth } from "@/lib/dates";
@@ -66,8 +66,7 @@ const columns: TableColumn<Payslip>[] = [
 export function PayslipsScreen() {
   const router = useRouter();
 
-  const { data = [], isLoading } =
-    useResourceList<Payslip>(ENDPOINT);
+  const { rows, total, isLoading } = useServerList<Payslip>(ENDPOINT);
 
   const { remove } = useResourceMutations(ENDPOINT);
 
@@ -94,10 +93,11 @@ export function PayslipsScreen() {
       }
     >
       <DataTable
-        rows={data}
+        rows={rows}
         columns={columns}
         rowKey={(row) => row._id}
         isLoading={isLoading}
+        server={{ total }}
         actions={(row) => (
           <>
             <Button

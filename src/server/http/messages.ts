@@ -1,0 +1,76 @@
+/*
+ * Message catalogue (blueprint §7: "Contract freeze").
+ *
+ * The API's response strings live here so they stay byte-identical to the
+ * legacy routes, double spaces and lower-case words included. Do not "tidy"
+ * them: the golden recordings compare them exactly.
+ *
+ * Only the modules ported so far are listed; the rest still carry their
+ * strings inline.
+ */
+
+export const messages = {
+  auth: {
+    loginOk: "Login successful",
+    /* Deliberately one message for "no such user" and "wrong password" (§8: no account enumeration) */
+    loginFailed: "Invalid email or password",
+    inactive: "User is inactive , please contact admin",
+    logoutOk: "Logout Successfully",
+    currentUserOk: "Current user fetched successfully",
+    registerOk: "User created successfully",
+    userExists: "User already exists",
+    userUpdated: "User data updated successfully",
+    noUser: "No user found",
+    passwordUpdated: "Password updated successfully",
+    wrongCurrentPassword: "Current password is incorrect",
+    samePassword: "New password must be different from the current one",
+  },
+
+  users: {
+    /* two spaces after "All", exactly as the legacy route returned it */
+    listOk: "All  users fetched successfully",
+    deleteOk: "User deleted successfully",
+  },
+
+  attendance: {
+    listOk: "All attendances fetched successfully",
+    createOk: "attendance created successfully",
+    updateOk: "Attendance Updated Successfully",
+    deleteOk: "Attendance deleted successfully",
+    monthOk: "All Attendance Fetched Successfully",
+    monthAllOk: "All Attendance By User Fetched Successfully",
+    todayOk: "Today's attendances fetched successfully",
+    todayForUserOk: "Today's Attendance Fetched Successfully",
+    notFound: "No attendance found",
+  },
+
+  /** §8: the raw database error text is never returned; these replace it. */
+  errors: {
+    unauthenticated: "Please log in to continue",
+    forbidden: "You do not have permission to do this",
+    sessionInvalid: "Session is no longer valid",
+    loginFailed: "Login failed. Please try again.",
+    tooManyLogins: "Too many login attempts. Please try again later.",
+    currentUser: "Could not load the current user",
+    register: "Could not create the user",
+    userUpdate: "Could not update the user",
+    userList: "Could not load users",
+    userDelete: "Could not delete the user",
+    deleteSelf: "You cannot delete your own account",
+    /* shared by the master-data routes (src/server/crud/resource-route.ts) */
+    loadFailed: "Could not load the records",
+    createFailed: "Could not create the record",
+    updateFailed: "Could not update the record",
+    deleteFailed: "Could not delete the record",
+    notFound: "No record found",
+    missingId: "An id is required",
+    noFiles: "At least one file is required",
+    duplicateUser: "That email or mobile number is already in use",
+    changePassword: "Could not update the password",
+    attendanceList: "Could not load attendance",
+    attendanceToday: "Could not load today's attendance",
+    attendanceCreate: "Could not save the punch",
+    attendanceUpdate: "Could not update the attendance",
+    attendanceDelete: "Could not delete the attendance",
+  },
+} as const;

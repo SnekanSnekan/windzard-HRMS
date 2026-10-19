@@ -1,7 +1,10 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 
+import { DEFAULT_PAGE_SIZE } from "@/components/table/page-sizes";
+import { listSearchParams } from "./list-query";
 import { http } from "@/lib/http";
 import { notify } from "@/lib/toast";
 
@@ -14,6 +17,27 @@ export function useResourceList<T extends Doc = Doc>(endpoint: string, enabled =
   return useQuery({
     queryKey: resourceKey(endpoint),
     queryFn: async () => (await http.get<T[]>(endpoint)).data ?? [],
+    enabled,
+  });
+}
+
+/** One server-paged list: the rows plus the filtered `total` the pager needs. */
+export type ResourcePage<T> = { rows: T[]; total: number };
+
+/**
+ * Server-driven list: the endpoint already carries the search, filter, sort and
+ * paging parameters, so it is the whole cache key. `placeholderData` keeps the
+ * previous page on screen while the next one loads, instead of flashing empty.
+ */
+export function useResourcePage<T extends Doc = Doc>(endpoint: string, enabled = true) {
+  return useQuery({
+    queryKey: resourceKey(endpoint),
+    queryFn: async (): Promise<ResourcePage<T>> => {
+      const response = (await http.get<T[]>(endpoint)) as { data: T[] | null; total?: number };
+      const rows = response.data ?? [];
+      return { rows, total: response.total ?? rows.length };
+    },
+    placeholderData: keepPreviousData,
     enabled,
   });
 }
@@ -43,4 +67,33 @@ export function useResourceMutations(endpoint: string, listEndpoint = endpoint) 
     update: useMutation({ mutationFn: (body: Record<string, unknown>) => http.put(endpoint, body), ...handlers }),
     remove: useMutation({ mutationFn: (id: string) => http.delete(`${endpoint}/${id}`), ...handlers }),
   };
+}
+
+/**
+ * The URL keys the DataTable owns (q / sort / page / size), turned into the
+ * query string the API reads. Lets a plain list screen be server-driven
+ * without reimplementing search, sorting or paging.
+ */
+export function useServerList<T extends Doc>(endpoint: string, enabled = true) {
+  const [tableState] = useQueryStates({
+    q: parseAsString.withDefault(""),
+    sort: parseAsString.withDefault(""),
+    page: parseAsInteger.withDefault(1),
+    size: parseAsInteger.withDefault(DEFAULT_PAGE_SIZE),
+  });
+  const query = useResourcePage<T>(`${endpoint}?${listSearchParams(tableState)}`, enabled);
+  return {
+    rows: query.data?.rows ?? [],
+    total: query.data?.total ?? 0,
+    isLoading: query.isLoading,
+  };
+}
+
+/** One record by id: `GET /api/x/{id}`. Used by the editor screens. */
+export function useResourceDoc<T extends Doc = Doc>(endpoint: string, id?: string) {
+  return useQuery({
+    queryKey: resourceKey(`${endpoint}/${id}`),
+    queryFn: async () => (await http.get<T>(`${endpoint}/${id}`)).data ?? null,
+    enabled: Boolean(id),
+  });
 }

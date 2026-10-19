@@ -1,0 +1,58 @@
+import { z } from "zod";
+
+import type { PunchField } from "./types";
+
+/*
+ * Attendance validation shared by the punch register, the admin edit form and
+ * the /api/attendance routes, so the browser and the server agree on what a
+ * punch is. Mirrors src/features/auth/schemas.ts.
+ *
+ * Punch times stay strings in whatever format the caller sends (ledger: the
+ * stored data is a mix of ISO-UTC and naive local times, and is kept as is).
+ */
+
+export const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid id");
+
+/** The six punches, in the order the register shows them */
+export const PUNCH_FIELDS = ["officeIn", "lunchIn", "lunchOut", "breakIn", "breakOut", "officeOut"] as const satisfies readonly PunchField[];
+
+/** `officeIn` → `buttonDisabledOfficeIn` */
+export const punchFlag = (field: PunchField) => `buttonDisabled${field[0].toUpperCase()}${field.slice(1)}` as const;
+
+const punchTime = z.string({ error: "A punch time is required" }).trim().min(1, "A punch time is required").max(64);
+
+const punches = Object.fromEntries(PUNCH_FIELDS.map((field) => [field, punchTime.optional()])) as Record<PunchField, z.ZodOptional<typeof punchTime>>;
+const flags = Object.fromEntries(PUNCH_FIELDS.map((field) => [punchFlag(field), z.boolean().optional()]));
+
+/** POST /api/attendance — Office In creates the day's record */
+export const attendanceCreateSchema = z.object({
+  /** ignored for employees: the server always uses the signed-in user */
+  user: objectId.optional(),
+  date: punchTime.optional(),
+  officeIn: punchTime,
+  status: z.string().trim().max(32).optional(),
+  ipAddress: z.string().trim().max(64).optional(),
+  ...flags,
+});
+
+/*
+ * PUT /api/attendance — the later punches and the admin edit form.
+ * `user` is deliberately absent: a record can never be moved to another person.
+ * Unknown keys (the drawer's workSummary / dayStatus, which the Attendance
+ * schema does not define) are stripped here, as Mongoose stripped them before.
+ */
+export const attendanceUpdateSchema = z
+  .object({
+    _id: objectId,
+    totalWorkingHours: z.string().trim().max(32).nullable().optional(),
+    status: z.string().trim().max(32).optional(),
+    ...punches,
+    ...flags,
+  })
+  .refine(
+    (value) => Object.keys(value).some((key) => key !== "_id"),
+    { message: "Nothing to update" }
+  );
+
+export type AttendanceCreateInput = z.infer<typeof attendanceCreateSchema>;
+export type AttendanceUpdateInput = z.infer<typeof attendanceUpdateSchema>;

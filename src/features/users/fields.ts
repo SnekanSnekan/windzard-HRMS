@@ -199,7 +199,7 @@ export const sections: Section[] = [
         placeholder: "Select a User",
         required: true,
         span: 12,
-        options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: (doc) => (doc.email as string | undefined) ?? "" },
+        options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: (doc) => (doc.email as string | undefined) ?? "", fields: ["_id", "email", "firstName", "lastName"] },
       },
     ],
   },

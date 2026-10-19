@@ -1,0 +1,65 @@
+import { z } from "zod";
+
+import { objectId } from "@/features/master-data/schemas";
+
+/*
+ * Task write validation, shared by the task routes.
+ *
+ * The Task model has around fifty optional string fields, nearly all defaulting
+ * to "Nil". Listing them here is what stops a request body from setting
+ * anything it likes (§8, mass assignment); unknown keys are stripped by Zod.
+ *
+ * Ownership fields (createdBy, assignedBy, and assignedTo for employees) are
+ * set by the route from the session, never from the body.
+ */
+
+/** An absent key stays absent, so a partial update never clears a reference. */
+const ref = z
+  .union([objectId, z.literal(""), z.literal("Nil"), z.null()])
+  .optional()
+  .transform((value) => (value === undefined ? undefined : value && value !== "Nil" ? value : null));
+
+const text = (max = 500) => z.string().trim().max(max).optional();
+
+export const taskSchema = z.object({
+  files: z.union([z.array(z.string().trim().max(2048)), z.string().trim().max(2048)]).optional(),
+  manualTask: z.boolean().optional(),
+
+  candidateName: text(200),
+  candidateEmail: text(254),
+  candidatePhone: text(32),
+  candidateLocation: text(200),
+  candidateState: text(120),
+  sourcedFrom: text(120),
+  sourcedFromOthers: text(200),
+  totalYearsOfExp: text(64),
+  currentCtc: text(64),
+  expectedCtc: text(64),
+  remarks: text(5000),
+  workingStatus: text(120),
+  CurrentOrganisation: text(200),
+  scheduledForDiffCompany: text(200),
+
+  taskStatus: text(200),
+  statusInterviewDate: text(64),
+  statusFollowUpDate: text(64),
+  statusecondFollowUpDate: text(64),
+  statusLastFollowUpDate: text(64),
+  statusCurrentCtc: text(64),
+  statusExpectedCtc: text(64),
+  statusCity: text(120),
+
+  client: ref,
+  experienceIn: ref,
+  assignedTo: ref,
+});
+
+export const statusTrackerSchema = z.object({
+  task: objectId,
+  previousStatus: z.string().trim().max(200).optional(),
+  currentStatus: z.string({ error: "A status is required" }).trim().min(1, "A status is required").max(200),
+  remarks: z.string().trim().max(2000).optional(),
+});
+
+export type TaskInput = z.infer<typeof taskSchema>;
+export type StatusTrackerInput = z.infer<typeof statusTrackerSchema>;

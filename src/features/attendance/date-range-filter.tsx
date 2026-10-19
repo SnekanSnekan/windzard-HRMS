@@ -52,10 +52,16 @@ export function useDateRangeFilter() {
     return !Number.isNaN(date.getTime()) && isWithinInterval(date, interval);
   };
 
+  /** The resolved window as plain dates, for the API's `from` / `to` parameters. */
+  const bounds = interval
+    ? { from: format(interval.start, "yyyy-MM-dd"), to: format(interval.end, "yyyy-MM-dd") }
+    : { from: "", to: "" };
+
   return {
     range,
     from,
     to,
+    bounds,
     todayIso,
     fromError,
     toMessage,

@@ -1,0 +1,58 @@
+import Client from "@/models/Client";
+import Department from "@/models/Department";
+import Event from "@/models/Event";
+import Notice from "@/models/Notice";
+import { eventSchema, noticeSchema } from "@/features/notices-events/schemas";
+import type { ResourceRouteConfig } from "./resource-route";
+
+/*
+ * Notices and Events run on the shared CRUD route (resource-route.ts). Only the
+ * differences live here.
+ *
+ * Message strings are carried over byte for byte (§7): note that Events create
+ * and update say "event" in lower case while its list and delete say "Event".
+ *
+ * The Department and Client imports look unused — they register those models
+ * with Mongoose so `.populate()` can resolve the refs in a fresh process.
+ */
+void Department;
+void Client;
+
+export const noticesEvents = {
+  notices: {
+    model: Notice,
+    label: "notices",
+    schema: noticeSchema,
+    populate: [
+      ["departments"],
+      ["clients", "clientName clientIndustry"],
+    ],
+    searchFields: ["name", "description", "reason"],
+    sortFields: { name: "name" },
+    messages: {
+      list: "All Notices Fetched Successfully",
+      create: "Notice created successfully",
+      update: "Notice Update Successfully",
+      delete: "Notice deleted successfully",
+    },
+  },
+
+  events: {
+    model: Event,
+    label: "events",
+    schema: eventSchema,
+    populate: [
+      ["departments", "name"],
+      ["clients", "clientName"],
+    ],
+    searchFields: ["name", "description", "reason"],
+    sortFields: { name: "name", eventDate: "eventDate" },
+    messages: {
+      list: "All Events Fetched Successfully",
+      /* lower case, as the legacy route returned it */
+      create: "event created successfully",
+      update: "event Update Successfully",
+      delete: "Event deleted successfully",
+    },
+  },
+} satisfies Record<string, ResourceRouteConfig>;

@@ -1,27 +1,36 @@
-import { NextRequest, NextResponse } from "next/server";
-import { connectDB } from "../../../../../config/dbConfig";
-import Task from "../../../../../models/Task"
-import User from "../../../../../models/User"
-import Client from "../../../../../models/Client"
-connectDB();
+import { NextResponse } from "next/server";
 
+import { connectDB } from "@/config/dbConfig";
+import Task from "@/models/Task";
+import User from "@/models/User";
+import Client from "@/models/Client";
+import { HttpError, isAdminType, requireUser } from "@/server/auth/session";
+import { messages } from "@/server/http/messages";
 
-export async function GET(request, { params }) {
-  const taskId = params.taskId;
+void User;
+void Client;
 
-    try {
-      const allEmpTaskStats  = await Task.find({assignedTo: taskId })
-      .populate({ path: 'assignedTo', model: User, select: 'firstName lastName email' })
-      .populate({ path: 'assignedBy', model: User, select: 'firstName lastName email' })
-      .populate({ path: 'client', model: Client, select: 'clientName clientIndustry' })
-      .sort({ createdAt: -1 })
-      return NextResponse.json({
-        message: "All EMP Task Stats Fetched Successfully",
-        data: allEmpTaskStats,
-      });
-    } catch (error) {
-        console.log(error);
-        return NextResponse.json({ message: error.message }, { status: 500 });
-      
+/** One employee's tasks, for their dashboard counts. The segment is a USER id. */
+export async function GET(request, ctx) {
+  try {
+    const { taskId } = await ctx.params;
+
+    await connectDB();
+    const session = await requireUser(request);
+    if (!isAdminType(session.userType) && taskId !== session._id) {
+      return NextResponse.json({ message: messages.errors.forbidden }, { status: 403 });
     }
+
+    const stats = await Task.find({ assignedTo: taskId })
+      .populate("assignedTo", "firstName lastName email")
+      .populate("assignedBy", "firstName lastName email")
+      .populate("client", "clientName clientIndustry")
+      .sort({ createdAt: -1 });
+
+    return NextResponse.json({ message: "All EMP Task Stats Fetched Successfully", data: stats });
+  } catch (error) {
+    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    console.error("employee task stats failed:", error);
+    return NextResponse.json({ message: messages.errors.loadFailed }, { status: 500 });
   }
+}

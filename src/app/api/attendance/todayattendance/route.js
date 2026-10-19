@@ -1,35 +1,25 @@
-import { connectDB } from "../../../../config/dbConfig";
-import { validateTokenAndGetUserId } from "../../../../helpers/tokenValidation";
 import { NextResponse } from "next/server";
-import Attendance from "../../../../models/Attendance";
-import User from "../../../../models/User";
 
-connectDB();
+import { connectDB } from "@/config/dbConfig";
+import Attendance from "@/models/Attendance";
+import User from "@/models/User";
+import { HttpError, requireUser } from "@/server/auth/session";
+import { messages } from "@/server/http/messages";
+import { ATTENDANCE_USER_FIELDS, attendanceFilter, todayWindow } from "@/server/services/attendance";
 
+/** Today's records: everyone for an admin, the signed-in employee otherwise. */
 export async function GET(request) {
-    const today = new Date();
-    const startDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const endDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  try {
+    await connectDB();
+    const session = await requireUser(request);
 
-    try {
-        const todayAttendance = await Attendance.find({createdAt: { $gte: startDate, $lt: endDate }})
-       // .populate("user", "-password userType userCode titles firstName lastName email workEmail mobileNumber isAdmin isActive role" ) 
-       .populate("user", " userType userCode titles firstName lastName email workEmail mobileNumber isAdmin isActive role" )
-    return NextResponse.json(
-      {
-        data: todayAttendance,
-        message: "Today's attendances fetched successfully",
-      },
-      { status: 200 }
-    );
-     } catch (error) {
-    return NextResponse.json(
-      {
-        data: null,
-        message: error.message,
-      },
-      { status: 500 }
-    );
+    const todayAttendance = await Attendance.find(attendanceFilter(session, null, todayWindow()))
+      .populate("user", ATTENDANCE_USER_FIELDS);
+
+    return NextResponse.json({ data: todayAttendance, message: messages.attendance.todayOk }, { status: 200 });
+  } catch (error) {
+    if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+    console.error("today attendance failed:", error);
+    return NextResponse.json({ data: null, message: messages.errors.attendanceToday }, { status: 500 });
   }
 }
-

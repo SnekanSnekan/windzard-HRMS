@@ -1,21 +1,5 @@
-import { connectDB } from "../../../../config/dbConfig";
-import { validateJWT } from "../../../../helpers/validateJWT";
-import Internship from "../../../../models/Internship";
-import { NextRequest, NextResponse } from "next/server";
+import { resourceItemRoute } from "@/server/crud/resource-route";
+import { hrRecords } from "@/server/crud/hr-records";
 
-connectDB();
-
-export async function DELETE(request, { params }) {
-    console.log("InternshipId:", params.internshipId);
-        try {
-         validateJWT(request);
-           await Internship.findByIdAndDelete(params.internshipId);
-            return NextResponse.json({
-                message: "Internship deleted successfully",
-             
-            });
-        } catch (error) {
-            return NextResponse.json({ message: error.message }, { status: 500 });
-        }
-    }
-  
+/* Shared delete (src/server/crud/resource-route.ts). */
+export const { DELETE } = resourceItemRoute(hrRecords.internships);

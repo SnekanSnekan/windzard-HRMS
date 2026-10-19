@@ -1,30 +1,25 @@
 import { connectDB } from "../../../../config/dbConfig";
-import { validateTokenAndGetUserId } from "../../../../helpers/tokenValidation";
+import { readSession } from "@/server/auth/session";
+import { messages } from "@/server/http/messages";
 import User from "../../../../models/User";
 import { NextResponse } from "next/server";
 
-connectDB();
 
 export async function GET(request) {
   try {
-    const userId = await validateTokenAndGetUserId(request);
-    const user = await User.findById(userId)
-    .select("-password")
-    .sort({createdAt:-1});
-    return NextResponse.json(
-      {
-        data: user,
-        message: "Current user fetched successfully",
-      },
-      { status: 200 }
-    );
+    await connectDB();
+    const session = await readSession(request);
+    if (!session) {
+      return NextResponse.json({ data: null, message: messages.errors.unauthenticated }, { status: 401 });
+    }
+    const user = await User.findById(session._id).select("-password");
+    // a deleted or deactivated account loses its session at once, not when the token expires
+    if (!user || !user.isActive) {
+      return NextResponse.json({ data: null, message: messages.errors.sessionInvalid }, { status: 401 });
+    }
+    return NextResponse.json({ data: user, message: messages.auth.currentUserOk }, { status: 200 });
   } catch (error) {
-    return NextResponse.json(
-      {
-        data: null,
-        message: error.message,
-      },
-      { status: 500 }
-    );
+    console.error("currentuser failed:", error);
+    return NextResponse.json({ data: null, message: messages.errors.currentUser }, { status: 500 });
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   columnFilteringFeature,
   createColumnHelper,
@@ -72,6 +72,13 @@ type DataTableProps<T> = {
   toolbar?: ReactNode;
   /** Replaces the default empty-row text (e.g. a message with a "Clear Filters" action) */
   emptyState?: ReactNode;
+  /**
+   * Server-driven mode. `rows` is then one page the API already searched,
+   * sorted and paged, and `total` is how many rows match the current query.
+   * The table stops doing any of that itself and only reports state through
+   * the same URL keys (q / sort / page / size).
+   */
+  server?: { total: number };
 };
 
 const helper = createColumnHelper<typeof features, Row>();
@@ -88,6 +95,7 @@ export function DataTable<T>({
   emptyText = "No records yet.",
   toolbar,
   emptyState,
+  server,
 }: DataTableProps<T>) {
   const [query, setQuery] = useQueryStates({
     q: parseAsString.withDefault(""),
@@ -143,11 +151,16 @@ export function DataTable<T>({
     },
     globalFilterFn: "includesString",
     autoResetPageIndex: false,
+    // in server mode the API has already done each of these
+    manualPagination: Boolean(server),
+    manualSorting: Boolean(server),
+    manualFiltering: Boolean(server),
+    rowCount: server?.total,
   });
 
   const headerGroup = table.getHeaderGroups()[0];
   const pageRows = table.getRowModel().rows;
-  const filteredCount = table.getFilteredRowModel().rows.length;
+  const filteredCount = server ? server.total : table.getFilteredRowModel().rows.length;
   const pageCount = Math.max(1, table.getPageCount());
   const firstIndex = pagination.pageIndex * pageSize;
   const columnCount = columns.length + (serialNumber ? 1 : 0) + (actions ? 1 : 0);
@@ -158,6 +171,21 @@ export function DataTable<T>({
     if (pageOutOfRange) void setQuery({ page: pageCount === 1 ? null : pageCount });
   }, [pageOutOfRange, pageCount, setQuery]);
 
+  /*
+   * The search box types into local state. In server mode the URL — and so the
+   * request — only follows once typing pauses, instead of firing per keystroke.
+   * `draft` resyncs when the URL changes from elsewhere (Clear Filters, Back).
+   */
+  const [draft, setDraft] = useState(query.q);
+  useEffect(() => setDraft(query.q), [query.q]);
+  useEffect(() => {
+    if (draft === query.q) return;
+    const id = window.setTimeout(() => table.setGlobalFilter(draft), server ? 300 : 0);
+    return () => window.clearTimeout(id);
+    // `table` is stable for the life of the component
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, query.q, server]);
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -166,8 +194,8 @@ export function DataTable<T>({
           <span className="sr-only">Search</span>
           <input
             type="search"
-            value={query.q}
-            onChange={(event) => table.setGlobalFilter(event.target.value)}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
             placeholder={searchPlaceholder}
             className="min-w-0 flex-1 border-0 bg-transparent text-[13px] outline-none placeholder:text-subtle"
           />

@@ -1,10 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { authorize } from "./helpers/access";
+import { readSession } from "@/server/auth/session";
 import { DEMO_COOKIE, isDemoMode, isDemoRole } from "./lib/demo";
 
 /*
  * Next.js 16 `proxy` (the renamed `middleware`). It only decides where a page
- * request goes; the real checks stay in the page gate (LayoutProvider).
+ * request goes (the real checks stay in the page gate, LayoutProvider), and it is
+ * the server-side gate for every /api route (src/helpers/access.js).
  *
  * The one rule that keeps the redirects from looping: the proxy and the page gate
  * must agree on what a "session" is.
@@ -12,18 +15,28 @@ import { DEMO_COOKIE, isDemoMode, isDemoRole } from "./lib/demo";
  *    leftover real-login `token` cookie is ignored. Counting it sent /login to
  *    /dashboard while the page gate (which has no demo session) sent it straight
  *    back to /login, forever.
- *  - Real backend mode (NEXT_PUBLIC_DASHBOARD_DEMO=false): a `token` cookie also
- *    counts as a session for protected pages, but it never redirects a visitor
- *    away from the auth pages, because an expired token cannot be told from a
- *    valid one here.
+ *  - Real backend mode (NEXT_PUBLIC_DASHBOARD_DEMO=false): a `token` cookie counts
+ *    only when `jose` verifies its signature and expiry here, so an expired
+ *    cookie is no session and a signed-in visitor can safely be sent off the
+ *    auth pages. (The old `jsonwebtoken` code could not verify in the proxy, so
+ *    it had to leave the auth pages alone.)
  */
 const publicRoutes = ["/", "/login", "/register", "/forgot-password"];
 const authPages = ["/login", "/register", "/forgot-password"];
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // The API is always authenticated and role-checked here, in every mode. The demo
+  // cookie is never a credential: a demo session never calls the API.
+  if (pathname.startsWith("/api/")) {
+    const denied = authorize(request.method, pathname, await readSession(request));
+    return denied ? NextResponse.json({ message: denied.message }, { status: denied.status }) : NextResponse.next();
+  }
+
   const demoSession = isDemoRole(request.cookies.get(DEMO_COOKIE)?.value);
-  const realToken = !isDemoMode && Boolean(request.cookies.get("token")?.value);
+  // a token only counts when its signature and expiry check out (an expired cookie is no session)
+  const realToken = !isDemoMode && (await readSession(request)) !== null;
   const hasSession = demoSession || realToken;
 
   // no session on a protected page: go to the login page
@@ -31,8 +44,8 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  // a demo session on an auth page: go to the dashboard
-  if (demoSession && authPages.includes(pathname)) {
+  // already signed in and asking for an auth page: go to the dashboard
+  if (hasSession && authPages.includes(pathname)) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
@@ -40,6 +53,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // every page; skip the API (untouched), Next internals and static files
-  matcher: ["/((?!api|_next|favicon.ico|brand|uploads|assets|.*\\..*).*)"],
+  // the API (gated above), and every page except Next internals and static files
+  matcher: ["/api/:path*", "/((?!api|_next|favicon.ico|brand|uploads|assets|.*\\..*).*)"],
 };

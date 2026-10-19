@@ -61,7 +61,12 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
     addLabel: "Add Request",
     modalTitle: { create: "Create Request", update: "Update Request" },
     modalSize: "lg",
-    listEndpoint: (session) => (session.isAdmin ? ENDPOINT : `${ENDPOINT}/${session.user?._id}`),
+    /*
+     * The collection GET now scopes an employee to their own rows server-side,
+     * so both roles read the same endpoint; the per-user path stays for callers
+     * that still use it.
+     */
+    server: true,
     can: (session) => ({ create: true, update: true, delete: session.isAdmin }),
     columns: [
       { id: "requestedBy", header: "Requested User", value: (row) => row.requestedBy?.email || "Nil", sortable: true },
@@ -85,7 +90,7 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
         placeholder: "Select a User",
         span: 6,
         hidden: adminOnly,
-        options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: userEmail },
+        options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: userEmail, fields: ["_id", "email", "firstName", "lastName"] },
       },
       {
         name: "payslip",

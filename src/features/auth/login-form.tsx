@@ -18,13 +18,11 @@ import { useSessionStore } from "@/features/session/session-store";
 import type { SessionUser } from "@/queries/dashboard";
 import { FieldError, errorText } from "./field-error";
 import { PasswordInput } from "./password-input";
+import { loginSchema } from "./schemas";
 
 const REMEMBER_KEY = "wz-remember-email";
 
-const schema = z.object({
-  email: z.string().trim().min(1, "Email is required").email("Enter a valid email address"),
-  password: z.string().min(1, "Password is required"),
-});
+const schema = loginSchema;
 
 const demoIcons = { admin: ShieldCheck, employee: User } as const;
 
@@ -60,7 +58,8 @@ export function LoginForm() {
       writeRemembered(remember ? email : null);
 
       // demo accounts never reach the API
-      const demo = findDemoAccount(email, value.password);
+      // with the real backend the demo accounts are ordinary seeded users: they go through the API
+      const demo = isDemoMode ? findDemoAccount(email, value.password) : undefined;
       if (demo) {
         startDemoSession(demo);
         useSessionStore.getState().setUser(demo.user as SessionUser);

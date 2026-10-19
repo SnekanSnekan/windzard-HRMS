@@ -25,6 +25,7 @@ const descriptionColumn = {
 /* ---------- /states ---------- */
 export const statesConfig: ResourceConfig<Named> = {
   endpoint: "/api/states",
+  server: true,
   title: "States",
   description: "Locations",
   addLabel: "Add State",
@@ -36,6 +37,7 @@ export const statesConfig: ResourceConfig<Named> = {
 /* ---------- /cities ---------- */
 export const citiesConfig: ResourceConfig<Named> = {
   endpoint: "/api/cities",
+  server: true,
   title: "Cities",
   description: "Locations",
   addLabel: "Add City",
@@ -59,6 +61,7 @@ export const citiesConfig: ResourceConfig<Named> = {
 /* ---------- /departments ---------- */
 export const departmentsConfig: ResourceConfig = {
   endpoint: "/api/departments",
+  server: true,
   title: "Departments",
   addLabel: "Add Department",
   modalTitle: { create: "Create Department", update: "Update  Department" },
@@ -78,6 +81,7 @@ export const departmentsConfig: ResourceConfig = {
 /* ---------- /designations ---------- */
 export const designationsConfig: ResourceConfig = {
   endpoint: "/api/designations",
+  server: true,
   title: "Designations",
   addLabel: "Add Designation",
   modalTitle: { create: "Create Designation", update: "Update  Designation" },
@@ -97,6 +101,7 @@ export const designationsConfig: ResourceConfig = {
 /* ---------- /experiences ---------- */
 export const experiencesConfig: ResourceConfig = {
   endpoint: "/api/experiences",
+  server: true,
   title: "Experiences",
   description: "Tasks",
   addLabel: "Add Experience",
@@ -114,6 +119,7 @@ export const experiencesConfig: ResourceConfig = {
 /* ---------- /status (task statuses) ---------- */
 export const statusConfig: ResourceConfig = {
   endpoint: "/api/status",
+  server: true,
   title: "Status",
   description: "Task statuses",
   addLabel: "Add status",
@@ -154,6 +160,7 @@ export const statusConfig: ResourceConfig = {
 /* ---------- /sales-tasks/status ---------- */
 export const salesStatusConfig: ResourceConfig = {
   endpoint: "/api/sales-tasks/status",
+  server: true,
   title: "Sales Status",
   description: "Sale Tasks",
   addLabel: "Add status",
@@ -180,6 +187,7 @@ export const salesStatusConfig: ResourceConfig = {
 /* ---------- /clients ---------- */
 export const clientsConfig: ResourceConfig = {
   endpoint: "/api/clients",
+  server: true,
   title: "Clients",
   addLabel: "Add Client",
   modalTitle: { create: "Create Client", update: "Update  Client" },
@@ -223,6 +231,7 @@ export const clientsConfig: ResourceConfig = {
 /* ---------- /holidays ---------- */
 export const holidaysConfig: ResourceConfig = {
   endpoint: "/api/holidays",
+  server: true,
   title: "Holidays",
   addLabel: "Add Holiday",
   modalTitle: { create: "Create Holiday", update: "Update  Holiday" },
@@ -248,7 +257,7 @@ export const holidaysConfig: ResourceConfig = {
       placeholder: "Created By",
       required: true,
       span: 4,
-      options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: (doc) => (doc.email as string) ?? "" },
+      options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: (doc) => (doc.email as string) ?? "", fields: ["_id", "email", "firstName", "lastName"] },
     },
     { name: "reason", label: "Reason", kind: "text", span: 4 },
   ],

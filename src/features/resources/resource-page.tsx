@@ -21,7 +21,10 @@ import { Page } from "@/ui/page";
 import { ResourceForm } from "./resource-form";
 import { arrayKinds } from "@/fields/kinds";
 import { legacyDeleteConfirm, type FormValue, type FormValues, type ResourceConfig } from "./types";
-import { useResourceList, useResourceMutations, type Doc } from "./use-resource";
+import { useResourceList, useResourceMutations, useResourcePage, type Doc } from "./use-resource";
+import { listSearchParams } from "./list-query";
+import { DEFAULT_PAGE_SIZE } from "@/components/table/page-sizes";
+import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { useSession } from "./use-session";
 
 /** A populated reference → its _id; anything else → its string form. */
@@ -51,26 +54,60 @@ export function ResourcePage<T extends Doc>({ config }: { config: ResourceConfig
 
 const [filtersOpen, setFiltersOpen] = useState(false);
 
-const [salesFilters, setSalesFilters] = useState({
-  from: "",
-  to: "",
-  client: "",
-  assignedTo: "",
-  status: "",
+/*
+ * The Sales Tasks filter panel lives in the URL (nuqs) rather than in React
+ * state, so the API receives it, the view can be shared, and it survives a
+ * reload. Changing a filter also goes back to page 1.
+ */
+const [salesFilters, setSalesQuery] = useQueryStates({
+  from: parseAsString.withDefault(""),
+  to: parseAsString.withDefault(""),
+  client: parseAsString.withDefault(""),
+  assignedTo: parseAsString.withDefault(""),
+  status: parseAsString.withDefault(""),
+  page: parseAsInteger,
 });
 
-const resetSalesFilters = () => {
-  setSalesFilters({
-    from: "",
-    to: "",
-    client: "",
-    assignedTo: "",
-    status: "",
+const setSalesFilters = (
+  next: Partial<typeof salesFilters> | ((current: typeof salesFilters) => typeof salesFilters)
+) => {
+  const value = typeof next === "function" ? next(salesFilters) : next;
+  void setSalesQuery({
+    ...Object.fromEntries(Object.entries(value).map(([key, item]) => [key, item || null])),
+    page: null,
   });
 };
+
+const resetSalesFilters = () => void setSalesQuery({ from: null, to: null, client: null, assignedTo: null, status: null, page: null });
   const listEndpoint =
     typeof config.listEndpoint === "function" ? config.listEndpoint(session) : (config.listEndpoint ?? config.endpoint);
-  const { data = [], isLoading } = useResourceList<T>(listEndpoint);
+
+  /*
+   * Server-driven screens (config.server) let the API do the search, sort and
+   * paging. The DataTable writes those to the URL, so this reads the same nuqs
+   * keys and turns them into query parameters; the table is then told the
+   * filtered total so its pager is right.
+   */
+  const [tableState] = useQueryStates({
+    q: parseAsString.withDefault(""),
+    sort: parseAsString.withDefault(""),
+    page: parseAsInteger.withDefault(1),
+    size: parseAsInteger.withDefault(DEFAULT_PAGE_SIZE),
+  });
+  const serverParams = listSearchParams(tableState);
+  if (isSalesTasks) {
+    for (const key of ["from", "to", "client", "assignedTo", "status"] as const) {
+      if (salesFilters[key]) serverParams.set(key, salesFilters[key]);
+    }
+  }
+  const serverEndpoint = `${listEndpoint}?${serverParams}`;
+
+  const clientList = useResourceList<T>(listEndpoint, !config.server);
+  const serverList = useResourcePage<T>(serverEndpoint, Boolean(config.server));
+
+  const data = (config.server ? serverList.data?.rows : clientList.data) ?? [];
+  const isLoading = config.server ? serverList.isLoading : clientList.isLoading;
+  const serverTotal = config.server ? (serverList.data?.total ?? 0) : undefined;
   const baseRows = config.selectRows
   ? config.selectRows(data, session)
   : data;
@@ -93,7 +130,7 @@ const getRefLabel = (value: unknown, key: string) => {
   );
 };
 
-const salesRows = isSalesTasks
+const salesRows = isSalesTasks && !config.server
   ? baseRows.filter((row) => {
       const date = String(row.date ?? "").slice(0, 10);
 
@@ -354,6 +391,7 @@ const activeSalesFilters = Object.values(salesFilters).filter(
         columns={config.columns}
         rowKey={(row) => row._id}
         isLoading={isLoading}
+        server={serverTotal === undefined ? undefined : { total: serverTotal }}
         searchPlaceholder={config.searchPlaceholder}
         emptyText={typeof config.emptyText === "string" ? config.emptyText : undefined}
         actions={(row) => (

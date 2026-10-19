@@ -3,7 +3,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import {
-  useResourceList,
+  useResourceDoc,
   useResourceMutations,
 } from "@/features/resources/use-resource";
 import { Button } from "@/ui/button";
@@ -23,16 +23,13 @@ export function PayslipEditorPage({
 
   const id = typeof params.id === "string" ? params.id : "";
 
-  const { data = [], isLoading } =
-    useResourceList<Payslip>(ENDPOINT);
+  // one request for the payslip being edited, instead of the whole list
+  const { data: loaded, isLoading } = useResourceDoc<Payslip>(ENDPOINT, mode === "edit" ? id : undefined);
 
   const { create, update } =
     useResourceMutations(ENDPOINT);
 
-  const record =
-    mode === "edit"
-      ? data.find((item) => item._id === id) ?? null
-      : null;
+  const record = mode === "edit" ? (loaded ?? null) : null;
 
   const submit = async (body: Record<string, unknown>) => {
     if (mode === "edit") {

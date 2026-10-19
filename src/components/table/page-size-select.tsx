@@ -1,9 +1,9 @@
 "use client";
 
 import { SearchableSelect } from "@/components/filters/searchable-select";
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from "./page-sizes";
 
-export const PAGE_SIZES = [10, 20, 50, 100] as const;
-export const DEFAULT_PAGE_SIZE = PAGE_SIZES[0];
+export { DEFAULT_PAGE_SIZE, PAGE_SIZES } from "./page-sizes";
 
 const OPTIONS = PAGE_SIZES.map((size) => ({ value: String(size), label: `${size} / page` }));
 

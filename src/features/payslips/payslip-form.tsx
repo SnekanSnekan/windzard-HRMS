@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import type { FieldKind } from "@/fields/kinds";
-import { useResourceList } from "@/features/resources/use-resource";
+import { useResourceDoc, useResourceList } from "@/features/resources/use-resource";
 import { ReviewList, StepperFooter, StepperNav, useStepper, type StepDef } from "@/ui/stepper";
 import { FieldShell, Select, TextInput, type SelectOption } from "@/ui/form-controls";
 import { refId, toMonthInput } from "./format";
@@ -142,7 +142,14 @@ const STEPS: StepDef[] = [
 export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipFormProps) {
   const stepper = useStepper(STEPS.length);
   const mode = record ? "edit" : "create";
-  const { data: users = [], isLoading: usersLoading } = useResourceList<PayslipUser>("/api/users/allusers");
+  /*
+   * The dropdown needs every user, but only two of their fields; the picked
+   * employee's full record (designation, PAN, bank, salary parts) is then
+   * fetched on its own. This used to pull every column of every user.
+   */
+  const { data: users = [], isLoading: usersLoading } = useResourceList<PayslipUser>(
+    "/api/users/allusers?fields=_id,email"
+  );
 
   const [values, setValues] = useState<Values>(() => initialValues(record));
   const [payslipDate, setPayslipDate] = useState(() => toMonthInput(record?.payslipDateAndTime));
@@ -155,21 +162,37 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
 
   const userOptions = users.map((user) => ({ value: user._id, label: user.email ?? "" }));
 
-  const pickUser = (userId: string) => {
-    setSelectedUser(userId);
-    const user = users.find((item) => item._id === userId);
-    if (!user) return;
+  const { data: picked, isLoading: pickedLoading, isError: pickedError } = useResourceDoc<PayslipUser>(
+    "/api/users",
+    selectedUser || undefined
+  );
+
+  /*
+   * The picked employee's details arrive from the API, so the fields are filled
+   * when they land instead of inside the click. It runs once per pick, or
+   * anything typed afterwards would be overwritten on the next render.
+   */
+  const filledFor = useRef<string>(refId(record?.user));
+  useEffect(() => {
+    if (!selectedUser || !picked || filledFor.current === selectedUser) return;
+    filledFor.current = selectedUser;
     // like form.setFieldsValue(user): only the keys the user has are replaced
     setValues((current) => {
       const next = { ...current };
-      for (const field of allFields) if (user[field.name] !== undefined) next[field.name] = asText(user[field.name]);
+      for (const field of allFields) if (picked[field.name] !== undefined) next[field.name] = asText(picked[field.name]);
       return next;
     });
-    const earnings = totalEarningsOf(user, mode);
+    const earnings = totalEarningsOf(picked, mode);
     setTotalEarnings(earnings);
     // net follows the new earnings once deductions exist (legacy left it stale)
-    if (totalDeductions != null && totalDeductions !== "") setNetEarnings(earnings - Number(totalDeductions));
-  };
+    setNetEarnings((current) =>
+      totalDeductions != null && totalDeductions !== "" ? earnings - Number(totalDeductions) : current
+    );
+    // `mode` and `totalDeductions` are read, not watched: refilling on a deduction edit would undo it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedUser, picked]);
+
+  const pickUser = (userId: string) => setSelectedUser(userId);
 
   const change = (name: string, value: string) => {
     const next = { ...values, [name]: value };
@@ -279,7 +302,13 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
                 invalid={Boolean(dateError)}
               />
             </FieldShell>
-            <FieldShell id="payslip-user" label="User" required error={userError} className="sm:col-span-6">
+            <FieldShell
+              id="payslip-user"
+              label="User"
+              required
+              error={userError ?? (pickedError ? "Could not load this employee's details." : undefined)}
+              className="sm:col-span-6"
+            >
               <Select
                 id="payslip-user"
                 value={selectedUser}
@@ -289,7 +318,7 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
                 }}
                 invalid={Boolean(userError)}
                 options={userOptions}
-                placeholder={usersLoading ? "Loading…" : "Select a User"}
+                placeholder={usersLoading ? "Loading…" : pickedLoading ? "Loading employee…" : "Select a User"}
               />
             </FieldShell>
 

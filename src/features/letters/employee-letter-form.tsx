@@ -10,6 +10,7 @@ import {
   LetterField,
   MirrorInput,
   MirrorSelect,
+  UserDetailsStatus,
   dateOrNull,
   refOrUndefined,
   roleChoices,
@@ -65,7 +66,6 @@ const STEPS: StepDef[] = [
 const STEP_FIELDS = [["user", "letterType"], ["relievedDate", "reason", "signedBy"]];
 
 export function EmployeeLetterForm({ record, submitting, onSubmit, onCancel }: Props) {
-  const { details } = useUserDetails(record?.user);
   const stepper = useStepper(STEPS.length);
 
   const form = useLetterForm(
@@ -100,6 +100,8 @@ export function EmployeeLetterForm({ record, submitting, onSubmit, onCancel }: P
   );
 
   const values = useStore(form.store, (state) => state.values);
+  // only the picked employee is fetched, not the whole users list
+  const { details, isLoading: userLoading, isError: userError } = useUserDetails(record?.user, String(values.user ?? ""));
   const user = details(String(values.user));
   const relievedRequired = values.letterType === "Relieving";
 
@@ -128,6 +130,7 @@ export function EmployeeLetterForm({ record, submitting, onSubmit, onCancel }: P
             <LetterField form={form} field={fields.user} />
             <LetterField form={form} field={fields.letterType} />
 
+            <UserDetailsStatus loading={userLoading} error={userError} />
             <MirrorSelect name="titles" label="Title" value={user?.titles ?? ""} options={titleChoices} />
             <MirrorInput name="firstName" label="First Name" value={user?.firstName ?? ""} />
             <MirrorInput name="lastName" label="Last Name" value={user?.lastName ?? ""} />

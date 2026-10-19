@@ -1,27 +1,32 @@
-import { connectDB } from "../../../../../config/dbConfig";
-import { validateJWT } from "../../../../../helpers/validateJWT";
-import StatusTracker from "../../../../../models/StatusTracker";
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
-connectDB();
+import { connectDB } from "@/config/dbConfig";
+import StatusTracker from "@/models/StatusTracker";
+import Task from "@/models/Task";
+import User from "@/models/User";
+import { HttpError, requireUser } from "@/server/auth/session";
+import { messages } from "@/server/http/messages";
 
-export async function GET(request, {params}) {
-    const taskId =params.taskId
- 
-    try {
-    
-      const allstatusTracker  = await StatusTracker.find({
-        task:taskId
-      })
-      .populate("updatedBy", "firstName lastName email userCode" )
-      .populate('task', "candidateName")
-      .sort({ createdAt: -1 })
-      return NextResponse.json({
-        message: "All Status Trackers Fetched Successfully",
-        data: allstatusTracker,
-      });
-    } catch (error) {
-      console.log(error);
-      return NextResponse.json({ message: error.message }, { status: 500 });
-    }
+void Task;
+void User;
+
+/** One task's status history. The segment is a TASK id here. */
+export async function GET(request, ctx) {
+  try {
+    const { taskId } = await ctx.params;
+
+    await connectDB();
+    await requireUser(request);
+
+    const entries = await StatusTracker.find({ task: taskId })
+      .populate("updatedBy", "firstName lastName email userCode")
+      .populate("task", "candidateName")
+      .sort({ createdAt: -1 });
+
+    return NextResponse.json({ message: "All Status Trackers Fetched Successfully", data: entries });
+  } catch (error) {
+    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    console.error("status tracker by task failed:", error);
+    return NextResponse.json({ message: messages.errors.loadFailed }, { status: 500 });
   }
+}

@@ -1,60 +1,81 @@
-import { connectDB } from "../../../../config/dbConfig";
-import { validateJWT } from "../../../../helpers/validateJWT";
-import StatusTracker from "../../../../models/StatusTracker";
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
-connectDB();
+import { connectDB } from "@/config/dbConfig";
+import StatusTracker from "@/models/StatusTracker";
+import Task from "@/models/Task";
+import User from "@/models/User";
+import { HttpError, requireUser } from "@/server/auth/session";
+import { messages } from "@/server/http/messages";
+import { statusTrackerSchema } from "@/features/tasks/schemas";
+
+void Task;
+void User;
+
+const POPULATE = [
+  ["updatedBy", "firstName lastName email userCode"],
+  ["task", "candidateName"],
+];
+
+const fail = (error, log, fallback) => {
+  if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+  console.error(`${log}:`, error);
+  return NextResponse.json({ message: fallback }, { status: 500 });
+};
 
 export async function GET(request) {
-    try {
-    
-      const allstatusTracker  = await StatusTracker.find({})
-      .populate("updatedBy", "firstName lastName email userCode" )
-      .populate('task', "candidateName")
-      .sort({ createdAt: -1 })
-      return NextResponse.json({
-        message: "All Status Fetched Successfully",
-        data: allstatusTracker,
-      });
-    } catch (error) {
-      console.log(error);
-      return NextResponse.json({ message: error.message }, { status: 500 });
-    }
-  }
+  try {
+    await connectDB();
+    await requireUser(request);
 
-  
-export async function POST(request) {
-    try {
-      const reqBody = await request.json();
-      const newStatus  = await StatusTracker.create(reqBody);
-      return NextResponse.json({
-        message: "Status created successfully",
-        data: newStatus,
-      });
-    } catch (error) {
-      console.log(error);
-      return NextResponse.json({ message: error.message }, { status: 500 });
-    }
+    let find = StatusTracker.find({});
+    for (const [path, fields] of POPULATE) find = find.populate(path, fields);
+
+    return NextResponse.json({
+      message: "All Status Fetched Successfully",
+      data: await find.sort({ createdAt: -1 }).exec(),
+    });
+  } catch (error) {
+    return fail(error, "status tracker list failed", messages.errors.loadFailed);
   }
-  
+}
+
+/** A status change on a task; the entry is always attributed to the signed-in user. */
+export async function POST(request) {
+  try {
+    await connectDB();
+    const session = await requireUser(request);
+
+    const parsed = statusTrackerSchema.safeParse(await request.json().catch(() => ({})));
+    if (!parsed.success) {
+      return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+    }
+
+    const newStatus = await StatusTracker.create({ ...parsed.data, updatedBy: session._id });
+    return NextResponse.json({ message: "Status created successfully", data: newStatus });
+  } catch (error) {
+    return fail(error, "status tracker create failed", messages.errors.createFailed);
+  }
+}
 
 export async function PUT(request) {
-    try {
-      // get id from request
-  
-      const reqBody = await request.json();
+  try {
+    await connectDB();
+    await requireUser(request);
 
-      const updatedstatus = await StatusTracker.findByIdAndUpdate(reqBody._id, { ...reqBody }, {
-        new: true,
-      });
-      return NextResponse.json({
-        message: "Status Update Successfully",
-        data: updatedstatus,
-      });
-    } catch (error) {
-      console.log(error);
-      return NextResponse.json({ message: error.message }, { status: 500 });
+    const body = await request.json().catch(() => ({}));
+    const parsed = statusTrackerSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
     }
-  }
+    if (typeof body._id !== "string") {
+      return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
+    }
 
-  
+    const updatedstatus = await StatusTracker.findByIdAndUpdate(body._id, parsed.data, { new: true });
+    if (!updatedstatus) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
+
+    return NextResponse.json({ message: "Status Update Successfully", data: updatedstatus });
+  } catch (error) {
+    return fail(error, "status tracker update failed", messages.errors.updateFailed);
+  }
+}

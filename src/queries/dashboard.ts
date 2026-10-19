@@ -2,16 +2,16 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSessionStore } from "@/features/session/session-store";
-import {
-  mockDelay,
-  mockEvents,
-  mockMyAttendance,
-  mockNotices,
-  mockRecruiters,
-  mockTasks,
-  mockTodayAttendance,
-  mockUsers,
-} from "@/mocks/dashboard";
+import { http } from "@/lib/http";
+import { attendanceEndpoints } from "@/features/attendance/use-attendance";
+
+/*
+ * The dashboard reads the real API through `http`, which in demo mode is
+ * answered by the in-memory mock server. Before this, these hooks returned
+ * fixtures directly, so the dashboard showed demo numbers even against a live
+ * database.
+ */
+const list = async <T,>(url: string): Promise<T[]> => (await http.get<T[]>(url)).data ?? [];
 
 /* ---------- types (only the fields the dashboard reads) ---------- */
 
@@ -107,16 +107,11 @@ export function useSessionUser() {
 
 /* ---------- reads ---------- */
 
+/** Admins count every task; an employee only their own (the route scopes it too). */
 export function useTaskStats(user: SessionUser | null, isAdmin: boolean) {
   return useQuery({
     queryKey: ["tasks", "stats", isAdmin ? "all" : user?._id],
-    // Employees see their own tasks; the demo maps them onto the first recruiter.
-    queryFn: () =>
-      mockDelay(
-        isAdmin
-          ? mockTasks
-          : mockTasks.filter((task) => task.assignedTo?._id === mockRecruiters[0]._id)
-      ),
+    queryFn: () => list<Task>(isAdmin ? "/api/tasks/taskStats" : `/api/tasks/taskStats/${user?._id}`),
     enabled: Boolean(user?._id),
   });
 }
@@ -124,7 +119,7 @@ export function useTaskStats(user: SessionUser | null, isAdmin: boolean) {
 export function useAllUsers(enabled: boolean) {
   return useQuery({
     queryKey: ["users", "all"],
-    queryFn: () => mockDelay(mockUsers),
+    queryFn: () => list<SessionUser>("/api/users/allusers"),
     enabled,
   });
 }
@@ -132,38 +127,9 @@ export function useAllUsers(enabled: boolean) {
 export function useTodayAttendanceAll(enabled: boolean) {
   return useQuery({
     queryKey: ["attendance", "today", "all"],
-    queryFn: () => mockDelay(mockTodayAttendance),
+    queryFn: () => list<AttendanceRecord>(attendanceEndpoints.today),
     enabled,
   });
-}
-
-/* ---------- demo punch state: kept in this browser, one record per user per day ---------- */
-
-const PUNCH_KEY = "wz-demo-punch";
-const dayKey = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
-};
-
-function readPunches(): Record<string, { day: string; record: AttendanceRecord }> {
-  try {
-    return JSON.parse(window.localStorage.getItem(PUNCH_KEY) ?? "{}") ?? {};
-  } catch {
-    return {};
-  }
-}
-
-function savePunch(userId: string | undefined, record: AttendanceRecord | undefined) {
-  if (!userId || !record) return;
-  try {
-    window.localStorage.setItem(PUNCH_KEY, JSON.stringify({ ...readPunches(), [userId]: { day: dayKey(), record } }));
-  } catch {}
-}
-
-/** Today's stored record for this user, or null (a record from another day no longer counts). */
-function restorePunch(userId: string | undefined) {
-  const stored = userId ? readPunches()[userId] : undefined;
-  return stored && stored.day === dayKey() ? stored.record : null;
 }
 
 /**
@@ -189,28 +155,17 @@ export function formatDuration(ms: number) {
 export function useMyTodayAttendance(userId?: string) {
   return useQuery({
     queryKey: ["attendance", "today", userId],
-    queryFn: () => {
-      // start from what this browser stored for today (nothing = not punched in yet)
-      const stored = restorePunch(userId);
-      mockMyAttendance.splice(0, mockMyAttendance.length, ...(stored ? [stored] : []));
-      return mockDelay(mockMyAttendance.map((record) => ({ ...record })));
-    },
+    queryFn: () => list<AttendanceRecord>(attendanceEndpoints.todayFor(userId ?? "")),
     enabled: Boolean(userId),
   });
 }
 
 export function useNotices() {
-  return useQuery({
-    queryKey: ["notices"],
-    queryFn: () => mockDelay(mockNotices),
-  });
+  return useQuery({ queryKey: ["notices"], queryFn: () => list<Notice>("/api/notices") });
 }
 
 export function useEvents() {
-  return useQuery({
-    queryKey: ["events"],
-    queryFn: () => mockDelay(mockEvents),
-  });
+  return useQuery({ queryKey: ["events"], queryFn: () => list<HrmsEvent>("/api/events") });
 }
 
 /* ---------- punch clock (same fields as AttendanceRegister.js; demo store) ---------- */
@@ -231,36 +186,24 @@ export function usePunch(userId?: string) {
       const now = new Date().toISOString();
 
       if (action === "officeIn") {
-        mockMyAttendance.splice(0, mockMyAttendance.length, {
-          _id: "att-me",
-          createdAt: now,
-          user: userId ? { _id: userId } : null,
-          officeIn: now,
-        });
-        savePunch(userId, mockMyAttendance.at(-1));
-        return mockDelay(null, 150);
+        return http.post(attendanceEndpoints.all, { user: userId, date: now, officeIn: now, status: "Present" });
       }
 
-      const record = mockMyAttendance.at(-1);
+      const [record] = await list<AttendanceRecord>(attendanceEndpoints.todayFor(userId ?? ""));
       if (!record) throw new Error("No attendance record for today");
 
-      const updates: Record<Exclude<PunchAction, "officeIn">, Partial<AttendanceRecord>> = {
-        lunchIn: { lunchIn: now, buttonDisabledLunchIn: true },
-        lunchOut: { lunchOut: now, buttonDisabledLunchOut: true },
-        breakIn: { breakIn: now, buttonDisabledBreakIn: true },
-        breakOut: { breakOut: now, buttonDisabledBreakOut: true },
-        officeOut: {
-          officeOut: now,
-          // lunch is not counted as work time
-          totalWorkingHours: formatDuration(workedMs({ ...record, officeOut: now }, new Date(now))),
-          buttonDisabledOfficeOut: true,
-          ...(workSummary ? { workSummary } : {}),
-          ...(dayStatus ? { dayStatus } : {}),
-        },
-      };
-      Object.assign(record, updates[action]);
-      savePunch(userId, record);
-      return mockDelay(null, 150);
+      const flag = `buttonDisabled${action[0].toUpperCase()}${action.slice(1)}`;
+      const extra =
+        action === "officeOut"
+          ? {
+              // lunch is not counted as work time
+              totalWorkingHours: formatDuration(workedMs({ ...record, officeOut: now }, new Date(now))),
+              ...(workSummary ? { workSummary } : {}),
+              ...(dayStatus ? { dayStatus } : {}),
+            }
+          : {};
+
+      return http.put(attendanceEndpoints.all, { _id: record._id, [action]: now, [flag]: true, ...extra });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["attendance"] }),
   });

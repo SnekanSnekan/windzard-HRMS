@@ -1,4 +1,6 @@
+import { useSessionStore } from "@/features/session/session-store";
 import { isDemoActive } from "@/lib/demo";
+import { toast } from "sonner";
 import { handleMockRequest } from "@/mocks/server";
 
 /** Every API route answers `{ message, data }` (blueprint §7). */
@@ -15,6 +17,19 @@ export class ApiError extends Error {
 type Method = "GET" | "POST" | "PUT" | "DELETE";
 
 /**
+ * The server says the session is gone (cookie expired, user deactivated): drop the
+ * local user and send the visitor to the login page once, whatever call noticed first.
+ */
+let expiring = false;
+function expireSession() {
+  if (expiring || typeof window === "undefined") return;
+  expiring = true;
+  useSessionStore.getState().setUser(null);
+  toast.error("Your session has expired. Please log in again.");
+  window.location.assign("/login");
+}
+
+/**
  * Small typed client over fetch (blueprint §4b: axios is removed).
  * In demo mode every call is answered by the in-memory mock server, so the
  * deployed demo works without a database.
@@ -28,6 +43,7 @@ async function request<T>(method: Method, url: string, body?: unknown): Promise<
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = (await response.json().catch(() => ({}))) as Partial<Envelope<T>>;
+  if (response.status === 401) expireSession();
   if (!response.ok) {
     throw new ApiError(payload.message ?? "Something went wrong", response.status);
   }

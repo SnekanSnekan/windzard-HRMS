@@ -1,21 +1,5 @@
+import { resourceItemRoute } from "@/server/crud/resource-route";
+import { masterData } from "@/server/crud/master-data";
 
-import { connectDB } from "../../../../../config/dbConfig";
-import { validateJWT } from "../../../../../helpers/validateJWT";
-import Status from "../../../../../models/SaleStatus";
-import { NextRequest, NextResponse } from "next/server";
-
-connectDB();
-
-export async function DELETE(request, { params }) {
-    try {
-     validateJWT(request);
-      const event = await Status.findByIdAndDelete(params.statusId);
-      return NextResponse.json({
-        message: "Status deleted successfully",
-       
-      });
-    } catch (error) {
-      return NextResponse.json({ message: error.message }, { status: 500 });
-    }
-  }
-  
+/* Shared master-data delete (src/server/crud/resource-route.ts). */
+export const { DELETE } = resourceItemRoute(masterData.saleStatus);

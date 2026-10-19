@@ -7,23 +7,19 @@ import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import { OtpStep } from "@/features/auth/otp-step";
-import { readDemoAccount } from "@/lib/demo";
+import { passwordSchema } from "@/features/auth/schemas";
+import { isDemoActive, readDemoAccount } from "@/lib/demo";
+import { ApiError, http } from "@/lib/http";
 import { notify } from "@/lib/toast";
 import { useSessionUser } from "@/queries/dashboard";
 import { PasswordField, StrengthMeter } from "./password-field";
 import { CardHeading } from "./settings-card";
 
+// Same rules the API enforces (src/features/auth/schemas.ts), plus this form's confirm field
 const schema = z
   .object({
     current: z.string().min(1, "Current password is required"),
-    next: z
-      .string()
-      .min(1, "New password is required")
-      .min(8, "Use at least 8 characters")
-      .regex(/[a-z]/, "Add a lowercase letter")
-      .regex(/[A-Z]/, "Add an uppercase letter")
-      .regex(/\d/, "Add a number")
-      .regex(/[^A-Za-z0-9]/, "Add a symbol"),
+    next: passwordSchema,
     confirm: z.string().min(1, "Confirm your new password"),
   })
   .superRefine((value, ctx) => {
@@ -40,8 +36,9 @@ const empty = { current: "", next: "", confirm: "" };
 type Step = 1 | 2 | "done";
 
 const stepLabel = { 1: "Step 1 of 2 · Verify your password", 2: "Step 2 of 2 · Verify your email" } as const;
+const realStepLabel = "Confirm your current password";
 
-/** Simulated: nothing is sent anywhere and no password is stored or logged. */
+/** Real accounts change the password through the API; the demo flow (with its simulated OTP) sends nothing. */
 export function ChangePassword() {
   const { user } = useSessionUser();
   const [step, setStep] = useState<Step>(1);
@@ -50,7 +47,24 @@ export function ChangePassword() {
   const form = useForm({
     defaultValues: empty,
     validators: { onChange: schema },
-    onSubmit: ({ value }) => {
+    onSubmit: async ({ value }) => {
+      if (!isDemoActive()) {
+        // Real account: the current password is the proof of identity. The OTP step is not used,
+        // because the code is simulated and must never stand in for real verification.
+        try {
+          const response = await http.post<unknown>("/api/users/change-password", {
+            currentPassword: value.current,
+            newPassword: value.next,
+          });
+          form.reset(empty);
+          setStep("done");
+          notify.success(response.message);
+        } catch (error) {
+          if (error instanceof ApiError && error.message === "Current password is incorrect") setCurrentError(error.message);
+          else notify.error(error);
+        }
+        return;
+      }
       const demo = readDemoAccount();
       if (demo && value.current !== demo.password) {
         setCurrentError("Current password is incorrect");
@@ -60,7 +74,9 @@ export function ChangePassword() {
     },
   });
 
-  const canContinue = useStore(form.store, (state) => state.canSubmit && state.isDirty);
+  const canContinue = useStore(form.store, (state) => state.canSubmit && state.isDirty && !state.isSubmitting);
+  const submitting = useStore(form.store, (state) => state.isSubmitting);
+  const demoFlow = isDemoActive();
 
   // Wipes every password from memory and returns to step 1
   const reset = () => {
@@ -80,10 +96,10 @@ export function ChangePassword() {
       <CardHeading id="password-heading" icon={ShieldCheck} title="Security: change password" />
       {step !== "done" && (
         <p className="mt-2 text-xs text-muted" aria-live="polite">
-          {stepLabel[step]}
+          {demoFlow ? stepLabel[step] : realStepLabel}
         </p>
       )}
-      {step !== "done" && (
+      {step !== "done" && demoFlow && (
         <div className="mt-3 flex gap-1.5" aria-hidden="true">
           {[1, 2].map((n) => (
             <span key={n} className={`h-1 flex-1 rounded-full ${n <= step ? "bg-brand" : "bg-well ring-1 ring-line"}`} />
@@ -148,7 +164,7 @@ export function ChangePassword() {
                 Cancel
               </Button>
               <Button type="submit" disabled={!canContinue}>
-                Continue
+                {demoFlow ? "Continue" : submitting ? "Updating…" : "Update password"}
               </Button>
             </div>
           </form>
@@ -173,7 +189,7 @@ export function ChangePassword() {
           <div className="flex flex-col items-start gap-4" role="status">
             <div className="flex items-start gap-3 text-[13px] text-ink-2">
               <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-emerald-600" aria-hidden="true" />
-              <p>Password updated (simulated). No real password was changed.</p>
+              <p>{demoFlow ? "Password updated (simulated). No real password was changed." : "Your password has been updated."}</p>
             </div>
             <Button type="button" onClick={reset}>
               Done

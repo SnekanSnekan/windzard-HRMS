@@ -1,0 +1,278 @@
+import { z } from "zod";
+
+import Client from "@/models/Client";
+import Department from "@/models/Department";
+import EmployeeLetter from "@/models/EmployeeLetter";
+import Internship from "@/models/Internship";
+import LeaveRequest from "@/models/LeaveRequest";
+import Payslip from "@/models/Payslip";
+import PayslipRequest from "@/models/PayslipRequest";
+import SaleStatus from "@/models/SaleStatus";
+import SalesTask from "@/models/SalesTask";
+import User from "@/models/User";
+import { objectId } from "@/features/master-data/schemas";
+import type { ResourceRouteConfig } from "./resource-route";
+
+/*
+ * The HR record screens on the shared CRUD route (resource-route.ts):
+ * leave requests, payslip requests, payslips, employee letters, internships
+ * and sales tasks.
+ *
+ * Message strings are carried over byte for byte (§7), typos and double spaces
+ * included — "All Client Fetched Successfully" really is the leave-request
+ * list's message, and "Payslip Request deleted successfully" really is what
+ * deleting a *payslip* answers.
+ *
+ * The model imports that look unused register those models with Mongoose so
+ * `.populate()` can resolve the refs in a fresh process.
+ */
+void Department;
+void Client;
+void SaleStatus;
+void User;
+
+/** Mongo keeps "" for a cleared reference. An absent key stays absent (see master-data/schemas). */
+const ref = z
+  .union([objectId, z.literal(""), z.null()])
+  .optional()
+  .transform((value) => (value === undefined ? undefined : value || null));
+
+const str = (max = 500) => z.string().trim().max(max).optional();
+/** Dates are stored as strings or Dates in mixed formats; they are kept as sent. */
+const dateish = z.string().trim().max(64).optional();
+
+/* ---------- schemas ---------- */
+
+export const leaveRequestSchema = z.object({
+  requestedBy: ref,
+  startDate: dateish,
+  endDate: dateish,
+  reason: str(1000),
+  approvalStatus: str(32),
+  approvalRemarks: str(1000),
+  approvedBy: ref,
+});
+
+export const payslipRequestSchema = z.object({
+  requestedBy: ref,
+  payslipPeriod: dateish,
+  status: str(32),
+  remarks: str(1000),
+  approvedBy: ref,
+  payslip: ref,
+});
+
+export const payslipSchema = z.object({
+  user: ref,
+  payslipDateAndTime: dateish,
+  lossOfPay: str(32),
+  lossOfPayDays: str(32),
+  pf: str(32),
+  esi: str(32),
+  tds: str(32),
+  otherDeductions: str(32),
+  totalEarnings: str(32),
+  totalDeductions: str(32),
+  netEarnings: str(32),
+  status: str(32),
+});
+
+export const employeeLetterSchema = z.object({
+  user: ref,
+  letterType: str(120),
+  signedBy: ref,
+  relievedDate: dateish,
+  reason: str(2000),
+});
+
+export const internshipSchema = z.object({
+  user: ref,
+  workingFor: str(200),
+  internshipLetterType: str(120),
+  institutionName: str(200),
+  registerNumber: str(64),
+  completionDate: dateish,
+  department: ref,
+  remarks: str(2000),
+  signedBy: ref,
+});
+
+export const salesTaskSchema = z.object({
+  date: dateish,
+  remarks: str(2000),
+  files: z.array(z.string().trim().max(2048)).optional(),
+  assignedBy: ref,
+  assignedTo: ref,
+  salesStatus: ref,
+  client: ref,
+});
+
+/* ---------- route configs ---------- */
+
+const REQUESTED_BY = "firstName lastName email";
+const PAYSLIP_USER =
+  "firstName lastName email  mobileNumber userCode designation workLocation shift panNumber pfNumber bankName accountNumber ";
+
+export const hrRecords = {
+  leaveRequests: {
+    model: LeaveRequest,
+    label: "leave-requests",
+    schema: leaveRequestSchema,
+    populate: [
+      ["requestedBy", REQUESTED_BY],
+      ["approvedBy", REQUESTED_BY],
+    ],
+    searchFields: ["reason", "approvalStatus", "approvalRemarks"],
+    sortFields: { startDate: "startDate", endDate: "endDate", approvalStatus: "approvalStatus" },
+    owner: {
+      field: "requestedBy",
+      employeeCreate: true,
+      employeeUpdate: true,
+      // an employee must never approve their own leave (§8)
+      adminFields: ["approvalStatus", "approvalRemarks", "approvedBy"],
+    },
+    messages: {
+      /* the legacy leave-request list really does answer "All Client …" */
+      list: "All Client Fetched Successfully",
+      create: "Leave Requests created successfully",
+      update: "Leave Request Updated Successfully",
+      delete: "Leave Request deleted successfully",
+    },
+    ownerMessage: "All Leave Requests By You Fetched Successfully",
+  },
+
+  payslipRequests: {
+    model: PayslipRequest,
+    label: "payslip-requests",
+    schema: payslipRequestSchema,
+    populate: [
+      ["requestedBy", PAYSLIP_USER],
+      ["approvedBy", "firstName lastName email  mobileNumber userCode"],
+      ["payslip"],
+    ],
+    searchFields: ["status", "remarks"],
+    sortFields: { payslipPeriod: "payslipPeriod", status: "status" },
+    owner: {
+      field: "requestedBy",
+      employeeCreate: true,
+      employeeUpdate: true,
+      adminFields: ["status", "approvedBy", "payslip"],
+    },
+    messages: {
+      list: "All Payslips Requests Fetched Successfully",
+      create: "Payslip Requests Created Successfully",
+      update: "Payslip Requests Updated Successfully",
+      delete: "Payslip Request deleted successfully",
+    },
+    ownerMessage: "All Payslips Requests Fetched Successfully",
+  },
+
+  payslips: {
+    model: Payslip,
+    label: "payslips",
+    schema: payslipSchema,
+    populate: [
+      [
+        "user",
+        " userType userCode titles firstName lastName email workEmail mobileNumber altMobileNumber isAdmin isActive role userCode designation workLocation shift panNumber pfNumber bankName accountNumber",
+      ],
+    ],
+    searchFields: ["status", "netEarnings"],
+    sortFields: { payslipDateAndTime: "payslipDateAndTime", netEarnings: "netEarnings", status: "status" },
+    messages: {
+      list: "All payslips Fetched Successfully",
+      create: "payslip created successfully",
+      update: "Payslip Update Successfully",
+      /* yes, deleting a payslip answers "Payslip Request deleted successfully" */
+      delete: "Payslip Request deleted successfully",
+    },
+  },
+
+  employeeLetters: {
+    model: EmployeeLetter,
+    label: "employee-letters",
+    schema: employeeLetterSchema,
+    populate: [
+      [
+        "user",
+        "userType userCode titles firstName lastName email workEmail location mobileNumber altMobileNumber isAdmin isActive role",
+      ],
+    ],
+    searchFields: ["letterType", "reason"],
+    sortFields: { letterType: "letterType", relievedDate: "relievedDate" },
+    messages: {
+      list: "All Employee letters fetched successfully",
+      create: "Employee Letter created successfully",
+      update: "Employee Letter Update Successfully",
+      delete: "Employee Letter deleted successfully",
+    },
+  },
+
+  internships: {
+    model: Internship,
+    label: "internships",
+    schema: internshipSchema,
+    populate: [
+      [
+        "user",
+        " userType userCode titles firstName lastName email workEmail mobileNumber altMobileNumber joinedDate isAdmin isActive role basicSalary hra conveyance telephoneAllowance otherAllowance stipend",
+      ],
+      ["department"],
+      ["signedBy", REQUESTED_BY],
+    ],
+    searchFields: ["institutionName", "registerNumber", "internshipLetterType", "workingFor", "remarks"],
+    sortFields: { institutionName: "institutionName", completionDate: "completionDate" },
+    messages: {
+      list: "All internships fetched successfully",
+      create: "Internship created successfully",
+      update: "Internship Update Successfully",
+      delete: "Internship deleted successfully",
+    },
+  },
+
+  salesTasks: {
+    model: SalesTask,
+    label: "sales-tasks",
+    schema: salesTaskSchema,
+    populate: [
+      ["assignedBy", "firstName lastName email "],
+      ["assignedTo", "firstName lastName email "],
+      ["salesStatus"],
+      ["client", "clientName email mobile"],
+    ],
+    searchFields: ["remarks"],
+    sortFields: { date: "date", remarks: "remarks" },
+    /* the Sales Tasks screen's own filter panel */
+    filters: (params: URLSearchParams) => {
+      const from = params.get("from");
+      const to = params.get("to");
+      const client = params.get("client");
+      const assignedTo = params.get("assignedTo");
+      const status = params.get("status");
+      // `to` is inclusive of that whole day, as the date inputs read
+      const range = {
+        ...(from ? { $gte: new Date(`${from}T00:00:00.000Z`) } : {}),
+        ...(to ? { $lt: new Date(`${to}T23:59:59.999Z`) } : {}),
+      };
+      return {
+        ...(from || to ? { date: range } : {}),
+        ...(client ? { client } : {}),
+        ...(assignedTo ? { assignedTo } : {}),
+        ...(status ? { salesStatus: status } : {}),
+      };
+    },
+    owner: {
+      // a sales task belongs to whoever it is assigned to
+      field: "assignedTo",
+      employeeUpdate: true,
+      adminFields: ["assignedTo", "assignedBy"],
+    },
+    messages: {
+      list: "All Sales Tasks Fetched Successfully",
+      create: "Sales Task created successfully",
+      update: "Sales Task Update Successfully",
+      delete: "Sales Task deleted successfully",
+    },
+    ownerMessage: "AllSales Tasks Assigned To You Fetched Successfully",
+  },
+} satisfies Record<string, ResourceRouteConfig & { ownerMessage?: string }>;

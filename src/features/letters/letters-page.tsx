@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 
 import { legacyDeleteConfirm } from "@/features/resources/types";
-import { useResourceList, useResourceMutations, type Doc } from "@/features/resources/use-resource";
+import { useResourceMutations, useServerList, type Doc } from "@/features/resources/use-resource";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
 import { DataTable, type TableColumn } from "@/ui/data-table";
@@ -35,7 +35,7 @@ type LettersPageProps<T extends Doc> = {
  * (ResourcePage cannot host the custom letter forms or the view button).
  */
 export function LettersPage<T extends Doc>({ endpoint, title, modalTitle, columns, Form, viewAction, viewer }: LettersPageProps<T>) {
-  const { data = [], isLoading } = useResourceList<T>(endpoint);
+  const { rows, total, isLoading } = useServerList<T>(endpoint);
   const { create, update, remove } = useResourceMutations(endpoint);
   // reset on every Add, so Add after Edit always creates (ledger #37)
   const [modal, setModal] = useState<{ open: boolean; record: T | null }>({ open: false, record: null });
@@ -60,10 +60,11 @@ export function LettersPage<T extends Doc>({ endpoint, title, modalTitle, column
       }
     >
       <DataTable
-        rows={data}
+        rows={rows}
         columns={columns}
         rowKey={(row) => row._id}
         isLoading={isLoading}
+        server={{ total }}
         actions={(row) => (
           <>
             <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => setModal({ open: true, record: row })}>

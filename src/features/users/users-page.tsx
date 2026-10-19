@@ -9,7 +9,8 @@ import { http } from "@/lib/http";
 import { notify } from "@/lib/toast";
 import { toDateInput } from "@/lib/dates";
 import { legacyDeleteConfirm } from "@/features/resources/types";
-import { resourceKey, useResourceList } from "@/features/resources/use-resource";
+import { resourceKey, useResourceList, useResourcePage } from "@/features/resources/use-resource";
+import { DEFAULT_PAGE_SIZE } from "@/components/table/page-sizes";
 import { SearchableSelect } from "@/components/filters/searchable-select";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
@@ -59,16 +60,10 @@ const columns: TableColumn<UserDoc>[] = [
   },
 ];
 
-const refId = (value: UserDoc["department"]) => (value && typeof value === "object" ? value._id : (value ?? ""));
-
 const statusOptions = [
   { value: "active", label: "Active" },
   { value: "inactive", label: "Inactive" },
 ];
-
-/** Same rule as the Status badge column: "active" is Active, any other set value is Inactive */
-const matchesStatus = (row: UserDoc, status: string) =>
-  status === "active" ? row.activeStatus === "active" : Boolean(row.activeStatus) && row.activeStatus !== "active";
 
 /**
  * /allusers (blueprint §9.3 module 5): users list with Add / Edit / Delete and
@@ -77,31 +72,40 @@ const matchesStatus = (row: UserDoc, status: string) =>
  */
 export function UsersPage() {
   const queryClient = useQueryClient();
-  const { data = [], isLoading } = useResourceList<UserDoc>(LIST);
   const { data: departments = [] } = useResourceList("/api/departments");
-  // dept / status are ours; q and page belong to the DataTable (same URL keys, nuqs keeps them in sync)
+  /*
+   * Every one of these is sent to the API; the table owns q / sort / page / size
+   * and this page owns dept / status, but they all live in the same URL (nuqs),
+   * so a filtered view can be shared and survives a reload.
+   */
   const [filters, setFilters] = useQueryStates({
     dept: parseAsString.withDefault(""),
     status: parseAsString.withDefault(""),
     q: parseAsString.withDefault(""),
-    page: parseAsInteger,
+    sort: parseAsString.withDefault(""),
+    page: parseAsInteger.withDefault(1),
+    size: parseAsInteger.withDefault(DEFAULT_PAGE_SIZE),
   });
+
+  const endpoint = useMemo(() => {
+    const params = new URLSearchParams({ page: String(filters.page), limit: String(filters.size) });
+    if (filters.q) params.set("q", filters.q);
+    if (filters.dept) params.set("dept", filters.dept);
+    if (filters.status) params.set("status", filters.status);
+    if (filters.sort) params.set("sort", filters.sort);
+    return `${LIST}?${params}`;
+  }, [filters]);
+
+  const { data: page, isLoading, isFetching } = useResourcePage<UserDoc>(endpoint);
+  const rows = page?.rows ?? [];
+  const total = page?.total ?? 0;
+
   const departmentOptions = useMemo(
     () => departments.map((doc) => ({ value: String(doc._id), label: String(doc.name ?? doc._id) })),
     [departments]
   );
   const hasFilters = Boolean(filters.dept || filters.status || filters.q);
   const router = useRouter();
-  const rows = useMemo(() => {
-    const byFilters = data
-      .filter((row) => !filters.dept || String(refId(row.department)) === filters.dept)
-      .filter((row) => !filters.status || matchesStatus(row, filters.status));
-    const needle = filters.q.toLowerCase();
-    const matched = needle
-      ? byFilters.filter((row) => columns.some((column) => column.value && String(column.value(row) ?? "").toLowerCase().includes(needle)))
-      : byFilters;
-    return { byFilters, count: matched.length };
-  }, [data, filters]);
 
   const setFilter = (key: "dept" | "status") => (value: string) => void setFilters({ [key]: value || null, page: null });
   const clearFilters = () => void setFilters({ q: null, dept: null, status: null, page: null });
@@ -146,13 +150,14 @@ export function UsersPage() {
       }
     >
       <p className="text-xs text-muted" aria-live="polite">
-        {isLoading ? "Loading…" : `Showing ${rows.count} of ${data.length} users`}
+        {isLoading ? "Loading…" : `${total} user${total === 1 ? "" : "s"}${hasFilters ? " match your filters" : ""}`}
       </p>
       <DataTable
-        rows={rows.byFilters}
+        rows={rows}
         columns={columns}
         rowKey={(row) => row._id}
         isLoading={isLoading}
+        server={{ total }}
         toolbar={
           <>
             <SearchableSelect

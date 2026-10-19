@@ -28,6 +28,8 @@ export type SearchableSelectProps = {
   searchable?: boolean;
   /** Free-text mode: the typed text itself can become the value (suggestions stay available). */
   allowCustomValue?: boolean;
+  /** Called as the person types, so the options can be fetched from the API. */
+  onQueryChange?: (query: string) => void;
 };
 
 const CUSTOM = "custom:";
@@ -52,10 +54,16 @@ export function SearchableSelect({
   clearable,
   searchable = true,
   allowCustomValue,
+  onQueryChange,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const listId = useId();
+
+  const setSearch = (next: string) => {
+    setQuery(next);
+    onQueryChange?.(next);
+  };
 
   const ranked = useMemo(() => rankAll(options, query), [options, query]);
   const shown = ranked.slice(0, DEFAULT_LIMIT);
@@ -82,7 +90,7 @@ export function SearchableSelect({
         open={open}
         onOpenChange={(next) => {
           setOpen(next);
-          if (next) setQuery("");
+          if (next) setSearch("");
         }}
       >
         <PopoverTrigger
@@ -105,7 +113,7 @@ export function SearchableSelect({
             {searchable && (
               <CommandInput
                 value={query}
-                onValueChange={setQuery}
+                onValueChange={setSearch}
                 placeholder={searchPlaceholder}
                 aria-label={searchPlaceholder}
                 autoFocus

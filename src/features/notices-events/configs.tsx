@@ -64,6 +64,7 @@ const noticeFields: FieldConfig[] = [
 
 export const noticesConfig: ResourceConfig<Notice> = {
   endpoint: "/api/notices",
+  server: true,
   title: "All Notices",
   description: "Notices",
   addLabel: "Add Notice",
@@ -88,6 +89,7 @@ const eventFields: FieldConfig[] = [
 
 export const eventsConfig: ResourceConfig<HrmsEvent> = {
   endpoint: "/api/events",
+  server: true,
   title: "All Events",
   description: "Notices",
   addLabel: "Add event",

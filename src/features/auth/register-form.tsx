@@ -17,34 +17,12 @@ import { Label } from "@/components/ui/label";
 import { FieldError, errorText } from "./field-error";
 import { PasswordInput } from "./password-input";
 import { PasswordStrength } from "./password-strength";
+import { registerSchema } from "./schemas";
 
-export const passwordSchema = z
-  .string()
-  .min(1, "Password is required")
-  .min(8, "Use at least 8 characters")
-  .regex(/[a-z]/, "Add a lower-case letter")
-  .regex(/[A-Z]/, "Add an upper-case letter")
-  .regex(/\d/, "Add a number")
-  .regex(/[^A-Za-z0-9]/, "Add a symbol");
-
-const schema = z
-  .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, "Full name is required")
-      .min(2, "Enter at least 2 characters")
-      .max(80, "Use at most 80 characters"),
-    email: z
-      .string()
-      .trim()
-      .min(1, "Email is required")
-      .email("Enter a valid email address"),
-    password: passwordSchema,
+const schema = registerSchema
+  .extend({
     confirm: z.string().min(1, "Confirm your password"),
-    terms: z
-      .boolean()
-      .refine(Boolean, "You must accept the Terms and Privacy Policy"),
+    terms: z.boolean().refine(Boolean, "You must accept the Terms and Privacy Policy"),
   })
   .refine((value) => value.password === value.confirm, {
     path: ["confirm"],

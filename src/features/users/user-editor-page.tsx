@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { http } from "@/lib/http";
 import { notify } from "@/lib/toast";
-import { resourceKey, useResourceList } from "@/features/resources/use-resource";
+import { resourceKey, useResourceDoc } from "@/features/resources/use-resource";
 import { Button } from "@/ui/button";
 import { Page } from "@/ui/page";
 import { UserForm } from "./user-form";
@@ -17,8 +17,8 @@ const REGISTER = "/api/users/register";
 export function UserEditorPage({ id }: { id?: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { data = [], isLoading, isError } = useResourceList<UserDoc>(LIST, Boolean(id));
-  const record = id ? data.find((user) => user._id === id) : null;
+  // one request for the record being edited, instead of the whole user list
+  const { data: record, isLoading, isError } = useResourceDoc<UserDoc>("/api/users", id);
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
       id ? http.put(REGISTER, { ...body, _id: id }) : http.post(REGISTER, body),

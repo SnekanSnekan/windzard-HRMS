@@ -1,103 +1,40 @@
-import { NextRequest, NextResponse } from "next/server";
-import { connectDB } from "../../../../config/dbConfig";
-import Task from "../../../../models/Task"
+import { NextResponse } from "next/server";
 
-connectDB();
+import { connectDB } from "@/config/dbConfig";
+import Task from "@/models/Task";
+import { HttpError, isAdminType, requireUser } from "@/server/auth/session";
+import { messages } from "@/server/http/messages";
+import { taskSchema } from "@/features/tasks/schemas";
 
-// export async function POST(request) {
-//   const { files, createdBy, assignedBy, assignedTo, manualTask } =  await request.json();
-//   const reqBody = await request.json();
-
-//   try {
-  
-//     console.log('Emp Task', reqBody);
-//     if (files.length < 1) {
-//        // Save the documents to the database
-//        const newlyCreatedTasks= await Task.create(reqBody)
-//        return NextResponse.json({ message: "Task added successfully", newlyCreatedTasks });
-
-      
-//     }else{
-
-//      // Create an array to store the created tasks
-//      const createdTasks = [];
-
-//       // Loop through the files array
-//        for (let i = 0; i < files.length; i++) {
-//          const file = files[i];
-//          const singleFile = file
-        
-      
-//         let newTask
-//         if(files.length < 0){
-//             newTask = new Task({
-//             files: "-",
-//             createdBy: createdBy,
-//             manualTask: manualTask,
-//             assignedTo: assignedTo, // Assuming assignedTo is also sent as an array
-//             assignedBy: assignedBy,})
-
-//         }
-
-//          newTask = new Task({
-//           files: singleFile,
-//           createdBy: createdBy,
-//           manualTask: manualTask,
-//           assignedTo: assignedTo, // Assuming assignedTo is also sent as an array
-//           assignedBy: assignedBy,})
-   
-//          createdTasks.push(newTask);
-//        }
-
-//       // Save the documents to the database
-//       const newlyCreatedTasks= await Task.insertMany(createdTasks)
-//       return NextResponse.json({ message: "Task added successfully", newlyCreatedTasks });
-//     }
-
-// }
-// catch (error) {
-//   return NextResponse.json({ message: error.message }, { status: 400 });
-// }
-// }
-
+/** The task form's create: one task, with at most one file (legacy behaviour). */
 export async function POST(request) {
-  // Destructure request body once to avoid multiple reads
-  let {
-    files,
-    createdBy,
-    assignedBy,
-    assignedTo,
-    manualTask,
-    ...remainingData // Capture all other data
-  } = await request.json();
-
-  // Handle empty files scenario
-  if (!files?.length) {
-    files = "nil";
-  }else{
-    files = files[0]
-
-  }
-
   try {
-    // Create a separate data object for Task.create()
-    const dataToCreate = {
-      files,
-      createdBy,
-      assignedBy,
-      assignedTo,
-      manualTask,
-      ...remainingData, // Include other data if needed
-    };
+    await connectDB();
+    const session = await requireUser(request);
 
-    // Save tasks to the database
-    const newlyCreatedTasks = await Task.create(dataToCreate);
-    return NextResponse.json({
-      message: "Tasks added successfully",
-      newlyCreatedTasks,
+    const body = await request.json().catch(() => ({}));
+    const parsed = taskSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+    }
+
+    const { files, ...rest } = parsed.data;
+    const admin = isAdminType(session.userType);
+
+    const newlyCreatedTasks = await Task.create({
+      ...rest,
+      // the legacy route stored the first file, or the string "nil"
+      files: Array.isArray(files) && files.length ? files[0] : "nil",
+      createdBy: session._id,
+      assignedBy: session._id,
+      // an employee can only create work for themselves
+      assignedTo: admin ? (rest.assignedTo ?? session._id) : session._id,
     });
+
+    return NextResponse.json({ message: "Tasks added successfully", newlyCreatedTasks });
   } catch (error) {
-    console.log(error);
-    return NextResponse.json({ message: error.message }, { status: 500 });
+    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    console.error("employee task create failed:", error);
+    return NextResponse.json({ message: messages.errors.createFailed }, { status: 500 });
   }
 }

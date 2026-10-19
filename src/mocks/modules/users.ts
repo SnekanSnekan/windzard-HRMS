@@ -7,6 +7,8 @@
  * - DELETE /api/users/:id     "User deleted successfully"
  */
 import { defineMockCollection, defineMockRoute, mockDocs, MockError, newMockId, type MockDoc } from "../server";
+import { DEFAULT_PAGE_SIZE } from "@/components/table/page-sizes";
+import { USER_SEARCH_FIELDS, parseUserSort } from "@/features/users/schemas";
 
 const LIST = "/api/users/allusers";
 
@@ -222,6 +224,44 @@ defineMockCollection(LIST, {
 });
 
 /* ---------- routes the screen calls ---------- */
+
+/*
+ * The real allusers route does the search, filters, sort and paging in MongoDB
+ * and adds `total` when paging is asked for. Mirrored here so the demo pages,
+ * sorts and filters exactly like the live one. Without `page`/`limit` it still
+ * returns everything, which is what the user pickers read.
+ */
+defineMockRoute("GET", LIST, ({ query }) => {
+  const q = (query.get("q") ?? "").toLowerCase();
+  const dept = query.get("dept") ?? "";
+  const status = query.get("status") ?? "";
+  const sort = query.get("sort") ?? "";
+  const paged = query.has("page") || query.has("limit");
+
+  const text = (doc: MockDoc, field: string) => String(doc[field] ?? "").toLowerCase();
+  let rows = mockDocs(LIST).filter((doc) => {
+    if (q && !USER_SEARCH_FIELDS.some((field) => text(doc, field).includes(q))) return false;
+    if (dept && String(doc.department ?? "") !== dept) return false;
+    if (status === "active" && doc.activeStatus !== "active") return false;
+    if (status === "inactive" && (!doc.activeStatus || doc.activeStatus === "active")) return false;
+    return true;
+  });
+
+  const parsed = parseUserSort(sort);
+  rows = [...rows].sort((a, b) => {
+    if (!parsed) return String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? ""));
+    return parsed.direction * text(a, parsed.field).localeCompare(text(b, parsed.field));
+  });
+
+  const total = rows.length;
+  if (paged) {
+    const limit = Number(query.get("limit")) || DEFAULT_PAGE_SIZE;
+    const page = Number(query.get("page")) || 1;
+    rows = rows.slice((page - 1) * limit, page * limit);
+    return { message: "All  users fetched successfully", data: rows.map(populate), total };
+  }
+  return { message: "All  users fetched successfully", data: rows.map(populate) };
+});
 
 defineMockRoute("GET", "/api/users", () => ({
   message: "All  users fetched successfully",

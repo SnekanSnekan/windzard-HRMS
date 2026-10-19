@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { parseAsString, useQueryStates } from "nuqs";
+import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@/ui/button";
@@ -10,7 +10,9 @@ import { DataTable } from "@/ui/data-table";
 import { SearchableSelect } from "@/components/filters/searchable-select";
 import { FieldShell } from "@/ui/form-controls";
 import { legacyDeleteConfirm } from "@/features/resources/types";
-import { useResourceList } from "@/features/resources/use-resource";
+import { useResourceList, useResourcePage } from "@/features/resources/use-resource";
+import { listSearchParams } from "@/features/resources/list-query";
+import { DEFAULT_PAGE_SIZE } from "@/components/table/page-sizes";
 import { AttendanceForm } from "./attendance-form";
 import { allAttendanceColumns } from "./columns";
 import { DateRangeFilterControls, useDateRangeFilter } from "./date-range-filter";
@@ -35,7 +37,6 @@ const unique = (values: (string | undefined)[]) => [...new Set(values.filter((va
  * edit / delete per row. Filters live in the URL.
  */
 export function AllAttendance() {
-  const { data = [], isLoading } = useAttendanceList(attendanceEndpoints.all);
   // GET /api/users feeds the email and user-code suggestions, as on the legacy page
   const { data: users = [] } = useResourceList<AttendanceUser & { _id: string }>("/api/users");
   const dateFilter = useDateRangeFilter();
@@ -47,40 +48,58 @@ export function AllAttendance() {
     email: parseAsString.withDefault(""),
     code: parseAsString.withDefault(""),
     status: parseAsString.withDefault(""),
+    // the table's own keys, so a filter change can send the list back to page 1
+    page: parseAsInteger,
+    q: parseAsString,
+    sort: parseAsString,
+    size: parseAsInteger,
   });
 
-  const rows = useMemo(() => {
-    const month = filters.month.toLowerCase();
-    return (
-      data
-        // Rows whose user no longer exists (populate → null) were never listed
-        .filter((row) => row.user)
-        .filter(
-          (row) =>
-            !month ||
-            String(row.date).toLowerCase().includes(month) ||
-            formatMonthYear(row.date).toLowerCase().includes(month)
-        )
-        // Email, user code and status keep the legacy case-sensitive "starts with" match
-        .filter((row) => !filters.email || (row.user?.email ?? "").startsWith(filters.email))
-        .filter((row) => !filters.code || (row.user?.userCode ?? "").startsWith(filters.code))
-        .filter((row) => !filters.status || (row.status ?? "").startsWith(filters.status))
-        .filter((row) => dateFilter.matches(row.date))
-        // Default order: Date descending
-        .toSorted((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")))
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, filters, dateFilter.range, dateFilter.from, dateFilter.to]);
+  /*
+   * Month / Email / User Code / Status and the date range are all applied by
+   * the API, so this screen loads one page instead of every attendance record.
+   */
+  const endpoint = useMemo(() => {
+    const params = listSearchParams({
+      q: filters.q ?? "",
+      sort: filters.sort ?? "",
+      page: filters.page ?? 1,
+      size: filters.size ?? DEFAULT_PAGE_SIZE,
+    });
+    for (const key of ["month", "email", "code", "status"] as const) {
+      if (filters[key]) params.set(key, filters[key]);
+    }
+    if (dateFilter.bounds.from) params.set("from", dateFilter.bounds.from);
+    if (dateFilter.bounds.to) params.set("to", dateFilter.bounds.to);
+    return `${attendanceEndpoints.all}?${params}`;
+  }, [filters, dateFilter.bounds.from, dateFilter.bounds.to]);
+
+  const { data: page, isLoading } = useResourcePage<Attendance>(endpoint);
+  const data = page?.rows ?? [];
+  const total = page?.total ?? 0;
+
+  // The API has already filtered and ordered; only rows whose user was deleted
+  // (populate → null) are dropped, as the legacy screen did.
+  const rows = useMemo(() => data.filter((row) => row.user), [data]);
 
   const asOptions = (values: string[]) => values.map((value) => ({ value, label: value }));
-  const monthOptions = asOptions(unique(data.map((row) => (row.date ? formatMonthYear(row.date) : undefined))));
+  /*
+   * The last two years of months. The legacy list was built from whatever rows
+   * happened to be loaded, which no longer makes sense now that one page is
+   * loaded at a time; the box still accepts free text either way.
+   */
+  const monthOptions = asOptions(
+    Array.from({ length: 24 }, (_, index) => formatMonthYear(new Date(new Date().getFullYear(), new Date().getMonth() - index, 1).toISOString()))
+  );
   const emailOptions = asOptions(unique(users.map((user) => user.email)));
   const codeOptions = asOptions(unique(users.map((user) => user.userCode)));
 
-  const set = (key: keyof typeof filters) => (value: string) => void setFilters({ [key]: value || null });
+  // a filter change always goes back to page 1
+  const set = (key: "month" | "email" | "code" | "status") => (value: string) =>
+    void setFilters({ [key]: value || null, page: null });
 
   // Reset clears Month, Email and User Code; the Status filter stays, as today
-  const reset = () => void setFilters({ month: null, email: null, code: null });
+  const reset = () => void setFilters({ month: null, email: null, code: null, page: null });
 
   return (
     <>
@@ -106,6 +125,7 @@ export function AllAttendance() {
         columns={allAttendanceColumns}
         rowKey={(row) => row._id}
         isLoading={isLoading}
+        server={{ total }}
         actions={(row) => (
           <>
             <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => setEditing({ open: true, record: row })}>

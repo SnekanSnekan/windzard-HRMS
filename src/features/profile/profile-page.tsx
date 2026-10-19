@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fullName } from "@/features/dashboard/lib/metrics";
 import { formatDate } from "@/lib/dates";
+import { isDemoActive } from "@/lib/demo";
 import { useSessionUser } from "@/queries/dashboard";
 import { Avatar } from "@/ui/avatar";
 import { Page } from "@/ui/page";
@@ -147,7 +148,7 @@ export function ProfilePage() {
                   <Detail icon={Code2} label="Employee Code" value={user.userCode} />
                   <Detail icon={MapPin} label="Address" value={user.address} />
                 </dl>
-                <p className="mt-4 text-xs text-muted">Edits are saved on this device (demo)</p>
+                {isDemoActive() && <p className="mt-4 text-xs text-muted">Edits are saved on this device (demo)</p>}
               </>
             )}
           </section>

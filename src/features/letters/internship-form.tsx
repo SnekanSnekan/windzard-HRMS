@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useStore } from "@tanstack/react-form";
 
 import { toDateInput } from "@/lib/dates";
@@ -10,6 +11,7 @@ import {
   LetterField,
   MirrorInput,
   MirrorSelect,
+  UserDetailsStatus,
   dateOrNull,
   refOrUndefined,
   titleChoices,
@@ -85,7 +87,7 @@ const STEPS: StepDef[] = [
 export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props) {
   const mode = record ? "edit" : "create";
   const stepper = useStepper(STEPS.length);
-  const { findUser, details } = useUserDetails(record?.user);
+
   const editable = [
     fields.user,
     fields.completionDate,
@@ -134,13 +136,28 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
   );
 
   const userId = useStore(form.store, (state) => String(state.values.user ?? ""));
+  // only the picked employee is fetched, not the whole users list
+  const { findUser, details, isLoading: userLoading, isError: userError } = useUserDetails(record?.user, userId);
   const user = details(userId);
 
-  // legacy `form.setFieldsValue(user)` also copied the user's own WORKING FOR into the form
-  const copyUserDetails = (id: string) => {
-    const picked = findUser(id);
-    if (picked?.workingFor) form.setFieldValue("workingFor", picked.workingFor);
-  };
+  /*
+   * legacy `form.setFieldsValue(user)` also copied the user's own WORKING FOR.
+   * The details now arrive from the API, so the copy happens when they land
+   * rather than inside the click, and only once per pick — otherwise it would
+   * overwrite whatever was typed afterwards.
+   */
+  const copiedFor = useRef<string>("");
+  const picked = findUser(userId);
+  useEffect(() => {
+    if (!userId || copiedFor.current === userId || !picked) return;
+    copiedFor.current = userId;
+    if (picked.workingFor) form.setFieldValue("workingFor", picked.workingFor);
+    // `form` is stable for the life of the component
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, picked]);
+
+  // the picker only records the choice; the copy above follows
+  const copyUserDetails = () => {};
 
   const values = useStore(form.store, (state) => state.values);
   const STEP_FIELDS = [
@@ -171,6 +188,7 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
             {mode === "create" && <p className="text-[13px] text-ink-2 sm:col-span-12">Date</p>}
             <LetterField form={form} field={fields.user} onPicked={copyUserDetails} />
 
+            <UserDetailsStatus loading={userLoading} error={userError} />
             <MirrorSelect name="titles" label="Title" value={user?.titles ?? ""} options={titleChoices} />
             <MirrorInput name="firstName" label="First Name" value={user?.firstName ?? ""} />
             <MirrorInput name="lastName" label="Last Name" value={user?.lastName ?? ""} />

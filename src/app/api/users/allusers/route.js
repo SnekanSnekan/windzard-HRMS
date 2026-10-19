@@ -1,90 +1,70 @@
-import { connectDB } from "../../../../config/dbConfig";
-import { validateJWT } from "../../../../helpers/validateJWT";
-import User from "../../../../models/User";
 import { NextResponse } from "next/server";
-connectDB();
-import Department from "../../../../models/Department";
-import Designation from "../../../../models/Designation";
-import City from "../../../../models/City";
-import State from "../../../../models/State";
 
+import { connectDB } from "@/config/dbConfig";
+import User from "@/models/User";
+import Department from "@/models/Department";
+import Designation from "@/models/Designation";
+import City from "@/models/City";
+import State from "@/models/State";
+import { HttpError, requireUser } from "@/server/auth/session";
+import { messages } from "@/server/http/messages";
+import { projection } from "@/server/crud/resource-route";
+import {
+  parseUserListQuery,
+  userListFilter,
+  userFieldProjection,
+  userListSelect,
+  userListSkip,
+  userListSort,
+} from "@/server/services/users";
 
+const POPULATE = [
+  ["department", "name"],
+  ["designation", "name"],
+  ["workLocation", "name"],
+  ["signedBy", "firstName lastName email"],
+];
 
-
-// export async function GET(request) {
-//   try {
-  
-//     const allUsers  = await User.find({})
-//     .select("-password")
-//     .populate('department', "name")
-//     .populate('designation', "name")
-//     .populate('workLocation', "name")
-//     .populate("signedBy", "firstName lastName email" )
-//     .sort({createdAt:-1});
-  
-
-    
-//     return  NextResponse.json({
-//       json: {
-//         message: "All Users Fetched Successfully",
-//         data: allUsers,
-//       },
-//     });
-//   } catch (error) {
-//     console.log(error);
-//     return  NextResponse.json({
-//       json: { message: error.message },
-//       status: 500,
-//     });
-//   }
-// }
-
+/**
+ * Every user, with search / department / status filters, sorting and paging
+ * done in MongoDB.
+ *
+ * Paging is opt-in: without `page` or `limit` the whole list comes back, which
+ * is what the ten user pickers around the app rely on. With either parameter
+ * the envelope also carries `total`, `page` and `limit`.
+ */
 export async function GET(request) {
   try {
-   // const userId = await validateTokenAndGetUserId(request);
-    const allUsers = await User.find({
-      // activeStatus: "active"
-    })
-    .select("-password")
-    .populate('department', "name")
-    .populate('designation', "name")
-    .populate('workLocation', "name")
-    .populate("signedBy", "firstName lastName email" )
-  
+    await connectDB();
+    const session = await requireUser(request);
+
+    const { query, paged } = parseUserListQuery(request.nextUrl.searchParams);
+    const filter = userListFilter(query);
+
+    // `?fields=` keeps an option picker from downloading every column, narrowed
+    // to what this session is allowed to read
+    const fields = userFieldProjection(projection(request.nextUrl.searchParams.get("fields")), session);
+    let find = User.find(filter).select(fields ?? userListSelect(session)).sort(userListSort(query));
+    if (!fields) for (const [path, fieldList] of POPULATE) find = find.populate(path, fieldList);
+    if (paged) find = find.skip(userListSkip(query)).limit(query.limit);
+
+    // the count is the filtered total, so the pager knows how many pages there are
+    const [allUsers, total] = await Promise.all([
+      find.exec(),
+      paged ? User.countDocuments(filter) : null,
+    ]);
+
     return NextResponse.json(
       {
         data: allUsers,
-        message: "All  users fetched successfully",
+        message: messages.users.listOk,
+        ...(paged ? { total, page: query.page, limit: query.limit } : {}),
       },
       { status: 200 }
     );
   } catch (error) {
-    return NextResponse.json(
-      {
-        data: null,
-        message: error.message,
-      },
-      { status: 500 }
-    );
+    if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+    console.error("users list failed:", error);
+    return NextResponse.json({ data: null, message: messages.errors.userList }, { status: 500 });
   }
 }
-
-
-
-export async function POST(request) {
-  try {
-    const reqBody = await request.json();
-    const newUser  = await User.create(reqBody);
-    return NextResponse.json({
-      message: "New User Created Successfully",
-      data: newUser,
-    });
-  } catch (error) {
-    console.log(error);
-    return NextResponse.json({ message: error.message }, { status: 500 });
-  }
-}
-
-
-
-

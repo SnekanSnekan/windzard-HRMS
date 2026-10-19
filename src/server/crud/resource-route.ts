@@ -1,0 +1,310 @@
+import { NextResponse } from "next/server";
+import type { Model } from "mongoose";
+import type { ZodType } from "zod";
+
+import { connectDB } from "@/config/dbConfig";
+import { HttpError, isAdminType, requireAdmin, requireUser, type Session } from "@/server/auth/session";
+import { messages } from "@/server/http/messages";
+import { listQuerySchema, literal, parseSort } from "@/features/resources/list-query";
+
+/*
+ * One CRUD route implementation for the master-data screens (blueprint §7:
+ * same URLs, methods and message strings; auth guard, then the service).
+ *
+ * Nine resources had the same forty lines copied nine times, each with its own
+ * bugs: `params` read synchronously (so DELETE silently deleted nothing),
+ * `mongoose` referenced but never imported in a catch block (ledger #33), raw
+ * database errors returned to the caller, and no validation at all. They now
+ * share this.
+ *
+ * What is deliberately preserved: every message string byte for byte, typos
+ * included ("Deptartment", "Status  deleted"), and the response envelope.
+ */
+
+export type ResourceMessages = {
+  list: string;
+  create: string;
+  update: string;
+  delete: string;
+};
+
+export type ResourceRouteConfig = {
+  model: Model<any>;
+  messages: ResourceMessages;
+  /** Zod schema for the POST / PUT body */
+  schema: ZodType;
+  /** `[path, fields?]` pairs applied to the list query */
+  populate?: Array<[string, string?]>;
+  /** fields the `q` search looks in */
+  searchFields?: string[];
+  /** table column id → document field, for `sort` */
+  sortFields?: Record<string, string>;
+  /**
+   * Default order. ledger #31: the lists that used Mongo's natural order are
+   * given an explicit one (effectively the same order, now guaranteed).
+   */
+  defaultSort?: Record<string, 1 | -1>;
+  /** label used only in server-side error logs */
+  label: string;
+  /**
+   * Extra filters this resource reads from the query string, on top of `q`.
+   * Returning `{}` for a missing parameter leaves the list unfiltered.
+   */
+  filters?: (searchParams: URLSearchParams) => Record<string, unknown>;
+  /**
+   * Per-user resources (leave requests, payslip requests, sales tasks).
+   * An employee then sees and touches only the rows that are theirs, while an
+   * admin sees everyone's. Without it, writes are admin-only.
+   */
+  owner?: {
+    /** document field holding the owner's user id */
+    field: string;
+    /** an employee may create a row for themselves */
+    employeeCreate?: boolean;
+    /** an employee may edit their own row */
+    employeeUpdate?: boolean;
+    /** fields only an admin may set (approvals, assignment) */
+    adminFields?: string[];
+  };
+};
+
+/** A safe `.select()` from `?fields=a,b`: identifiers only, never an exclusion. */
+export function projection(raw: string | null) {
+  if (!raw) return null;
+  const fields = raw
+    .split(",")
+    .map((field) => field.trim())
+    .filter((field) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(field));
+  return fields.length ? fields.join(" ") : null;
+}
+
+const envelope = (data: unknown, message: string, status = 200) => NextResponse.json({ data, message }, { status });
+
+function failure(error: unknown, label: string, fallback: string, withData: boolean) {
+  if (error instanceof HttpError) {
+    const body = withData ? { data: null, message: error.message } : { message: error.message };
+    return NextResponse.json(body, { status: error.status });
+  }
+  // §8: the raw database error text is never returned; the detail is logged here
+  console.error(`${label} failed:`, error);
+  const body = withData ? { data: null, message: fallback } : { message: fallback };
+  return NextResponse.json(body, { status: 500 });
+}
+
+/** Rows this session may see: everyone's for an admin, their own otherwise. */
+function ownerFilter(session: Session, owner: ResourceRouteConfig["owner"]) {
+  if (!owner || isAdminType(session.userType)) return {};
+  return { [owner.field]: session._id };
+}
+
+/** Strips the fields only an admin may set (approvals, assignment, owner). */
+function sanitize(data: Record<string, unknown>, session: Session, owner: ResourceRouteConfig["owner"]) {
+  if (!owner || isAdminType(session.userType)) return data;
+  const blocked = new Set([owner.field, ...(owner.adminFields ?? [])]);
+  return Object.fromEntries(Object.entries(data).filter(([key]) => !blocked.has(key)));
+}
+
+/** Builds the GET / POST / PUT handlers for `/api/<resource>`. */
+export function resourceCollectionRoute(config: ResourceRouteConfig) {
+  const {
+    model,
+    messages: text,
+    schema,
+    populate = [],
+    searchFields = ["name"],
+    sortFields = {},
+    defaultSort = { createdAt: -1 },
+    label,
+    owner,
+    filters,
+  } = config;
+
+  async function GET(request: any) {
+    try {
+      await connectDB();
+      const session = await requireUser(request);
+
+      const searchParams: URLSearchParams = request.nextUrl.searchParams;
+      const query = listQuerySchema.parse(Object.fromEntries(searchParams.entries()));
+      // Paging is opt-in: without page/limit the whole list comes back, which is
+      // what the option pickers on other screens read.
+      const paged = searchParams.has("page") || searchParams.has("limit");
+
+      const filter: Record<string, unknown> = {
+        ...ownerFilter(session, owner),
+        ...(filters ? filters(searchParams) : {}),
+        ...(query.q && searchFields.length
+          ? { $or: searchFields.map((field) => ({ [field]: new RegExp(literal(query.q), "i") })) }
+          : {}),
+      };
+
+      const order = parseSort(query.sort, sortFields);
+      let find = model.find(filter).sort(order ? { [order.field]: order.direction } : defaultSort);
+      // `?fields=` lets an option picker ask for two columns instead of fifty
+      const fields = projection(searchParams.get("fields"));
+      if (fields) find = find.select(fields);
+      for (const [path, fields] of populate) find = fields ? find.populate(path, fields) : find.populate(path);
+      if (paged) find = find.skip((query.page - 1) * query.limit).limit(query.limit);
+
+      const [rows, total] = await Promise.all([find.exec(), paged ? model.countDocuments(filter) : null]);
+
+      return NextResponse.json(
+        { data: rows, message: text.list, ...(paged ? { total, page: query.page, limit: query.limit } : {}) },
+        { status: 200 }
+      );
+    } catch (error) {
+      return failure(error, label, messages.errors.loadFailed, true);
+    }
+  }
+
+  async function POST(request: any) {
+    try {
+      await connectDB();
+      const session = owner?.employeeCreate ? await requireUser(request) : await requireAdmin(request);
+
+      const parsed = schema.safeParse(await request.json().catch(() => ({})));
+      if (!parsed.success) {
+        return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+      }
+
+      const data = sanitize(parsed.data as Record<string, unknown>, session, owner);
+      // an employee's row always belongs to them, whatever the body said
+      if (owner && !isAdminType(session.userType)) data[owner.field] = session._id;
+
+      const created = await model.create(data);
+      return envelope(created, text.create);
+    } catch (error) {
+      return failure(error, label, messages.errors.createFailed, false);
+    }
+  }
+
+  async function PUT(request: any) {
+    try {
+      await connectDB();
+      const session = owner?.employeeUpdate ? await requireUser(request) : await requireAdmin(request);
+
+      const body = await request.json().catch(() => ({}));
+      const parsed = schema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+      }
+      if (typeof body._id !== "string" || !/^[0-9a-fA-F]{24}$/.test(body._id)) {
+        return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
+      }
+
+      if (owner && !isAdminType(session.userType)) {
+        const existing = await model.findById(body._id).select(owner.field);
+        if (!existing) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
+        if (String((existing as Record<string, unknown>)[owner.field]) !== session._id) {
+          return NextResponse.json({ message: messages.errors.forbidden }, { status: 403 });
+        }
+      }
+
+      const update = sanitize(parsed.data as Record<string, unknown>, session, owner);
+      const updated = await model.findByIdAndUpdate(body._id, update, { new: true });
+      if (!updated) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
+
+      return envelope(updated, text.update);
+    } catch (error) {
+      return failure(error, label, messages.errors.updateFailed, false);
+    }
+  }
+
+  return { GET, POST, PUT };
+}
+
+/**
+ * Builds the GET handler for `/api/<resource>/[id]` where the segment is a
+ * USER id, not a record id (§7: "keep the segment-meaning quirks"). An employee
+ * may only ask for their own rows.
+ */
+export function resourceOwnerListRoute(config: ResourceRouteConfig & { owner: NonNullable<ResourceRouteConfig["owner"]>; ownerMessage: string }) {
+  const { model, schema: _schema, populate = [], defaultSort = { createdAt: -1 }, label, owner, ownerMessage } = config;
+
+  async function GET(request: any, ctx: { params: Promise<Record<string, string>> }) {
+    try {
+      const params = await ctx.params;
+      const userId = Object.values(params)[0];
+
+      await connectDB();
+      const session = await requireUser(request);
+      if (!isAdminType(session.userType) && userId !== session._id) {
+        return NextResponse.json({ data: null, message: messages.errors.forbidden }, { status: 403 });
+      }
+
+      let find = model.find({ [owner.field]: userId }).sort(defaultSort);
+      for (const [path, fields] of populate) find = fields ? find.populate(path, fields) : find.populate(path);
+
+      return NextResponse.json({ message: ownerMessage, data: await find.exec() });
+    } catch (error) {
+      return failure(error, label, messages.errors.loadFailed, true);
+    }
+  }
+
+  return { GET };
+}
+
+/**
+ * Builds a GET handler that returns ONE record by its id.
+ *
+ * Only safe to add where the `[id]` GET is not already taken by the by-owner
+ * list (§7 keeps that quirk). It saves the editor screens downloading a whole
+ * collection just to find the record they are editing.
+ */
+export function resourceItemGetRoute(config: ResourceRouteConfig) {
+  const { model, messages: text, populate = [], label, owner } = config;
+
+  async function GET(request: any, ctx: { params: Promise<Record<string, string>> }) {
+    try {
+      const params = await ctx.params;
+      const id = Object.values(params)[0];
+      if (!/^[0-9a-fA-F]{24}$/.test(id ?? "")) {
+        return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
+      }
+
+      await connectDB();
+      const session = await requireUser(request);
+
+      let find = model.findById(id);
+      for (const [path, fields] of populate) find = fields ? find.populate(path, fields) : find.populate(path);
+      const record = await find.exec();
+
+      if (!record) return NextResponse.json({ data: null, message: messages.errors.notFound }, { status: 404 });
+      if (owner && !isAdminType(session.userType) && String((record as Record<string, unknown>)[owner.field]) !== session._id) {
+        return NextResponse.json({ data: null, message: messages.errors.forbidden }, { status: 403 });
+      }
+
+      return NextResponse.json({ data: record, message: text.list });
+    } catch (error) {
+      return failure(error, label, messages.errors.loadFailed, true);
+    }
+  }
+
+  return { GET };
+}
+
+/** Builds the DELETE handler for `/api/<resource>/[id]`. */
+export function resourceItemRoute(config: Pick<ResourceRouteConfig, "model" | "messages" | "label">) {
+  const { model, messages: text, label } = config;
+
+  async function DELETE(request: any, ctx: { params: Promise<Record<string, string>> }) {
+    try {
+      // §7: Next 16 removed synchronous params. Read synchronously the id was
+      // undefined, so this deleted nothing and still answered 200.
+      const params = await ctx.params;
+      const id = Object.values(params)[0];
+
+      await connectDB();
+      await requireAdmin(request);
+
+      const deleted = await model.findByIdAndDelete(id);
+      if (!deleted) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
+
+      return NextResponse.json({ message: text.delete });
+    } catch (error) {
+      return failure(error, label, messages.errors.deleteFailed, false);
+    }
+  }
+
+  return { DELETE };
+}

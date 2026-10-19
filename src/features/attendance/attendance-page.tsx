@@ -39,8 +39,11 @@ function UserAttendanceTable({ endpoint, enabled = true }: { endpoint: string; e
  */
 function OwnAttendance({ userId }: { userId: string }) {
   const filter = useDateRangeFilter();
-  const { data = [], isLoading } = useAttendanceList(filter.active ? attendanceEndpoints.all : attendanceEndpoints.month(userId), Boolean(userId));
-  const rows = data.filter((row) => (!filter.active || row.user?._id === userId) && filter.matches(row.date));
+  // the date range is applied by the API; without one, this month's records
+  const endpoint = filter.active
+    ? `${attendanceEndpoints.all}?user=${userId}&from=${filter.bounds.from}&to=${filter.bounds.to}`
+    : attendanceEndpoints.month(userId);
+  const { data: rows = [], isLoading } = useAttendanceList(endpoint, Boolean(userId));
   return (
     <>
       <div className="rounded-2xl bg-canvas p-3 ring-1 ring-line">

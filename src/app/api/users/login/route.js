@@ -1,48 +1,68 @@
-import { connectDB } from "../../../../config/dbConfig";
-import User from "../../../../models/User";
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-connectDB();
+
+import { connectDB } from "@/config/dbConfig";
+import User from "@/models/User";
+import { SESSION_SECONDS, TOKEN_COOKIE, cookieOptions, signSession } from "@/server/auth/session";
+import { messages } from "@/server/http/messages";
+import { LOGIN_LIMITS, check, clientIp, fail, reset } from "@/server/http/rate-limit";
+import { firstIssue, loginSchema } from "@/features/auth/schemas";
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const tooMany = (retryAfter) =>
+  NextResponse.json(
+    { message: messages.errors.tooManyLogins },
+    { status: 429, headers: { "Retry-After": String(retryAfter) } }
+  );
 
 export async function POST(request) {
   try {
-    const reqBody = await request.json();
+    // §8: only failures are counted, so a shared office IP is never locked out
+    const ipKey = `login:ip:${clientIp(request)}`;
+    const blockedIp = check(ipKey, LOGIN_LIMITS.perIp);
+    if (!blockedIp.allowed) return tooMany(blockedIp.retryAfter);
 
-    // check if user is exists
-    const user = await User.findOne({ email: reqBody.email });
-    if (!user) {
-      throw new Error("User not found");
+    const parsed = loginSchema.safeParse(await request.json().catch(() => ({})));
+    if (!parsed.success) {
+      return NextResponse.json({ message: firstIssue(parsed.error) }, { status: 400 });
+    }
+    const { email, password } = parsed.data;
+
+    const accountKey = `login:user:${email.toLowerCase()}`;
+    const blockedAccount = check(accountKey, LOGIN_LIMITS.perAccount);
+    if (!blockedAccount.allowed) return tooMany(blockedAccount.retryAfter);
+
+    const countFailure = () => {
+      fail(ipKey, LOGIN_LIMITS.windowMs);
+      fail(accountKey, LOGIN_LIMITS.windowMs);
+    };
+
+    await connectDB();
+
+    // case-insensitive exact match: accounts created before emails were lower-cased still sign in
+    const user = await User.findOne({ email: new RegExp(`^${escapeRegex(email)}$`, "i") });
+
+    // one message for "no such user" and "wrong password" so accounts cannot be enumerated
+    const validPassword = user ? await bcrypt.compare(password, user.password) : false;
+    if (!user || !validPassword) {
+      countFailure();
+      return NextResponse.json({ message: messages.auth.loginFailed }, { status: 401 });
     }
 
-    // check if user is active
     if (!user.isActive) {
-      throw new Error("User is inactive , please contact admin");
+      // a correct password for a disabled account: not a guess, so it is not counted
+      return NextResponse.json({ message: messages.auth.inactive }, { status: 403 });
     }
 
-    // check if password is correct
-    const validPassword = await bcrypt.compare(reqBody.password, user.password);
-    if (!validPassword) {
-      throw new Error("Invalid password");
-    }
+    reset(accountKey);
+    reset(ipKey);
 
-    const response = NextResponse.json({
-      message: "Login successful",
-    });
-
-    // create token
-    const token = jwt.sign({ _id: user._id }, process.env.jwt_secret, {
-      expiresIn: "1d",
-    });
-
-    // set cookie
-    response.cookies.set("token", token, {
-      path: "/",
-      httpOnly: true,
-    });
-
+    const response = NextResponse.json({ message: messages.auth.loginOk });
+    response.cookies.set(TOKEN_COOKIE, await signSession(user), { ...cookieOptions, maxAge: SESSION_SECONDS });
     return response;
   } catch (error) {
-    return NextResponse.json({ message: error.message }, { status: 400 });
+    console.error("login failed:", error);
+    return NextResponse.json({ message: messages.errors.loginFailed }, { status: 500 });
   }
 }

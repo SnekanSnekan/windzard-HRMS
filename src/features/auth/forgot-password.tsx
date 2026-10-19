@@ -16,7 +16,7 @@ import { FieldError, errorText } from "./field-error";
 import { OtpStep } from "./otp-step";
 import { PasswordInput } from "./password-input";
 import { PasswordStrength } from "./password-strength";
-import { passwordSchema } from "./register-form";
+import { passwordSchema } from "./schemas";
 
 type Step = "email" | "otp" | "password" | "done";
 

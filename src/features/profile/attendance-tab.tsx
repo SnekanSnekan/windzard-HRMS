@@ -50,8 +50,9 @@ function Stat({ icon: Icon, label, value, tone }: { icon: typeof Percent; label:
 export function AttendanceTab() {
   const { user } = useSessionUser();
   const [range, setRange] = useState<Range>("week");
-  const attendance = useAttendanceList(attendanceEndpoints.all);
-  const leaves = useResourceList<LeaveDoc>("/api/leave-requests");
+  // scoped server-side: one user's attendance and one user's leave requests
+  const attendance = useAttendanceList(`${attendanceEndpoints.all}?user=${user._id}`, Boolean(user._id));
+  const leaves = useResourceList<LeaveDoc>(`/api/leave-requests/${user._id}`, Boolean(user._id));
 
   const summary = useMemo(() => {
     const today = startOfDay(new Date());
@@ -59,9 +60,9 @@ export function AttendanceTab() {
     // Sundays are off, as in the demo data
     const days = eachDayOfInterval({ start: from, end: today }).filter((day) => day.getDay() !== 0);
 
-    const mine = (attendance.data ?? []).filter((row) => (row.user as { _id?: string } | null)?._id === user._id);
+    const mine = attendance.data ?? [];
     const leaveRanges = (leaves.data ?? [])
-      .filter((leave) => leave.approvalStatus === "yes" && (typeof leave.requestedBy === "string" ? leave.requestedBy : leave.requestedBy?._id) === user._id)
+      .filter((leave) => leave.approvalStatus === "yes")
       .map((leave) => ({ start: toDate(leave.startDate), end: toDate(leave.endDate) }))
       .filter((leave): leave is { start: Date; end: Date } => Boolean(leave.start && leave.end));
 

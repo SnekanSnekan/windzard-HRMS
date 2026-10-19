@@ -69,7 +69,7 @@ const fields: FieldConfig[] = [
     placeholder: "Select a Assign To",
     required: true,
     requiredMessage: "Please select an task assigned to member!",
-    options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: (doc) => String(doc.email ?? "") },
+    options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: (doc) => String(doc.email ?? ""), fields: ["_id", "email", "firstName", "lastName"] },
   },
   // the legacy native date input had no label; "Date" is the list's column title
   { name: "date", label: "Date", kind: "date", span: 6 },
@@ -91,7 +91,8 @@ export const salesTasksConfig: ResourceConfig<SalesTask> = {
   modalTitle: { create: "Add Task", update: "Update Task" },
   modalSize: "lg",
   // admin: every task; employee: tasks assigned to them (legacy branch on isAdmin)
-  listEndpoint: ({ user, isAdmin }) => (isAdmin ? "/api/sales-tasks" : `/api/sales-tasks/${user?._id ?? ""}`),
+  // the collection GET scopes an employee to the tasks assigned to them
+  server: true,
   columns: [
     { id: "files", header: "File", cell: (row) => <FileLinks files={row.files} />, searchable: false },
     {

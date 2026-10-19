@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+import { isDemoActive } from "@/lib/demo";
 import { useSessionStore } from "@/features/session/session-store";
 import type { SessionUser } from "@/queries/dashboard";
 
@@ -42,7 +43,8 @@ export function useApplyProfileOverrides() {
   const override = useProfileOverrides((state) => (user?._id ? state.overrides[user._id] : undefined));
 
   useEffect(() => {
-    if (!user || !override) return;
+    // overrides are the demo's stand-in for a backend write; with the real API the server record is the truth
+    if (!isDemoActive() || !user || !override) return;
     if (fields.every((field) => user[field] === override[field])) return;
     useSessionStore.getState().setUser(mergeOverride(user, override));
   }, [user, override]);

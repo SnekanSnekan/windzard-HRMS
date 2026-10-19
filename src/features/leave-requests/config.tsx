@@ -68,7 +68,12 @@ export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveReque
   return {
     endpoint: "/api/leave-requests",
     // Employees read their own requests: GET /api/leave-requests/{userId}
-    listEndpoint: (session) => (session.isAdmin ? "/api/leave-requests" : `/api/leave-requests/${session.user._id}`),
+    /*
+     * The collection GET now scopes an employee to their own rows server-side,
+     * so both roles read the same endpoint; the per-user path stays for callers
+     * that still use it.
+     */
+    server: true,
     title: isAdmin ? "Leave Requests" : "Leave Request",
     addLabel: "Add Leave Request",
     modalTitle: { create: "Create Leave Request", update: "Update Leave Request" },

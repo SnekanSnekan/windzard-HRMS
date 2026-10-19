@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { arrayKinds, fieldSchema, normaliseValue } from "@/fields/kinds";
 import { FieldControl } from "@/features/resources/resource-form";
 import type { FieldConfig, FormValue, FormValues } from "@/features/resources/types";
-import { useResourceList } from "@/features/resources/use-resource";
+import { useResourceDoc } from "@/features/resources/use-resource";
 import { FieldShell, Select, TextInput, type SelectOption } from "@/ui/form-controls";
 import { refId, type LetterUser } from "./lib";
 
@@ -159,22 +159,40 @@ export const userField = (name: string, label: string): FieldConfig => ({
   label,
   kind: "select",
   placeholder: "Select a User",
-  options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: (doc) => String(doc.email ?? "") },
+  options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: (doc) => String(doc.email ?? ""), fields: ["_id", "email", "firstName", "lastName"] },
 });
 
 /**
- * The users list (shared cache with the pickers) and the details shown for a
- * picked user: the users list entry, over the record's own populated user.
+ * The details shown for the picked user: the fetched record over the one the
+ * letter already carries.
+ *
+ * It reads `GET /api/users/{id}` for that one person. It used to download the
+ * whole users list and scan it, which cost every column of every user to show
+ * one. The API returns exactly the same fields either way.
+ *
+ * `selectedId` is what the form's user picker currently holds; nothing is
+ * fetched until something is picked.
  */
-export function useUserDetails(recordUser: LetterUser | null | undefined) {
-  const { data = [] } = useResourceList<LetterUser>("/api/users/allusers");
-  const findUser = (id: string) => data.find((user) => user._id === id);
+/** One line under the employee picker while the picked person is loading, or if it failed. */
+export function UserDetailsStatus({ loading, error }: { loading?: boolean; error?: boolean }) {
+  if (!loading && !error) return null;
+  return (
+    <p role="status" className="text-xs text-muted sm:col-span-12">
+      {error ? "Could not load this employee's details." : "Loading employee details…"}
+    </p>
+  );
+}
+
+export function useUserDetails(recordUser: LetterUser | null | undefined, selectedId: string) {
+  const { data: fetched, isLoading, isError } = useResourceDoc<LetterUser>("/api/users", selectedId || undefined);
+
+  const findUser = (id: string) => (id && id === selectedId ? (fetched ?? undefined) : undefined);
   const details = (id: string): LetterUser | null => {
-    const listed = findUser(id);
+    const loaded = findUser(id);
     const own = id && recordUser && id === refId(recordUser) ? recordUser : null;
-    return listed || own ? ({ ...own, ...listed } as LetterUser) : null;
+    return loaded || own ? ({ ...own, ...loaded } as LetterUser) : null;
   };
-  return { findUser, details };
+  return { findUser, details, isLoading: Boolean(selectedId) && isLoading, isError };
 }
 
 /** Empty strings become "not sent" (refs) or null (dates), never a value Mongoose cannot cast */

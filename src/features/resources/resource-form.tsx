@@ -25,7 +25,12 @@ function errorText(errors: unknown[]) {
 /** Options for a select field: fixed `choices`, or read from an API list. */
 export function useFieldOptions(field: FieldConfig): { options: SelectOption[]; isLoading: boolean } {
   const source = field.options;
-  const { data = [], isLoading } = useResourceList(source?.endpoint ?? "", Boolean(source));
+  const endpoint = source
+    ? source.fields
+      ? `${source.endpoint}?fields=${source.fields.join(",")}`
+      : source.endpoint
+    : "";
+  const { data = [], isLoading } = useResourceList(endpoint, Boolean(source));
   const options = useMemo(() => {
     if (!source) return field.choices ?? [];
     return data.filter((doc) => source.filter?.(doc) ?? true).map((doc) => ({ value: source.value(doc), label: source.label(doc) }));

@@ -1,45 +1,35 @@
-import { connectDB } from "../../../../../config/dbConfig";
-import { validateTokenAndGetUserId } from "../../../../../helpers/tokenValidation";
 import { NextResponse } from "next/server";
-import validateJWT from '../../../../../helpers/validateJWT'
-import Attendance from "../../../../../models/Attendance";
-import User from "../../../../../models/User";
 
-connectDB();
+import { connectDB } from "@/config/dbConfig";
+import Attendance from "@/models/Attendance";
+import User from "@/models/User";
+import { HttpError, requireUser } from "@/server/auth/session";
+import { messages } from "@/server/http/messages";
+import { ATTENDANCE_USER_FIELDS, attendanceFilter, todayWindow } from "@/server/services/attendance";
 
+/**
+ * Today's record for one user — what the punch register reads. The segment is
+ * a USER id (legacy naming, kept per §7).
+ *
+ * Two bugs were fixed here: `params` is a promise in Next 16, so the id read as
+ * undefined, and the fallback branch it then took was copy-pasted from the
+ * leave-request route and populated `requestedBy`, so every call ended in a
+ * 500. The stray default import of a missing export (§7) is gone too.
+ */
+export async function GET(request, ctx) {
+  try {
+    const { todayattendanceId } = await ctx.params;
 
-export async function GET(request, { params }) {
-    const today = new Date();
-    const startDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const endDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+    await connectDB();
+    const session = await requireUser(request);
 
-    const todayattendanceId =params.todayattendanceId
-    try {
-     
-      if(todayattendanceId){
-        const todayAttendance = await Attendance.find( {
-            createdAt: { $gte: startDate, $lt: endDate },
-            user:todayattendanceId,
-        } )
-        .populate("user", " userType userCode titles firstName lastName email workEmail mobileNumber isAdmin isActive role" ) 
-      return NextResponse.json({
-        message: "Today's Attendance Fetched Successfully",
-        data: todayAttendance,
-      });
-  
-      }else{
-        const todayAttendance = await Attendance.find({})
-        .populate("requestedBy")
-        .populate("approvedBy")
-        .sort({ createdAt: -1 });
-      return NextResponse.json({
-        message: "All Leave Requests Fetched Successfully",
-        data: todayAttendance,
-      });
-      }
-   
-    } catch (error) {
-      return NextResponse.json({ message: error.message }, { status: 500 });
-    }
+    const todayAttendance = await Attendance.find(attendanceFilter(session, todayattendanceId, todayWindow()))
+      .populate("user", ATTENDANCE_USER_FIELDS);
+
+    return NextResponse.json({ message: messages.attendance.todayForUserOk, data: todayAttendance });
+  } catch (error) {
+    if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+    console.error("today attendance by user failed:", error);
+    return NextResponse.json({ data: null, message: messages.errors.attendanceToday }, { status: 500 });
   }
-  
+}

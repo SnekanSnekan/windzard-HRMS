@@ -21,6 +21,12 @@ export type OptionSource = {
   label: (doc: Doc) => string;
   /** keep only some documents (e.g. active employees) */
   filter?: (doc: Doc) => boolean;
+  /**
+   * The only fields this picker reads. The request then asks the API for just
+   * those, instead of pulling every column of every row — a user document
+   * carries fifty-odd fields and a picker needs two of them.
+   */
+  fields?: string[];
 };
 
 /** Who is looking at the screen (LayoutProvider's current user) */
@@ -79,6 +85,12 @@ export type ResourceConfig<T extends Doc = Doc> = {
   toPayload?: (values: FormValues, record: T | null, session: Session) => Record<string, unknown> | Promise<Record<string, unknown>>;
   /** GET path for the list when it differs from `endpoint` (mutations always use `endpoint`) */
   listEndpoint?: string | ((session: Session) => string);
+  /**
+   * Let the API do the search, sorting and paging instead of the browser.
+   * Only for endpoints that accept q / sort / page / limit and answer with a
+   * `total`; a screen that filters its own rows (selectRows) must stay client-side.
+   */
+  server?: boolean;
   /** narrow the list for this user (e.g. employees see their own requests) */
   selectRows?: (rows: T[], session: Session) => T[];
   /** which buttons this user gets (default: all) */

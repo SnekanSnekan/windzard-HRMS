@@ -9,8 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { kinds, normaliseValue } from "@/fields/kinds";
 import { useSessionStore } from "@/features/session/session-store";
+import { isDemoActive } from "@/lib/demo";
+import { http } from "@/lib/http";
 import { notify } from "@/lib/toast";
-import { useSessionUser } from "@/queries/dashboard";
+import { useSessionUser, type SessionUser } from "@/queries/dashboard";
 import { useProfileOverrides } from "./profile-store";
 
 const namePattern = /^[\p{L}\s.'-]+$/u;
@@ -75,7 +77,7 @@ export function ProfileForm({ onDone, onCancel, idPrefix = "profile" }: ProfileF
       address: user.address ?? "",
     } satisfies ProfileValues,
     validators: { onChange: profileSchema },
-    onSubmit: ({ value }) => {
+    onSubmit: async ({ value }) => {
       const clean = {
         firstName: value.firstName.trim().replace(/\s+/g, " "),
         lastName: value.lastName.trim().replace(/\s+/g, " "),
@@ -83,10 +85,26 @@ export function ProfileForm({ onDone, onCancel, idPrefix = "profile" }: ProfileF
         mobileNumber: value.mobileNumber,
         address: value.address.trim(),
       };
-      // Mock persistence: remembered on this device, nothing is sent to the API.
-      if (user._id) useProfileOverrides.getState().save(user._id, clean);
       const current = useSessionStore.getState().user ?? user;
-      useSessionStore.getState().setUser({ ...current, ...clean });
+      if (isDemoActive()) {
+        // Demo: remembered on this device, nothing is sent to the API.
+        if (user._id) useProfileOverrides.getState().save(user._id, clean);
+        useSessionStore.getState().setUser({ ...current, ...clean });
+      } else {
+        try {
+          // an empty mobile number is left out: the field is unique, so "" would collide with other users
+          const { mobileNumber, ...rest } = clean;
+          const response = await http.put<SessionUser>("/api/users/register", {
+            _id: user._id,
+            ...rest,
+            ...(mobileNumber ? { mobileNumber } : {}),
+          });
+          useSessionStore.getState().setUser({ ...current, ...clean, ...response.data });
+        } catch (error) {
+          notify.error(error);
+          return;
+        }
+      }
       notify.success("Profile updated");
       form.reset(clean);
       onDone?.();
@@ -173,7 +191,7 @@ export function ProfileForm({ onDone, onCancel, idPrefix = "profile" }: ProfileF
         </form.Field>
       </div>
 
-      <p className="text-xs text-muted">Saved on this device (demo)</p>
+      {isDemoActive() && <p className="text-xs text-muted">Saved on this device (demo)</p>}
 
       <div className="flex flex-wrap justify-end gap-2">
         <Button
