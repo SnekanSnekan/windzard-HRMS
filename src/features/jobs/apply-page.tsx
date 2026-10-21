@@ -132,7 +132,9 @@ export function ApplyPage({ publicId }: { publicId: string }) {
     setUploading(true);
     setErrors((current) => ({ ...current, resume: "" }));
     try {
-      const [url] = await uploadFiles([file]);
+      // durable: in demo mode the admin reads this resume on another screen,
+      // where a blob: URL made by this page would point at nothing
+      const [url] = await uploadFiles([file], { durable: true });
       setResume(url ?? "");
       setResumeName(file.name);
       setErrors((current) => {

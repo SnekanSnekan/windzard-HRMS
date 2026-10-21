@@ -17,6 +17,20 @@ type CollectionConfig = {
   messages: Messages;
   /** Expand reference ids the way the real GET populates them */
   populate?: (doc: MockDoc) => MockDoc;
+  /**
+   * Keep this collection in the browser's own demo storage instead of only in
+   * memory, so its documents outlive a reload and are shared by every tab on
+   * this origin.
+   *
+   * Only the collections that need it ask for it. A job posting does: the
+   * admin copies its application link and opens it in a second tab, where an
+   * in-memory store would have nothing but the seeds. A saved letter template
+   * does too, because "save" has to mean something after a refresh.
+   *
+   * This is the demo's own storage and never leaves the browser; demo mode
+   * does not reach MongoDB at all (src/lib/http.ts routes every call here).
+   */
+  persist?: boolean;
 };
 
 type Collection = CollectionConfig & { docs: MockDoc[] };
@@ -26,17 +40,50 @@ let counter = 0;
 
 const newId = () => `${Date.now().toString(16)}${(counter++).toString(16).padStart(6, "0")}`.slice(-24).padStart(24, "0");
 
+/* ---------- demo storage (persisted collections only) ---------- */
+
+const STORE_PREFIX = "wz-demo-store:";
+
+/** Documents saved earlier in this browser, or null to start from the seeds. */
+function readStoredDocs(path: string): MockDoc[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(`${STORE_PREFIX}${path}`);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    return Array.isArray(parsed) && parsed.every((doc) => doc && typeof doc === "object") ? (parsed as MockDoc[]) : null;
+  } catch {
+    // blocked or corrupt storage: the seeds are a perfectly good starting point
+    return null;
+  }
+}
+
+/**
+ * Write a persisted collection back to demo storage. Called after every write
+ * the generic handler makes, and by the custom routes that edit docs directly.
+ */
+export function saveMockCollection(path: string) {
+  const collection = collections.get(path);
+  if (!collection?.persist || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(`${STORE_PREFIX}${path}`, JSON.stringify(collection.docs));
+  } catch {
+    // quota reached (a large demo upload) or storage blocked: this tab carries
+    // on with the in-memory copy, which is all the demo promises
+  }
+}
+
 export function defineMockCollection(path: string, config: CollectionConfig) {
   const stamp = new Date().toISOString();
+  const seeded = config.seed.map((doc, index) => ({
+    _id: (doc._id as string) ?? newId(),
+    // newest first, like the routes' sort({ createdAt: -1 })
+    createdAt: new Date(Date.now() - index * 86_400_000).toISOString(),
+    updatedAt: stamp,
+    ...doc,
+  }));
   collections.set(path, {
     ...config,
-    docs: config.seed.map((doc, index) => ({
-      _id: (doc._id as string) ?? newId(),
-      // newest first, like the routes' sort({ createdAt: -1 })
-      createdAt: new Date(Date.now() - index * 86_400_000).toISOString(),
-      updatedAt: stamp,
-      ...doc,
-    })),
+    docs: (config.persist ? readStoredDocs(path) : null) ?? seeded,
   });
 }
 
@@ -105,7 +152,7 @@ function resolve(url: string) {
     .find((path) => pathname === path || pathname.startsWith(`${path}/`));
   if (!match) return null;
   const id = pathname.slice(match.length + 1) || undefined;
-  return { collection: collections.get(match)!, id };
+  return { path: match, collection: collections.get(match)!, id };
 }
 
 export async function handleMockRequest<T>(method: string, url: string, body?: unknown): Promise<Envelope<T>> {
@@ -135,7 +182,7 @@ export async function handleMockRequest<T>(method: string, url: string, body?: u
     return delay({ message: "Demo mode: no data", data: [] as unknown as T });
   }
 
-  const { collection, id } = target;
+  const { path, collection, id } = target;
   const populate = (doc: MockDoc) => (collection.populate ? collection.populate(doc) : doc);
   const input = (body ?? {}) as Record<string, unknown>;
   const now = new Date().toISOString();
@@ -148,16 +195,19 @@ export async function handleMockRequest<T>(method: string, url: string, body?: u
     case "POST": {
       const doc: MockDoc = { ...input, _id: newId(), createdAt: now, updatedAt: now };
       collection.docs.unshift(doc);
+      saveMockCollection(path);
       return delay({ message: collection.messages.create, data: populate(doc) as T });
     }
     case "PUT": {
       const doc = collection.docs.find((item) => item._id === input._id);
       if (doc) Object.assign(doc, input, { updatedAt: now });
+      saveMockCollection(path);
       return delay({ message: collection.messages.update, data: (doc ? populate(doc) : null) as T });
     }
     case "DELETE": {
       const index = collection.docs.findIndex((doc) => doc._id === (id ?? input._id));
       const [removed] = index >= 0 ? collection.docs.splice(index, 1) : [null];
+      saveMockCollection(path);
       return delay({ message: collection.messages.delete, data: removed as T });
     }
     default:

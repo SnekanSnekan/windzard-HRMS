@@ -38,10 +38,21 @@ export const letterTemplateKey = (key?: LetterKey, history = false) =>
 export function useLetterTemplate(key: LetterKey) {
   const query = useQuery({
     queryKey: letterTemplateKey(key),
-    queryFn: async () => (await http.get<StoredTemplate | null>(`${TEMPLATES}?key=${key}`)).data ?? null,
+    queryFn: async () => storedTemplate((await http.get<StoredTemplate | null>(`${TEMPLATES}?key=${key}`)).data),
   });
   return { ...query, template: query.data ?? DEFAULT_TEMPLATES[key] };
 }
+
+/**
+ * A response only counts as a template when it is one. Nothing that answers
+ * this route is trusted to be a saved template: the fallback above exists so a
+ * letter is never blank, and it can only do that if anything else — a null, an
+ * empty list, a half-written record — comes back as null.
+ */
+const storedTemplate = (data: unknown): StoredTemplate | null =>
+  data !== null && typeof data === "object" && !Array.isArray(data) && Array.isArray((data as StoredTemplate).body)
+    ? (data as StoredTemplate)
+    : null;
 
 /** Every saved version of one letter, newest first. */
 export function useLetterTemplateHistory(key: LetterKey, enabled = true) {

@@ -13,6 +13,7 @@ import "./modules/sales-tasks";
 import "./modules/notices-events";
 import "./modules/payslips";
 import "./modules/letters";
+import "./modules/recruitment";
 
 const byId = (path: string, id: unknown) => mockDocs(path).find((doc) => doc._id === id) ?? null;
 const pick = (doc: MockDoc | null, ...keys: string[]) =>

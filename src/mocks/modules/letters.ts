@@ -6,7 +6,29 @@
  * small, so each user gets a fallback HR profile here (titles, code, salary
  * components); whatever the users collection holds wins over the fallback.
  */
-import { defineMockCollection, mockDocs, mockPopulate, type MockDoc } from "../server";
+import { LETTER_KEYS, DEFAULT_TEMPLATES, type LetterKey } from "@/features/letters/template";
+import { letterSnapshotSchema, letterTemplateSchema } from "@/features/letters/template-schemas";
+import { messages } from "@/server/http/messages";
+import {
+  MockError,
+  defineMockCollection,
+  defineMockRoute,
+  mockDocs,
+  mockPopulate,
+  newMockId,
+  saveMockCollection,
+  type MockDoc,
+} from "../server";
+
+const TEMPLATES = "/api/letter-templates";
+const SNAPSHOTS = "/api/letter-snapshots";
+
+const LETTER_TEMPLATE_KEYS: LetterKey[] = [
+  LETTER_KEYS.joining,
+  LETTER_KEYS.completion,
+  LETTER_KEYS.offer,
+  LETTER_KEYS.relieving,
+];
 
 type Profile = Record<string, unknown>;
 
@@ -168,4 +190,117 @@ defineMockCollection("/api/internships", {
       department: mockDocs("/api/departments").find((item) => item._id === departmentId) ?? null,
     };
   },
+});
+
+/* ---------- /api/letter-templates ---------- */
+
+/*
+ * The four letters as stored templates, version 1.
+ *
+ * The wording is not retyped here: it is DEFAULT_TEMPLATES, the transcription
+ * the letters already render from, so the demo shows the real letter content,
+ * placeholders and letterhead. Saving an edit stores version 2 beside it, the
+ * way the real route does, and the collection is persisted so the saved
+ * version is still there after a reload.
+ */
+defineMockCollection(TEMPLATES, {
+  persist: true,
+  seed: LETTER_TEMPLATE_KEYS.map((key) => ({ ...DEFAULT_TEMPLATES[key], isCurrent: true, updatedBy: "demo-admin" })),
+  messages: {
+    list: messages.letters.templateOk,
+    create: messages.letters.templateSaved,
+    update: messages.letters.templateSaved,
+    delete: messages.letters.templateSaved,
+  },
+});
+
+/** populate("updatedBy", "firstName lastName email") */
+const editor = (doc: MockDoc) => ({
+  ...doc,
+  updatedBy: person(doc.updatedBy, ["firstName", "lastName", "email"]),
+});
+
+const byVersion = (a: MockDoc, b: MockDoc) => Number(b.version ?? 0) - Number(a.version ?? 0);
+
+/**
+ * `?key=` → that letter's current version, `?key=&history=1` → every version
+ * of it newest first, no key → the current version of each letter.
+ */
+defineMockRoute("GET", TEMPLATES, ({ query }) => {
+  const key = query.get("key");
+  const history = query.get("history") === "1";
+  const docs = mockDocs(TEMPLATES);
+
+  if (key && history) {
+    return { data: docs.filter((doc) => doc.key === key).sort(byVersion).map(editor), message: messages.letters.historyOk };
+  }
+
+  const current = docs.filter((doc) => doc.isCurrent && (!key ? true : doc.key === key));
+  return { data: key ? (current[0] ? editor(current[0]) : null) : current.map(editor), message: messages.letters.templateOk };
+});
+
+/**
+ * Saving stores a NEW version and the previous one stops being current;
+ * nothing is updated in place, so an earlier wording can still be read back.
+ */
+defineMockRoute("POST", TEMPLATES, ({ body }) => {
+  const parsed = letterTemplateSchema.safeParse(body);
+  if (!parsed.success) throw new MockError(parsed.error.issues[0]?.message ?? "Invalid request", 400);
+
+  const docs = mockDocs(TEMPLATES);
+  const siblings = docs.filter((doc) => doc.key === parsed.data.key);
+  const version = siblings.reduce((highest, doc) => Math.max(highest, Number(doc.version ?? 0)), 0) + 1;
+  for (const doc of siblings) doc.isCurrent = false;
+
+  const now = new Date().toISOString();
+  const created: MockDoc = {
+    ...parsed.data,
+    version,
+    isCurrent: true,
+    updatedBy: "demo-admin",
+    _id: newMockId(),
+    createdAt: now,
+    updatedAt: now,
+  };
+  docs.unshift(created);
+  saveMockCollection(TEMPLATES);
+  return { data: editor(created), message: messages.letters.templateSaved };
+});
+
+/* ---------- /api/letter-snapshots ---------- */
+
+/** Letters already issued. Written when one is printed or downloaded. */
+defineMockCollection(SNAPSHOTS, {
+  persist: true,
+  seed: [],
+  messages: {
+    list: messages.letters.snapshotsOk,
+    create: messages.letters.snapshotSaved,
+    update: messages.letters.snapshotSaved,
+    delete: messages.letters.snapshotSaved,
+  },
+  populate: (doc) => ({ ...doc, generatedBy: person(doc.generatedBy, ["firstName", "lastName", "email"]) }),
+});
+
+/** `?record=<id>` → the letters issued for that record, newest first. */
+defineMockRoute("GET", SNAPSHOTS, ({ query }) => {
+  const record = query.get("record");
+  const rows = mockDocs(SNAPSHOTS)
+    .filter((doc) => (record ? doc.record === record : true))
+    .sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
+  return {
+    data: rows.map((doc) => ({ ...doc, generatedBy: person(doc.generatedBy, ["firstName", "lastName", "email"]) })),
+    message: messages.letters.snapshotsOk,
+  };
+});
+
+defineMockRoute("POST", SNAPSHOTS, ({ body }) => {
+  const parsed = letterSnapshotSchema.safeParse(body);
+  if (!parsed.success) throw new MockError(parsed.error.issues[0]?.message ?? "Invalid request", 400);
+
+  const now = new Date().toISOString();
+  const created: MockDoc = { ...parsed.data, generatedBy: "demo-admin", _id: newMockId(), createdAt: now, updatedAt: now };
+  mockDocs(SNAPSHOTS).unshift(created);
+  saveMockCollection(SNAPSHOTS);
+  return { data: created, message: messages.letters.snapshotSaved };
 });
