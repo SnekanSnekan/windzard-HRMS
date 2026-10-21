@@ -5,7 +5,8 @@ import { toast } from "sonner";
 
 import type { FieldKind } from "@/fields/kinds";
 import { useResourceDoc, useResourceList } from "@/features/resources/use-resource";
-import { ReviewList, StepperFooter, StepperNav, useStepper, type StepDef } from "@/ui/stepper";
+import { ReviewList, useStepper, type StepDef } from "@/ui/stepper";
+import { FormGrid, FormSection, StepperForm } from "@/ui/stepper-form";
 import { FieldShell, Select, TextInput, type SelectOption } from "@/ui/form-controls";
 import { refId, toMonthInput } from "./format";
 import type { Payslip, PayslipUser } from "./types";
@@ -265,21 +266,16 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
 
   return (
     
-<form
-  noValidate
-  onSubmit={submit}
-  className="grid w-full min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[250px_minmax(0,1fr)]"
->
-
-      
-<StepperNav
+<StepperForm
   steps={STEPS}
   stepper={stepper}
-  className="!w-full min-w-0 lg:sticky lg:top-6"
-/>
-
-       <div className="flex min-w-0 flex-col gap-5 rounded-2xl border border-line bg-surface p-4 sm:p-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+  onCancel={onCancel}
+  submitting={submitting}
+  onSubmit={submit}
+>
+      {!stepper.isLast && (
+        <FormSection id="payslip-step">
+          <FormGrid>
         {stepper.index === 0 && (
           <>
             <FieldShell
@@ -342,46 +338,36 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
             {total("payslip-netEarnings", "Net Earnings", netEarnings)}
           </>
         )}
-
-        {stepper.isLast && (
-          <div className="sm:col-span-12">
-            <ReviewList
-              onEdit={stepper.go}
-              groups={[
-                {
-                  title: "Employee",
-                  step: 0,
-                  items: [
-                    { label: "Date", value: payslipDate },
-                    { label: "User", value: userOptions.find((option) => option.value === selectedUser)?.label ?? "" },
-                    ...reviewItems(basicFields),
-                  ],
-                },
-                { title: "Bank and professional details", step: 1, items: reviewItems(bankFields) },
-                {
-                  title: "Salary and deductions",
-                  step: 2,
-                  items: [
-                    ...reviewItems(otherFields),
-                    { label: "Total Earnings", value: totalEarnings == null ? "" : String(totalEarnings) },
-                    { label: "Total Deductions", value: totalDeductions == null ? "" : String(totalDeductions) },
-                    { label: "Net Earnings", value: netEarnings == null ? "" : String(netEarnings) },
-                  ],
-                },
-              ]}
-            />
-          </div>
-        )}
-      </div>
-      <StepperFooter
-        stepper={stepper}
-        onCancel={onCancel}
-        submitting={submitting}
-        className="mt-auto "
-      />
-     </div>
-      {/* Legacy "Submit" and "Cancel"; Cancel closes instead of reloading (ledger #40) */}
-      
-    </form>
+          </FormGrid>
+        </FormSection>
+      )}
+      {stepper.isLast && (
+        <ReviewList
+          onEdit={stepper.go}
+          groups={[
+            {
+              title: "Employee",
+              step: 0,
+              items: [
+                { label: "Date", value: payslipDate },
+                { label: "User", value: userOptions.find((option) => option.value === selectedUser)?.label ?? "" },
+                ...reviewItems(basicFields),
+              ],
+            },
+            { title: "Bank and professional details", step: 1, items: reviewItems(bankFields) },
+            {
+              title: "Salary and deductions",
+              step: 2,
+              items: [
+                ...reviewItems(otherFields),
+                { label: "Total Earnings", value: totalEarnings == null ? "" : String(totalEarnings) },
+                { label: "Total Deductions", value: totalDeductions == null ? "" : String(totalDeductions) },
+                { label: "Net Earnings", value: netEarnings == null ? "" : String(netEarnings) },
+              ],
+            },
+          ]}
+        />
+      )}
+    </StepperForm>
   );
 }

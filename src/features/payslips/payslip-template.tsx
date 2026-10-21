@@ -3,6 +3,7 @@ import { forwardRef } from "react";
 import { Globe, Mail, Smartphone } from "lucide-react";
 
 import { formatMonth } from "@/lib/dates";
+import { workingShiftOf } from "@/lib/shift";
 import type { Payslip, PayslipUser } from "./types";
 
 type PayslipTemplateProps = {
@@ -69,7 +70,7 @@ export const PayslipTemplate = forwardRef<HTMLDivElement, PayslipTemplateProps>(
                   <b className={label}> <b>Employee ID: </b> </b>{ employee?.userCode } <br/>
                   <b className={label}><b>Designation:</b></b> { nameOf(employee?.designation) } <br/>
                   <b className={label}><b>Location: </b></b> { nameOf(employee?.workLocation) } <br/>
-                  <b className={label}><b>Shift: </b></b> { employee?.workingShift } </p>
+                  <b className={label}><b>Shift: </b></b> { workingShiftOf(employee?.workingShift) } </p>
               </div>
               <div className="text-left">
                 <div>

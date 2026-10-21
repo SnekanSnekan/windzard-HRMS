@@ -1,6 +1,6 @@
 /**
  * Demo data for /sales-tasks (module 9). Messages copied from
- * src/app/api/sales-tasks/route.js and [salesTaskId]/route.js.
+ * src/app/api/sales-tasks/route.ts and [salesTaskId]/route.ts.
  */
 import { defineMockCollection, defineMockRoute, mockDocs, type MockDoc } from "../server";
 

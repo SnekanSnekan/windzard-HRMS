@@ -17,6 +17,8 @@ type LetterDialogProps = {
   placement: "inset" | "full-bleed";
   /** The letter; every element marked `data-letter-page` becomes one PDF page */
   children: ReactNode;
+  /** called once a copy has actually been issued (downloaded or printed) */
+  onIssued?: () => void;
 };
 
 /**
@@ -24,7 +26,7 @@ type LetterDialogProps = {
  * Print is an onClick that prints only the letter (ledger #38: the old
  * `javascript:` links and the internship's dead Print link are fixed).
  */
-export function LetterDialog({ open, onOpenChange, title, placement, children }: LetterDialogProps) {
+export function LetterDialog({ open, onOpenChange, title, placement, children, onIssued }: LetterDialogProps) {
   const documentRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
 
@@ -34,6 +36,7 @@ export function LetterDialog({ open, onOpenChange, title, placement, children }:
     setDownloading(true);
     try {
       await downloadLetterPdf([...root.querySelectorAll<HTMLElement>("[data-letter-page]")], placement);
+      onIssued?.();
     } catch (error) {
       notify.error(error);
     } finally {
@@ -56,17 +59,26 @@ export function LetterDialog({ open, onOpenChange, title, placement, children }:
             {!downloading && <Download size={15} />}
             Download
           </Button>
-          <Button variant="primary" onClick={() => documentRef.current && printElement(documentRef.current)}>
+          <Button
+            variant="primary"
+            // the letterhead and the contact bar bleed to the paper edge, so the
+            // sheet takes no margin of its own (the letter supplies its padding)
+            onClick={() => {
+              if (!documentRef.current) return;
+              printElement(documentRef.current, "@page{size:A4;margin:0}body{background:#fff;margin:0}");
+              onIssued?.();
+            }}
+          >
             <Printer size={15} />
             Print
           </Button>
         </>
       }
     >
-      {/* The letter keeps its legacy 850px width (same PDF on every screen); phones scroll it sideways */}
+      {/* The sheet is a real A4 (794px at 96dpi), so preview, print and the PDF
+          all show the same page; narrow screens scroll it sideways. */}
       <div className="-mx-6 overflow-x-auto">
-        <div ref={documentRef} className="mx-auto w-[850px] print:w-auto">
-          <style>{"@page { size: A4; }"}</style>
+        <div ref={documentRef} className="mx-auto w-[794px] print:w-auto">
           {children}
         </div>
       </div>

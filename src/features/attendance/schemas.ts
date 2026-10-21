@@ -24,12 +24,18 @@ const punchTime = z.string({ error: "A punch time is required" }).trim().min(1, 
 const punches = Object.fromEntries(PUNCH_FIELDS.map((field) => [field, punchTime.optional()])) as Record<PunchField, z.ZodOptional<typeof punchTime>>;
 const flags = Object.fromEntries(PUNCH_FIELDS.map((field) => [punchFlag(field), z.boolean().optional()]));
 
-/** POST /api/attendance — Office In creates the day's record */
+/**
+ * POST /api/attendance — Office In opens the day's record.
+ *
+ * `user`, `date` and `officeIn` are accepted so the existing client keeps
+ * working, but the route ignores them: the owner comes from the session and
+ * the time from the server clock in the business zone. Nothing is required,
+ * because a bare `{}` is now a valid "punch me in".
+ */
 export const attendanceCreateSchema = z.object({
-  /** ignored for employees: the server always uses the signed-in user */
   user: objectId.optional(),
   date: punchTime.optional(),
-  officeIn: punchTime,
+  officeIn: punchTime.optional(),
   status: z.string().trim().max(32).optional(),
   ipAddress: z.string().trim().max(64).optional(),
   ...flags,

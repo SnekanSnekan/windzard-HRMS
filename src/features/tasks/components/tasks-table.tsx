@@ -17,7 +17,9 @@ import {
   type Updater,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown } from "lucide-react";
+import { fileLabel } from "@/lib/uploads";
 import { Checkbox } from "@/ui/checkbox";
+import { isRealFile, useFilePreview } from "@/ui/file-dialog";
 import { cn } from "@/lib/cn";
 import { formatDateTime } from "@/lib/dates";
 import { formatDayMonthYear } from "../api";
@@ -46,8 +48,20 @@ const time = (value: string | null | undefined) => {
   return Number.isNaN(parsed) ? undefined : parsed;
 };
 
-/** tasks/page.js "File" column: one icon by file type, a manual-task icon, or a folder */
+/**
+ * tasks/page.js "File" column: one icon by file type, a manual-task icon, or a
+ * folder. Which icon is drawn is unchanged, legacy truthiness included: most
+ * rows store `manualTask` as the *string* "false", so they draw the manual
+ * icon.
+ *
+ * The icon now opens the file in a preview dialog (with Download) instead of
+ * sending the tab to the storage URL. Whether it is clickable depends only on
+ * there being a file: 24 of the seeded 25 tasks store the placeholder "Nil"
+ * where a URL belongs, and those used to render `<a href="Nil" download>`,
+ * which navigated to a 404.
+ */
 function FileIcon({ task }: { task: Task }) {
+  const preview = useFilePreview();
   const files = task.files ?? "";
   const extension = files.split("?")[0].split(".").pop() ?? "";
   const src = task.manualTask
@@ -59,10 +73,27 @@ function FileIcon({ task }: { task: Task }) {
         : ["jpg", "jpeg", "png", "gif", "webp", "avif"].includes(extension)
           ? "/uploads/images.png"
           : "/uploads/folder.png";
+  const icon = <Image src={src} alt="Folder Logo" width={32} height={32} />;
+
+  if (!isRealFile(files)) {
+    return <span className="inline-flex opacity-60">{icon}</span>;
+  }
   return (
-    <a href={files} target="_blank" rel="noopener noreferrer" download className="inline-flex rounded-lg hover:ring-2 hover:ring-brand-100">
-      <Image src={src} alt="Folder Logo" width={32} height={32} />
-    </a>
+    <>
+      <button
+        type="button"
+        title={fileLabel(files, 0)}
+        aria-label={`Open ${fileLabel(files, 0)}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          preview.open(files);
+        }}
+        className="inline-flex rounded-lg hover:ring-2 hover:ring-brand-100"
+      >
+        {icon}
+      </button>
+      {preview.dialog}
+    </>
   );
 }
 

@@ -32,6 +32,14 @@ export const messages = {
     deleteOk: "User deleted successfully",
   },
 
+  letters: {
+    templateOk: "Letter template fetched successfully",
+    templateSaved: "Letter template saved successfully",
+    historyOk: "Letter template history fetched successfully",
+    snapshotsOk: "Issued letters fetched successfully",
+    snapshotSaved: "Letter saved successfully",
+  },
+
   attendance: {
     listOk: "All attendances fetched successfully",
     createOk: "attendance created successfully",
@@ -42,6 +50,8 @@ export const messages = {
     todayOk: "Today's attendances fetched successfully",
     todayForUserOk: "Today's Attendance Fetched Successfully",
     notFound: "No attendance found",
+    alreadyIn: "You have already punched Office In for today",
+    alreadyOut: "Today's attendance is already closed",
   },
 
   /** §8: the raw database error text is never returned; these replace it. */

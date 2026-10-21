@@ -5,7 +5,8 @@ import { useStore } from "@tanstack/react-form";
 
 import { toDateInput } from "@/lib/dates";
 import type { FieldConfig } from "@/features/resources/types";
-import { ReviewList, StepperFooter, StepperNav, useStepper, type StepDef } from "@/ui/stepper";
+import { ReviewList, useStepper, type StepDef } from "@/ui/stepper";
+import { FormGrid, FormSection, StepperForm } from "@/ui/stepper-form";
 import { ReviewValue } from "@/features/resources/review-value";
 import {
   LetterField,
@@ -54,6 +55,15 @@ const fields = {
     options: { endpoint: "/api/departments", value: (doc) => doc._id, label: (doc) => String(doc.name ?? "") },
   },
   institutionName: { name: "institutionName", label: " Institution name", kind: "text", span: 3 },
+  // what the joining letter prints; left blank it falls back to the user's
+  // Earning Per Month total, which is what the letter used to do on its own
+  stipend: {
+    name: "stipend",
+    label: "Monthly Stipend",
+    kind: "amount",
+    span: 3,
+    hint: "Leave blank to use the intern's Earning Per Month total",
+  },
   // was <Input type="number">; a roll number is a code (FFR)
   registerNumber: { name: "registerNumber", label: " Register Number", kind: "code", span: 3 },
   internshipLetterType: {
@@ -96,6 +106,7 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
     fields.department,
     fields.institutionName,
     fields.registerNumber,
+    fields.stipend,
     fields.internshipLetterType,
     fields.signedBy,
   ];
@@ -107,6 +118,7 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
       remarks: record?.remarks ?? "",
       workingFor: record?.workingFor ?? "",
       department: refId(record?.department),
+      stipend: String(record?.stipend ?? ""),
       institutionName: record?.institutionName ?? "",
       registerNumber: record?.registerNumber ?? "",
       internshipLetterType: record?.internshipLetterType ?? "",
@@ -126,6 +138,7 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
         workingFor: values.workingFor,
         institutionName: values.institutionName,
         registerNumber: values.registerNumber,
+        stipend: values.stipend,
         internshipLetterType: values.internshipLetterType,
         user: refOrUndefined(values.user),
         signedBy: refOrUndefined(values.signedBy),
@@ -162,7 +175,7 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
   const values = useStore(form.store, (state) => state.values);
   const STEP_FIELDS = [
     ["user", "completionDate", "remarks"],
-    ["workingFor", "department", "institutionName", "registerNumber", "internshipLetterType", "signedBy"],
+    ["workingFor", "department", "institutionName", "registerNumber", "stipend", "internshipLetterType", "signedBy"],
   ];
   const next = async () => {
     if (await validateStep(form, STEP_FIELDS[stepper.index])) stepper.next();
@@ -170,19 +183,21 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
   const reviewField = (config: FieldConfig) => ({ label: config.label, value: <ReviewValue field={config} value={values[config.name]} /> });
 
   return (
-    <form
-      noValidate
+    <StepperForm
+      steps={STEPS}
+      stepper={stepper}
+      onCancel={onCancel}
+      submitting={submitting}
       onSubmit={(event) => {
         event.preventDefault();
         // Enter or Next moves on; only the review step submits
         if (stepper.isLast) void form.handleSubmit();
         else void next();
       }}
-      className="flex flex-col gap-5"
     >
-      <StepperNav steps={STEPS} stepper={stepper} />
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+      {!stepper.isLast && (
+        <FormSection id="letter-step">
+          <FormGrid>
         {stepper.index === 0 && (
           <>
             {mode === "create" && <p className="text-[13px] text-ink-2 sm:col-span-12">Date</p>}
@@ -210,48 +225,46 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
             <LetterField form={form} field={fields.department} />
             <LetterField form={form} field={fields.institutionName} />
             <LetterField form={form} field={fields.registerNumber} />
+            <LetterField form={form} field={fields.stipend} />
 
             <LetterField form={form} field={fields.internshipLetterType} />
             <LetterField form={form} field={fields.signedBy} />
           </>
         )}
-
-        {stepper.isLast && (
-          <div className="sm:col-span-12">
-            <ReviewList
-              onEdit={stepper.go}
-              groups={[
-                {
-                  title: "Intern details",
-                  step: 0,
-                  items: [
-                    reviewField(fields.user),
-                    { label: "Name", value: [user?.firstName, user?.lastName].filter(Boolean).join(" ") },
-                    { label: "Email", value: user?.email ?? "" },
-                    reviewField(fields.completionDate),
-                    reviewField(fields.remarks),
-                  ],
-                },
-                {
-                  title: "Other details",
-                  step: 1,
-                  items: [
-                    reviewField(workingFor(mode)),
-                    reviewField(fields.department),
-                    reviewField(fields.institutionName),
-                    reviewField(fields.registerNumber),
-                    reviewField(fields.internshipLetterType),
-                    reviewField(fields.signedBy),
-                  ],
-                },
-              ]}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* Legacy "Submit" / "Cancel"; Cancel closes instead of reloading (ledger #40) */}
-      <StepperFooter stepper={stepper} onCancel={onCancel} submitting={submitting} />
-    </form>
+          </FormGrid>
+        </FormSection>
+      )}
+      {stepper.isLast && (
+        <ReviewList
+          onEdit={stepper.go}
+          groups={[
+            {
+              title: "Intern details",
+              step: 0,
+              items: [
+                reviewField(fields.user),
+                { label: "Name", value: [user?.firstName, user?.lastName].filter(Boolean).join(" ") },
+                { label: "Email", value: user?.email ?? "" },
+                reviewField(fields.completionDate),
+                reviewField(fields.remarks),
+              ],
+            },
+            {
+              title: "Other details",
+              step: 1,
+              items: [
+                reviewField(workingFor(mode)),
+                reviewField(fields.department),
+                reviewField(fields.institutionName),
+                reviewField(fields.registerNumber),
+                reviewField(fields.stipend),
+                reviewField(fields.internshipLetterType),
+                reviewField(fields.signedBy),
+              ],
+            },
+          ]}
+        />
+      )}
+    </StepperForm>
   );
 }

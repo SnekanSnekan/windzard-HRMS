@@ -332,25 +332,104 @@ await seed("payslips", ["user", "payslipDateAndTime"], everyone.slice(0, 5).flat
   }))
 ));
 
+// letterType holds the form's option value ("Offer" / "Relieving"), which is what
+// the View button and the letter viewers match on. The other two rows are types
+// the app has no letter for, so they deliberately get no View button.
 await seed("employeeletters", ["user", "letterType"], [
   { user: employeeId, letterType: "Experience Letter", signedBy: adminId, relievedDate: "nil", reason: "Requested for a loan application" },
-  { user: staffIds[0], letterType: "Relieving Letter", signedBy: adminId, relievedDate: "2026-09-30", reason: "Resigned" },
-  { user: staffIds[1], letterType: "Offer Letter", signedBy: adminId, relievedDate: "nil", reason: "New joiner" },
+  { user: staffIds[0], letterType: "Relieving", signedBy: adminId, relievedDate: "2026-09-30", reason: "Resigned" },
+  { user: staffIds[1], letterType: "Offer", signedBy: adminId, relievedDate: "nil", reason: "New joiner" },
   { user: staffIds[2], letterType: "Address Proof", signedBy: adminId, relievedDate: "nil", reason: "Bank account opening" },
 ]);
 
 await seed("internships", ["user", "registerNumber"], [
   {
-    user: staffIds[3], workingFor: "Engineering", internshipLetterType: "Joining Letter",
+    user: staffIds[3], workingFor: "Engineering", internshipLetterType: "joining",
     institutionName: "Anna University", registerNumber: "AU2026001",
     completionDate: new Date(now.getFullYear(), now.getMonth() + 2, 15),
     department: departments["Human Resources"], remarks: "Six month internship", signedBy: adminId,
   },
   {
-    user: staffIds[4], workingFor: "Marketing", internshipLetterType: "Completion Letter",
+    user: staffIds[4], workingFor: "Marketing", internshipLetterType: "completion",
     institutionName: "PSG College of Technology", registerNumber: "PSG2026014",
     completionDate: new Date(now.getFullYear(), now.getMonth() - 1, 28),
     department: departments["Marketing"], remarks: "Completed", signedBy: adminId,
+  },
+]);
+
+/*
+ * The letter templates, version 1.
+ *
+ * The internship wording is transcribed from the issued letters; an admin edit
+ * stores version 2 and leaves this one readable, so letters already handed out
+ * can still be reproduced. The offer and relieving letters keep their wording
+ * in their components, so their template carries only the title and the
+ * letterhead design.
+ */
+await seed("lettertemplates", ["key", "version"], [
+  {
+    key: "internship-joining",
+    version: 1,
+    isCurrent: true,
+    design: "wave",
+    updatedBy: adminId,
+    title: "SUB: INTERNSHIP OFFER OF APPOINTMENT",
+    body: [
+      "Dear {{name}} **[Roll No:  {{registerNumber}} ]** ,",
+      "We are pleased to offer you the position of **{{department}}** for 3 months at **{{company}}, Chennai Branch,** we believe your skills and experience are suitable to work in our organization.",
+      "1.Your commencement of employment will be effective with  **{{company}}** from **{{joinedDate}}.**",
+      "2.The working days will be started from Monday to Saturday. The working hours would be Full-Time.",
+      "3. Your monthly stipend will be **Rs.{{stipend}}/- per month,** you will receive a variable number of incentives based on your performance. After the completion of your target.",
+      "4. The certificates and the documents produced by you will be subjected to verifications and in case of any discrepancies found during the scrutiny of the documents, the offer extended by the Company shall stand automatically withdrawn.",
+      "We welcome you and we are confident that you will contribute in building **{{company}}** into a world-class organization.",
+      "**For {{company}}**",
+    ],
+  },
+  {
+    key: "internship-completion",
+    version: 1,
+    isCurrent: true,
+    design: "wave",
+    updatedBy: adminId,
+    title: "SUB: INTERNSHIP COMPLETION LETTER",
+    body: [
+      "We are glad to inform you that **{{name}}** of from **{{institution}}**, with Register Number: **{{registerNumber}}**, has successfully completed his internship at **{{company}}** from **{{joinedDate}} to {{completionDate}}.**",
+      "During his internship, he was exposed to the various activities under the **{{department}}** ,",
+      "We found him extremely inquisitive and hard working. He was very much interested to learn the functions of our core division and willing to put his efforts and get into the depth of the subject to understand it better.",
+      "His association with us was very fruitful and we wish him all the best in his future endeavours.",
+      "**For {{company}}**",
+    ],
+  },
+  {
+    key: "employee-offer",
+    version: 1,
+    isCurrent: true,
+    design: "wave",
+    updatedBy: adminId,
+    title: "Subject: {{letterType}} Letter",
+    body: [
+      "Dear ** {{firstName}} {{lastName}},**",
+      "We are pleased to offer you the position of **{{designation}}** at Windzard Technologies Private Limited,**{{location}}**, we believe your skills and experience are suitable to work in our organization",
+      "1. Your commencement of employment will be effective with windzard technologies private limited from **{{joinedDate}} **",
+      "Your monthly salary will be **Rs.₹{{salary}}/- per month**, you will receive a variable amount of incentives based on your performance. After the completion of the probationary period, you will be eligible for the leave as per the companies’ policies",
+      "2. The working days will be started from **Monday to Friday and monthly two Saturday as a holiday**. The working hours would be **10 am to 7 pm total of 9 hours including 45 minutes of break.**",
+      "3. The certificates and the documents produced by you will be **subjected to verifications **and in case of any discrepancies found during the scrutiny of the documents, the offer extended by the Company shall stand automatically withdrawn.",
+      "4. The certificates and the documents produced by you will be subjected to verifications and in case of any discrepancies found during the scrutiny of the documents, the offer extended by the Company shall stand automatically withdrawn.",
+      "We welcome you and we are confident that you will contribute in building Windzard Technologies Private Limited into a world-class organization.\n** Best Wishes,**",
+    ],
+  },
+  {
+    key: "employee-relieving",
+    version: 1,
+    isCurrent: true,
+    design: "wave",
+    updatedBy: adminId,
+    title: "To Whomsoever It May Concern ",
+    body: [
+      "This is Certify that **{{title}}.{{firstName}} {{lastName}}** was designated as \" **{{designation}}** \" with Windzard Ecommerce Private Limited ** {{joinedDate}} Till {{relievedDate}} **",
+      "We thank you for your services to this company and wish you the best of luck in all your future endeavors",
+      " **Best Wishes,** ",
+    ],
   },
 ]);
 

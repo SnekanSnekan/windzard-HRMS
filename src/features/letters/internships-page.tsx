@@ -5,10 +5,9 @@ import { ExternalLink } from "lucide-react";
 import { Button } from "@/ui/button";
 import type { TableColumn } from "@/ui/data-table";
 import { InternshipForm } from "./internship-form";
-import { InternshipLetter } from "./internship-letter";
-import { LetterDialog } from "./letter-dialog";
+import { InternshipLetterView } from "./internship-letter-view";
 import { LettersPage } from "./letters-page";
-import { ymd, type Internship } from "./lib";
+import { letterKind, ymd, type Internship } from "./lib";
 
 /* Column titles verbatim from internships/page.js (" Name" has a leading space) */
 const columns: TableColumn<Internship>[] = [
@@ -24,13 +23,19 @@ const columns: TableColumn<Internship>[] = [
 
 /** Dialog titles from the LETTER TYPE option labels */
 const letterTitle = (type?: string) =>
-  type === "joining" ? "Joining Letter" : type === "completion" ? "Completion  Letter" : "Internship Letter";
+  letterKind(type) === "joining"
+    ? "Joining Letter"
+    : letterKind(type) === "completion"
+      ? "Completion  Letter"
+      : "Internship Letter";
 
 export function InternshipsPage() {
   return (
     <LettersPage<Internship>
       endpoint="/api/internships"
       title="Internships"
+      // Add / Edit open as full pages, like Add User
+      editorRoute="/internships"
       modalTitle={{ create: "Create Intership Letter", update: "Update Intership Letter" }}
       columns={columns}
       Form={InternshipForm}
@@ -48,9 +53,12 @@ export function InternshipsPage() {
       )}
       viewer={(record, open, onOpenChange) =>
         record && (
-          <LetterDialog open={open} onOpenChange={onOpenChange} title={letterTitle(record.internshipLetterType)} placement="full-bleed">
-            <InternshipLetter record={record} />
-          </LetterDialog>
+          <InternshipLetterView
+            record={record}
+            open={open}
+            onOpenChange={onOpenChange}
+            title={letterTitle(record.internshipLetterType)}
+          />
         )
       }
     />

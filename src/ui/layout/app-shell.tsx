@@ -21,9 +21,75 @@ import { useLogout } from "@/features/session/use-logout";
 import { useSessionUser } from "@/queries/dashboard";
 import { useUIStore } from "@/stores/ui-store";
 import { Avatar } from "@/ui/avatar";
+import { Button } from "@/ui/button";
+import { Dialog } from "@/ui/dialog";
 import { accountLinks, adminNavigation, employeeNavigation, utilityNavigation, type NavGroup } from "./navigation";
 
 const isAccountPath = (pathname: string) => pathname === "/settings" || pathname === "/profile";
+
+/**
+ * Signing out asks first, from the rail icon and from the account menu alike.
+ *
+ * It is a Dialog rather than the Popover-based Confirm because one of the two
+ * triggers lives inside a dropdown menu, which closes (and unmounts a popover
+ * anchored to it) the moment the item is chosen.
+ *
+ * Cancel leaves the session untouched. Only a logout the server confirmed
+ * navigates away; a failure keeps the dialog open with the error. Attendance
+ * is never touched either way.
+ */
+function useLogoutConfirm() {
+  const logout = useLogout();
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const confirm = async () => {
+    setPending(true);
+    setError(undefined);
+    try {
+      await logout();
+      setOpen(false);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not log out. Please try again.");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const ask = () => {
+    setError(undefined);
+    setOpen(true);
+  };
+
+  const dialog = (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !pending && setOpen(next)}
+      title="Log out?"
+      description="You will need to sign in again to get back in."
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
+            Cancel
+          </Button>
+          <Button variant="primary" loading={pending} onClick={confirm}>
+            Log out
+          </Button>
+        </>
+      }
+    >
+      <p className="text-[13px] text-ink-2">Your attendance for today is not affected.</p>
+      {error && (
+        <p role="alert" className="mt-2 text-[13px] text-brand">
+          {error}
+        </p>
+      )}
+    </Dialog>
+  );
+
+  return { ask, dialog };
+}
 
 
 const isNavActive = (href: string, pathname: string) =>
@@ -221,7 +287,7 @@ function TopBar({ groups }: { groups: NavGroup[] }) {
   const router = useRouter();
   const { user } = useSessionUser();
   const openMobileNav = useUIStore((state) => state.openMobileNav);
-  const logout = useLogout();
+  const { ask: askLogout, dialog: logoutDialog } = useLogoutConfirm();
   const [query, setQuery] = useState("");
 
   const links = [...groups.flatMap((group) => group.links), ...accountLinks];
@@ -307,7 +373,7 @@ function TopBar({ groups }: { groups: NavGroup[] }) {
               <Settings /> Settings
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={logout} className="py-1.5 text-[13px]">
+            <DropdownMenuItem variant="destructive" onClick={askLogout} className="py-1.5 text-[13px]">
               <LogOut /> Logout
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -321,6 +387,7 @@ function TopBar({ groups }: { groups: NavGroup[] }) {
           <Plus size={18} />
         </Link>
       </div>
+      {logoutDialog}
     </header>
   );
 }
@@ -333,7 +400,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const closePanel = useUIStore((state) => state.closePanel);
   const isMobileNavOpen = useUIStore((state) => state.isMobileNavOpen);
   const closeMobileNav = useUIStore((state) => state.closeMobileNav);
-  const logout = useLogout();
+  const { ask: askLogout, dialog: logoutDialog } = useLogoutConfirm();
   useApplyProfileOverrides();
   const groups = isAdmin ? adminNavigation : employeeNavigation;
 
@@ -342,7 +409,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex">
         {/* Tablet and desktop: rail always, panel on demand */}
         <aside className="sticky top-0 z-30 hidden h-screen shrink-0 md:flex">
-          <IconRail groups={groups} onLogout={logout} />
+          <IconRail groups={groups} onLogout={askLogout} />
           {isPanelOpen && (
             <>
               {/* Tablet: the panel floats over the content */}
@@ -369,7 +436,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               className="absolute inset-0 bg-ink/30"
             />
             <aside className="wz-slide-in relative flex h-full w-fit bg-canvas shadow-xl">
-              <IconRail groups={groups} onLogout={logout} />
+              <IconRail groups={groups} onLogout={askLogout} />
               <NavPanel groups={groups} onNavigate={closeMobileNav} />
               <button
                 type="button"
@@ -388,6 +455,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <main>{children}</main>
         </div>
       </div>
+      {logoutDialog}
     </div>
   );
 }

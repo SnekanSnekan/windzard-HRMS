@@ -1,0 +1,74 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+
+import { connectDB } from "@/config/dbConfig";
+import Task from "@/models/Task";
+import User from "@/models/User";
+import Client from "@/models/Client";
+import Experience from "@/models/Experience";
+import { HttpError, isAdminType, requireAdmin, requireUser } from "@/server/auth/session";
+import { messages } from "@/server/http/messages";
+import { TASK_POPULATE, buildTaskQuery, taskPaging } from "@/server/services/tasks";
+
+/*
+ * §7 segment quirk kept: GET takes a USER id (that person's tasks), DELETE
+ * takes the task id.
+ */
+void User;
+void Client;
+void Experience;
+
+export async function GET(request: NextRequest, ctx: RouteContext<"/api/tasks/[taskId]">) {
+  try {
+    const { taskId } = await ctx.params;
+
+    await connectDB();
+    const session = await requireUser(request);
+    if (!isAdminType(session.userType) && taskId !== session._id) {
+      return NextResponse.json({ data: null, message: messages.errors.forbidden }, { status: 403 });
+    }
+
+    const { searchParams } = request.nextUrl;
+    const { page, limit, skip } = taskPaging(searchParams);
+    const query = await buildTaskQuery(searchParams, session, { assignedTo: taskId });
+
+    let find = Task.find(query);
+    for (const spec of TASK_POPULATE) find = find.populate(spec);
+
+    const [tasks, totalTasks] = await Promise.all([
+      find.sort({ createdAt: -1 }).skip(skip).limit(limit).exec(),
+      Task.countDocuments(query),
+    ]);
+
+    return NextResponse.json({
+      message: "All Tasks Assigned To You Fetched Successfully",
+      data: tasks,
+      total: totalTasks,
+      page,
+      totalPages: Math.ceil(totalTasks / limit),
+    });
+  } catch (error) {
+    if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+    console.error("employee task list failed:", error);
+    return NextResponse.json({ data: null, message: "Failed to fetch tasks due to an internal error" }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/tasks/[taskId]">) {
+  try {
+    // §7: params is a promise in Next 16; read synchronously this deleted nothing
+    const { taskId } = await ctx.params;
+
+    await connectDB();
+    await requireAdmin(request);
+
+    const deleted = await Task.findByIdAndDelete(taskId);
+    if (!deleted) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
+
+    return NextResponse.json({ message: "Task deleted successfully" });
+  } catch (error) {
+    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    console.error("task delete failed:", error);
+    return NextResponse.json({ message: messages.errors.deleteFailed }, { status: 500 });
+  }
+}

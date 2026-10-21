@@ -91,7 +91,7 @@ const daysAgo = (count: number) => `${new Date(Date.now() - count * day).toISOSt
 
 /* ---------- /api/employee-letters ---------- */
 
-// src/app/api/employee-letters/route.js select lists
+// src/app/api/employee-letters/route.ts select lists
 const letterUserFields =
   "titles firstName lastName email mobileNumber userCode designation workLocation workingShift panNumber pfNumber bankName accountNumber basicSalary hra conveyance telephoneAllowance otherAllowance stipend joinedDate".split(" ");
 
@@ -122,7 +122,7 @@ defineMockCollection("/api/employee-letters", {
 
 /* ---------- /api/internships ---------- */
 
-// src/app/api/internships/route.js: the stray `"` after `stipend` in the select
+// src/app/api/internships/route.ts: the stray `"` after `stipend` in the select
 // drops stipend from the populate, so the joining letter prints Rs.NaN/- (ledger #39).
 const internUserFields =
   "userType userCode titles firstName lastName email workEmail mobileNumber altMobileNumber joinedDate isAdmin isActive role basicSalary hra conveyance telephoneAllowance otherAllowance designation workLocation".split(" ");

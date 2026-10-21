@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 
 import { legacyDeleteConfirm } from "@/features/resources/types";
@@ -28,13 +29,20 @@ type LettersPageProps<T extends Doc> = {
   viewAction: (row: T, open: (row: T) => void) => ReactNode;
   /** the letter viewer for the opened row */
   viewer: (row: T | null, open: boolean, onOpenChange: (open: boolean) => void) => ReactNode;
+  /**
+   * Edit the record on its own page instead of in a modal. Given "/internships",
+   * Add Record goes to /internships/new and Edit to /internships/<id>/edit.
+   * Both letter screens pass it; without it the page falls back to the modal.
+   */
+  editorRoute?: string;
 };
 
 /**
  * List + Add/Edit modal + letter viewer, the shape both letter pages share
  * (ResourcePage cannot host the custom letter forms or the view button).
  */
-export function LettersPage<T extends Doc>({ endpoint, title, modalTitle, columns, Form, viewAction, viewer }: LettersPageProps<T>) {
+export function LettersPage<T extends Doc>({ endpoint, title, modalTitle, columns, Form, viewAction, viewer, editorRoute }: LettersPageProps<T>) {
+  const router = useRouter();
   const { rows, total, isLoading } = useServerList<T>(endpoint);
   const { create, update, remove } = useResourceMutations(endpoint);
   // reset on every Add, so Add after Edit always creates (ledger #37)
@@ -42,6 +50,9 @@ export function LettersPage<T extends Doc>({ endpoint, title, modalTitle, column
   const [view, setView] = useState<{ open: boolean; record: T | null }>({ open: false, record: null });
 
   const close = () => setModal((state) => ({ ...state, open: false }));
+
+  const add = () => (editorRoute ? router.push(`${editorRoute}/new`) : setModal({ open: true, record: null }));
+  const edit = (row: T) => (editorRoute ? router.push(`${editorRoute}/${row._id}/edit`) : setModal({ open: true, record: row }));
 
   const submit = async (body: Record<string, unknown>) => {
     if (modal.record) await update.mutateAsync({ ...body, _id: modal.record._id });
@@ -53,7 +64,7 @@ export function LettersPage<T extends Doc>({ endpoint, title, modalTitle, column
     <Page
       title={title}
       actions={
-        <Button variant="primary" onClick={() => setModal({ open: true, record: null })}>
+        <Button variant="primary" onClick={add}>
           <Plus size={15} />
           Add Record
         </Button>
@@ -67,7 +78,7 @@ export function LettersPage<T extends Doc>({ endpoint, title, modalTitle, column
         server={{ total }}
         actions={(row) => (
           <>
-            <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => setModal({ open: true, record: row })}>
+            <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => edit(row)}>
               <Pencil size={14} />
             </Button>
             {viewAction(row, (record) => setView({ open: true, record }))}
@@ -85,6 +96,7 @@ export function LettersPage<T extends Doc>({ endpoint, title, modalTitle, column
         )}
       />
 
+      {!editorRoute && (
       <Dialog
         open={modal.open}
         onOpenChange={(open) => (open ? null : close())}
@@ -102,6 +114,7 @@ export function LettersPage<T extends Doc>({ endpoint, title, modalTitle, column
           />
         )}
       </Dialog>
+      )}
 
       {viewer(view.record, view.open, (open) => setView((state) => ({ ...state, open })))}
     </Page>

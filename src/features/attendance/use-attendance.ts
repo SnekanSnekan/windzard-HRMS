@@ -63,7 +63,15 @@ export function useAttendanceWrite() {
       notify.success(response.message);
       return refresh();
     },
-    onError: notify.error,
+    /*
+     * A refusal ("already punched in today", "already closed") means this
+     * browser is behind the server, so the register is refetched as well —
+     * otherwise it keeps offering a button the server will not accept.
+     */
+    onError: (error: unknown) => {
+      notify.error(error);
+      return refresh();
+    },
   };
   return {
     create: useMutation({ mutationFn: (body: Record<string, unknown>) => http.post(attendanceEndpoints.all, body), ...handlers }),

@@ -4,7 +4,8 @@ import { useStore } from "@tanstack/react-form";
 
 import { toDateInput } from "@/lib/dates";
 import type { FieldConfig, FormValues } from "@/features/resources/types";
-import { ReviewList, StepperFooter, StepperNav, useStepper, type StepDef } from "@/ui/stepper";
+import { ReviewList, useStepper, type StepDef } from "@/ui/stepper";
+import { FormGrid, FormSection, StepperForm } from "@/ui/stepper-form";
 import { ReviewValue } from "@/features/resources/review-value";
 import {
   LetterField,
@@ -39,6 +40,15 @@ const fields = {
   },
   // ledger #50: required only for a Relieving letter (it used to block Offer letters too)
   relievedDate: { name: "relievedDate", label: "Relieved Date", kind: "date", span: 3 },
+  // what the offer letter prints; left blank it falls back to the employee's
+  // Earning Per Month total, which is what the letter used to do on its own
+  salary: {
+    name: "salary",
+    label: "Monthly Salary",
+    kind: "amount",
+    span: 3,
+    hint: "Leave blank to use the employee's Earning Per Month total",
+  },
   reason: { name: "reason", label: " Remarks", kind: "notes", span: 3 },
   signedBy: userField("signedBy", "Signed By"),
 } satisfies Record<string, FieldConfig>;
@@ -47,6 +57,7 @@ const editable = (values: FormValues): FieldConfig[] => [
   fields.user,
   fields.letterType,
   { ...fields.relievedDate, required: values.letterType === "Relieving" },
+  fields.salary,
   fields.reason,
   fields.signedBy,
 ];
@@ -63,7 +74,7 @@ const STEPS: StepDef[] = [
   { id: "letter", title: "Letter details" },
   { id: "review", title: "Review & submit" },
 ];
-const STEP_FIELDS = [["user", "letterType"], ["relievedDate", "reason", "signedBy"]];
+const STEP_FIELDS = [["user", "letterType"], ["relievedDate", "salary", "reason", "signedBy"]];
 
 export function EmployeeLetterForm({ record, submitting, onSubmit, onCancel }: Props) {
   const stepper = useStepper(STEPS.length);
@@ -73,6 +84,7 @@ export function EmployeeLetterForm({ record, submitting, onSubmit, onCancel }: P
       user: refId(record?.user),
       letterType: record?.letterType ?? "",
       relievedDate: toDateInput(record?.relievedDate),
+      salary: String(record?.salary ?? ""),
       reason: record?.reason ?? "",
       signedBy: refId(record?.signedBy),
     },
@@ -91,6 +103,7 @@ export function EmployeeLetterForm({ record, submitting, onSubmit, onCancel }: P
         role: user?.role,
         userCode: user?.userCode,
         joinedDate: user?.joinedDate,
+        salary: values.salary,
         reason: values.reason,
         user: refOrUndefined(values.user),
         relievedDate: dateOrNull(values.relievedDate),
@@ -111,19 +124,21 @@ export function EmployeeLetterForm({ record, submitting, onSubmit, onCancel }: P
   const reviewField = (config: FieldConfig) => ({ label: config.label, value: <ReviewValue field={config} value={values[config.name]} /> });
 
   return (
-    <form
-      noValidate
+    <StepperForm
+      steps={STEPS}
+      stepper={stepper}
+      onCancel={onCancel}
+      submitting={submitting}
       onSubmit={(event) => {
         event.preventDefault();
         // Enter or Next moves on; only the review step submits
         if (stepper.isLast) void form.handleSubmit();
         else void next();
       }}
-      className="flex flex-col gap-5"
     >
-      <StepperNav steps={STEPS} stepper={stepper} />
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+      {!stepper.isLast && (
+        <FormSection id="letter-step">
+          <FormGrid>
         {stepper.index === 0 && (
           <>
             <p className="text-[13px] text-ink-2 sm:col-span-12">Date</p>
@@ -146,40 +161,37 @@ export function EmployeeLetterForm({ record, submitting, onSubmit, onCancel }: P
         {stepper.index === 1 && (
           <>
             <LetterField form={form} field={{ ...fields.relievedDate, required: relievedRequired }} />
+            <LetterField form={form} field={fields.salary} />
             <LetterField form={form} field={fields.reason} />
             <LetterField form={form} field={fields.signedBy} />
           </>
         )}
-
-        {stepper.isLast && (
-          <div className="sm:col-span-12">
-            <ReviewList
-              onEdit={stepper.go}
-              groups={[
-                {
-                  title: "Employee",
-                  step: 0,
-                  items: [
-                    reviewField(fields.user),
-                    reviewField(fields.letterType),
-                    { label: "Name", value: [user?.firstName, user?.lastName].filter(Boolean).join(" ") },
-                    { label: "Email", value: user?.email ?? "" },
-                    { label: "User Code", value: user?.userCode ?? "" },
-                  ],
-                },
-                {
-                  title: "Letter details",
-                  step: 1,
-                  items: [reviewField(fields.relievedDate), reviewField(fields.reason), reviewField(fields.signedBy)],
-                },
-              ]}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* Legacy "Submit" / "Cancel"; Cancel closes instead of reloading (ledger #40) */}
-      <StepperFooter stepper={stepper} onCancel={onCancel} submitting={submitting} />
-    </form>
+          </FormGrid>
+        </FormSection>
+      )}
+      {stepper.isLast && (
+        <ReviewList
+          onEdit={stepper.go}
+          groups={[
+            {
+              title: "Employee",
+              step: 0,
+              items: [
+                reviewField(fields.user),
+                reviewField(fields.letterType),
+                { label: "Name", value: [user?.firstName, user?.lastName].filter(Boolean).join(" ") },
+                { label: "Email", value: user?.email ?? "" },
+                { label: "User Code", value: user?.userCode ?? "" },
+              ],
+            },
+            {
+              title: "Letter details",
+              step: 1,
+              items: [reviewField(fields.relievedDate), reviewField(fields.salary), reviewField(fields.reason), reviewField(fields.signedBy)],
+            },
+          ]}
+        />
+      )}
+    </StepperForm>
   );
 }

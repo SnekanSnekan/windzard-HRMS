@@ -20,7 +20,7 @@ export type PayslipUser = Doc & {
 };
 
 /**
- * Payslip document (src/models/Payslip.js). `basics`, `hra`, `conveyance`,
+ * Payslip document (src/models/Payslip.ts). `basics`, `hra`, `conveyance`,
  * `telephone` and `otherAllowance` are read by the template but are not in the
  * schema, so they are normally absent (ledger #12, kept).
  */
@@ -44,7 +44,7 @@ export type Payslip = Doc & {
   otherAllowance?: string;
 };
 
-/** Payslip request (src/models/PayslipRequest.js) as the GET routes populate it. */
+/** Payslip request (src/models/PayslipRequest.ts) as the GET routes populate it. */
 export type PayslipRequest = Doc & {
   requestedBy?: PayslipUser | null;
   payslipPeriod?: string | null;

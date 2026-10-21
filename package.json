@@ -28,6 +28,7 @@
     "eslint-config-next": "^14.0.2",
     "firebase": "^10.7.1",
     "html2canvas": "^1.4.1",
+    "html2canvas-pro": "^2.5.2",
     "input-otp": "^1.5.0",
     "jose": "6.2.12",
     "jspdf": "^2.5.1",

@@ -14,7 +14,7 @@ const ymd = (offsetDays: number) => new Date(now + offsetDays * DAY).toISOString
 const file = (name: string) =>
   `https://firebasestorage.googleapis.com/v0/b/windzard-hrms.appspot.com/o/uploads%2F${encodeURIComponent(name)}?alt=media`;
 
-/* Schema defaults (models/Task.js): every free-text field defaults to "Nil" */
+/* Schema defaults (models/Task.ts): every free-text field defaults to "Nil" */
 const NIL_FIELDS = [
   "files", "candidateName", "dob", "candidateBranch", "candidateLastCompany", "candidateEmail", "candidatePhone",
   "candidateAlternatePhone", "candidateLocation", "candidateState", "sourcedFrom", "sourcedFromOthers",
@@ -344,7 +344,7 @@ defineMockRoute("POST", "/api/tasks", ({ body }) => {
   const files = body.files;
   if (!Array.isArray(files)) throw new MockError("Cannot read properties of undefined (reading 'length')", 400);
   const stamp = new Date().toISOString();
-  // one task per uploaded file; no files → nothing is created (route.js)
+  // one task per uploaded file; no files → nothing is created (route.ts)
   const created = (files as string[]).map((url) =>
     withDefaults({
       files: url,

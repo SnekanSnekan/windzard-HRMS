@@ -10,8 +10,28 @@ import { notify } from "@/lib/toast";
 
 export type Doc = { _id: string; createdAt?: string; updatedAt?: string; [key: string]: unknown };
 
-/** Query key = the API path, so every screen reading a list shares one cache entry. */
-export const resourceKey = (endpoint: string) => ["resource", endpoint] as const;
+/**
+ * Query key for an API path: `["resource", path]`, with the search string as a
+ * third segment when the endpoint carries one.
+ *
+ * The split is what makes invalidation work. A server-driven list is keyed by
+ * its *whole* URL — "/api/users?page=1&limit=10" — while a write only knows the
+ * bare endpoint, "/api/users". TanStack matches a key prefix element by
+ * element, so a single `["resource", "/api/users?page=1&limit=10"]` segment can
+ * never be matched by `["resource", "/api/users"]`: after a create, update or
+ * delete the list was left untouched and the row stayed on screen until a
+ * manual refresh. Holding the search apart makes the bare endpoint a real
+ * prefix, so one invalidation reaches every page, filter and sort of that list.
+ *
+ * This mirrors the tasks module, which has always keyed on `["tasks", url]`
+ * and invalidated `["tasks"]`.
+ */
+export const resourceKey = (endpoint: string) => {
+  const split = endpoint.indexOf("?");
+  return split === -1
+    ? (["resource", endpoint] as const)
+    : (["resource", endpoint.slice(0, split), endpoint.slice(split + 1)] as const);
+};
 
 export function useResourceList<T extends Doc = Doc>(endpoint: string, enabled = true) {
   return useQuery({

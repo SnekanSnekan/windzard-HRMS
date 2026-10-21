@@ -151,16 +151,24 @@ export const sections: Section[] = [
     id: "salary",
     heading: "Salary Details :-",
     // the edit form's duplicate Bank Name / Account Number inputs here are dropped (they live in Bank Details)
+    /*
+     * Salary and Earnings are optional, as the legacy edit form had them
+     * (UserEditForm.js:1007-1141 declares these items with no `rules`).
+     * Existing users predate the fields, so requiring them would block every
+     * unrelated edit — a phone-number fix would demand a full salary breakdown.
+     * The format checks still apply to anything actually typed: `fieldSchema`
+     * only skips the pattern when the value is empty.
+     */
     fields: [
-      { name: "grossCtc", label: "Total CTC", kind: "amount", required: true, span: 3 },
-      { name: "grossSalaryPerMonth", label: "Gross Salary(Per Month)", kind: "amount", required: true, span: 3 },
-      { name: "esiNumber", label: "ESI Number", kind: "code", required: true, span: 3 },
-      { name: "esiPercentage", label: "ESI Percentage", kind: "percent", required: true, span: 3 },
+      { name: "grossCtc", label: "Total CTC", kind: "amount", span: 3 },
+      { name: "grossSalaryPerMonth", label: "Gross Salary(Per Month)", kind: "amount", span: 3 },
+      { name: "esiNumber", label: "ESI Number", kind: "code", span: 3 },
+      { name: "esiPercentage", label: "ESI Percentage", kind: "percent", span: 3 },
       // free text: PF account numbers carry "/" separators
-      { name: "pfNumber", label: "PF Number", kind: "text", required: true, span: 3 },
-      { name: "pfPercentage", label: "PF Percentage", kind: "percent", required: true, span: 3 },
-      { name: "tdsPercentage", label: "TDS Percentage", kind: "percent", required: true, span: 3 },
-      { name: "lopPerDay", label: "LOP Per Day", kind: "amount", required: true, span: 3 },
+      { name: "pfNumber", label: "PF Number", kind: "text", span: 3 },
+      { name: "pfPercentage", label: "PF Percentage", kind: "percent", span: 3 },
+      { name: "tdsPercentage", label: "TDS Percentage", kind: "percent", span: 3 },
+      { name: "lopPerDay", label: "LOP Per Day", kind: "amount", span: 3 },
     ],
   },
   {
@@ -178,13 +186,14 @@ export const sections: Section[] = [
   {
     id: "earnings",
     heading: "Earning Per Month Details:-",
+    // optional for the same reason as Salary Details above
     fields: [
-      { name: "basicSalary", label: "Baisc Salary", kind: "amount", required: true, span: 4 },
-      { name: "hra", label: "HRA", kind: "amount", required: true, span: 4 },
-      { name: "conveyance", label: "Conveyance", kind: "amount", required: true, span: 4 },
-      { name: "telephoneAllowance", label: "Telephone Allowance", kind: "amount", required: true, span: 4 },
-      { name: "otherAllowance", label: "Other Allowance", kind: "amount", required: true, span: 4 },
-      { name: "stipend", label: "Stipend", kind: "amount", required: true, span: 4 },
+      { name: "basicSalary", label: "Baisc Salary", kind: "amount", span: 4 },
+      { name: "hra", label: "HRA", kind: "amount", span: 4 },
+      { name: "conveyance", label: "Conveyance", kind: "amount", span: 4 },
+      { name: "telephoneAllowance", label: "Telephone Allowance", kind: "amount", span: 4 },
+      { name: "otherAllowance", label: "Other Allowance", kind: "amount", span: 4 },
+      { name: "stipend", label: "Stipend", kind: "amount", span: 4 },
     ],
   },
   {

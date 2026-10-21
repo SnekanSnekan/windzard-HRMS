@@ -100,7 +100,14 @@ export function LetterField({
       {(field) => {
         const error = errorText(field.state.meta.errors);
         return (
-          <FieldShell id={`field-${config.name}`} label={config.label} required={config.required} error={error} className={spanClass(config.span)}>
+          <FieldShell
+            id={`field-${config.name}`}
+            label={config.label}
+            required={config.required}
+            error={error}
+            hint={config.hint}
+            className={spanClass(config.span)}
+          >
             <FieldControl
               field={config}
               value={field.state.value ?? emptyValue(config)}

@@ -7,6 +7,7 @@ import { Check, ChevronDown, FileText, Loader2, Paperclip, UploadCloud, X } from
 import { cn } from "@/lib/cn";
 import { notify } from "@/lib/toast";
 import { fileLabel, uploadFiles } from "@/lib/uploads";
+import { isRealFile, useFilePreview } from "@/ui/file-dialog";
 import { kinds, type FieldKind } from "@/fields/kinds";
 import { DatePicker } from "@/ui/date-picker";
 
@@ -327,24 +328,34 @@ export function FileField({ id, value, onValueChange, prompt = "Click To Upload 
   );
 }
 
-/** Table cell for stored file URLs (legacy "Files" column: one icon per file). */
+/**
+ * Table cell for stored file URLs (legacy "Files" column: one icon per file).
+ * An icon opens the file in a preview dialog, which carries the Download
+ * button; rows holding a legacy placeholder instead of a URL show "-", since
+ * there is no file there to open.
+ */
 export function FileLinks({ files }: { files?: string[] | null }) {
-  if (!files?.length) return <span className="text-subtle">-</span>;
+  const preview = useFilePreview();
+  const real = (files ?? []).filter(isRealFile);
+  if (real.length === 0) return <span className="text-subtle">-</span>;
   return (
-    <span className="flex flex-wrap gap-1">
-      {files.map((url, index) => (
-        <a
+    <span className="flex flex-wrap items-center gap-1">
+      {real.map((url, index) => (
+        <button
           key={`${url}-${index}`}
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          download
+          type="button"
           title={fileLabel(url, index)}
+          aria-label={`Open ${fileLabel(url, index)}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            preview.open(url);
+          }}
           className="flex size-7 items-center justify-center rounded-full bg-well text-ink-2 hover:bg-brand-50 hover:text-brand"
         >
           <FileText size={13} />
-        </a>
+        </button>
       ))}
+      {preview.dialog}
     </span>
   );
 }

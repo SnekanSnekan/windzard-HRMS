@@ -111,7 +111,9 @@ export function TasksPage() {
                 okText="OK"
                 cancelText="Cancel"
                 onConfirm={async () => {
-                  await removeMany.mutateAsync(selectedIds).catch(() => undefined);
+                  // Confirm reports the failure and keeps itself open; the
+                  // selection survives so the delete can be retried
+                  await removeMany.mutateAsync(selectedIds);
                   clearSelection();
                 }}
               >
@@ -169,7 +171,7 @@ export function TasksPage() {
                 title={legacyDeleteConfirm.title}
                 okText={legacyDeleteConfirm.okText}
                 cancelText={legacyDeleteConfirm.cancelText}
-                onConfirm={() => remove.mutateAsync(task._id).catch(() => undefined)}
+                onConfirm={() => remove.mutateAsync(task._id)}
               >
                 <Button size="icon-sm" variant="danger" aria-label="Delete" title="Delete">
                   <Trash2 size={14} />

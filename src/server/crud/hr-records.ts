@@ -1,7 +1,9 @@
 import { z } from "zod";
 
+import City from "@/models/City";
 import Client from "@/models/Client";
 import Department from "@/models/Department";
+import Designation from "@/models/Designation";
 import EmployeeLetter from "@/models/EmployeeLetter";
 import Internship from "@/models/Internship";
 import LeaveRequest from "@/models/LeaveRequest";
@@ -27,6 +29,8 @@ import type { ResourceRouteConfig } from "./resource-route";
  * `.populate()` can resolve the refs in a fresh process.
  */
 void Department;
+void Designation;
+void City;
 void Client;
 void SaleStatus;
 void User;
@@ -82,6 +86,8 @@ export const employeeLetterSchema = z.object({
   letterType: str(120),
   signedBy: ref,
   relievedDate: dateish,
+  /** printed as the monthly salary; blank falls back to the user's earnings */
+  salary: str(32),
   reason: str(2000),
 });
 
@@ -93,6 +99,8 @@ export const internshipSchema = z.object({
   registerNumber: str(64),
   completionDate: dateish,
   department: ref,
+  /** printed as the monthly stipend; blank falls back to the user's earnings */
+  stipend: str(32),
   remarks: str(2000),
   signedBy: ref,
 });
@@ -111,7 +119,13 @@ export const salesTaskSchema = z.object({
 
 const REQUESTED_BY = "firstName lastName email";
 const PAYSLIP_USER =
-  "firstName lastName email  mobileNumber userCode designation workLocation shift panNumber pfNumber bankName accountNumber ";
+  "firstName lastName email  mobileNumber userCode designation workLocation shift workingShift panNumber pfNumber bankName accountNumber ";
+/* the payslip prints the employee's Designation and Location by name, and both
+   are refs on the User document (to Designation and City) */
+const PAYSLIP_REFS: Array<[string, string?]> = [
+  ["designation", "name"],
+  ["workLocation", "name"],
+];
 
 export const hrRecords = {
   leaveRequests: {
@@ -146,7 +160,7 @@ export const hrRecords = {
     label: "payslip-requests",
     schema: payslipRequestSchema,
     populate: [
-      ["requestedBy", PAYSLIP_USER],
+      ["requestedBy", PAYSLIP_USER, PAYSLIP_REFS],
       ["approvedBy", "firstName lastName email  mobileNumber userCode"],
       ["payslip"],
     ],
@@ -174,7 +188,8 @@ export const hrRecords = {
     populate: [
       [
         "user",
-        " userType userCode titles firstName lastName email workEmail mobileNumber altMobileNumber isAdmin isActive role userCode designation workLocation shift panNumber pfNumber bankName accountNumber",
+        " userType userCode titles firstName lastName email workEmail mobileNumber altMobileNumber isAdmin isActive role userCode designation workLocation shift workingShift panNumber pfNumber bankName accountNumber",
+        PAYSLIP_REFS,
       ],
     ],
     searchFields: ["status", "netEarnings"],
@@ -195,8 +210,19 @@ export const hrRecords = {
     populate: [
       [
         "user",
-        "userType userCode titles firstName lastName email workEmail location mobileNumber altMobileNumber isAdmin isActive role",
+        /* the earnings parts are selected because the offer letter adds them up
+           when no salary is typed on the letter itself; designation, work
+           location, shift and joined date are what the offer and relieving
+           letters print above the body */
+        "userType userCode titles firstName lastName email workEmail location mobileNumber altMobileNumber isAdmin isActive role basicSalary hra conveyance telephoneAllowance otherAllowance stipend designation workLocation workingShift joinedDate",
+        /* both are refs: the letters print their names, not their ids */
+        [
+          ["designation", "name"],
+          ["workLocation", "name"],
+        ],
       ],
+      /* the signature block prints the signer's name and designation */
+      ["signedBy", `${REQUESTED_BY} designation`, [["designation", "name"]]],
     ],
     searchFields: ["letterType", "reason"],
     sortFields: { letterType: "letterType", relievedDate: "relievedDate" },

@@ -6,11 +6,9 @@ import { formatDateTime } from "@/lib/dates";
 import { Button } from "@/ui/button";
 import type { TableColumn } from "@/ui/data-table";
 import { EmployeeLetterForm } from "./employee-letter-form";
-import { LetterDialog } from "./letter-dialog";
+import { EmployeeLetterView } from "./employee-letter-view";
 import { LettersPage } from "./letters-page";
 import { isOfferLetter, isRelievingLetter, type EmployeeLetter } from "./lib";
-import { OfferLetter } from "./offer-letter";
-import { RelievingLetter } from "./relieving-letter";
 
 /* Column titles verbatim from employee-letters/page.js (" Name" has a leading space) */
 const columns: TableColumn<EmployeeLetter>[] = [
@@ -30,6 +28,8 @@ export function EmployeeLettersPage() {
     <LettersPage<EmployeeLetter>
       endpoint="/api/employee-letters"
       title="Employee Letters"
+      // Add / Edit open as full pages, like Add Internship and Add User
+      editorRoute="/employee-letters"
       modalTitle={{ create: "Create Employee Letter", update: "Update Employee Letter" }}
       columns={columns}
       Form={EmployeeLetterForm}
@@ -48,16 +48,7 @@ export function EmployeeLettersPage() {
         ) : null
       }
       viewer={(record, open, onOpenChange) =>
-        record && (
-          <LetterDialog
-            open={open}
-            onOpenChange={onOpenChange}
-            title={isOfferLetter(record.letterType) ? "Offer Letter" : "Relieving Letter"}
-            placement="inset"
-          >
-            {isOfferLetter(record.letterType) ? <OfferLetter record={record} /> : <RelievingLetter record={record} />}
-          </LetterDialog>
-        )
+        record && <EmployeeLetterView record={record} open={open} onOpenChange={onOpenChange} />
       }
     />
   );

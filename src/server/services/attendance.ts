@@ -121,3 +121,64 @@ export function assertCanEdit(session: Session, record: { user?: unknown }) {
     throw new HttpError(messages.errors.forbidden, 403);
   }
 }
+
+/* ---------- the Office In / Office Out session ---------- */
+
+/**
+ * Status for a day that was opened but never closed. The Attendance schema
+ * already carries `status` (default "Absent"), so reusing it means no new
+ * field, no migration and no scheduled job.
+ */
+export const AUTO_CLOSED = "Auto Closed";
+export const PRESENT = "Present";
+
+/** Every punch flag, so a closed day can never leave Lunch or Break "open". */
+const ALL_FLAGS = {
+  buttonDisabledOfficeIn: true,
+  buttonDisabledLunchIn: true,
+  buttonDisabledLunchOut: true,
+  buttonDisabledBreakIn: true,
+  buttonDisabledBreakOut: true,
+  buttonDisabledOfficeOut: true,
+};
+
+/** Server time, in the business zone, as the ISO string the records store. */
+export const punchStamp = () => new Date().toISOString();
+
+/**
+ * Closes any day this user opened and never closed, before today.
+ *
+ * `officeOut` is deliberately left empty: nobody knows when they actually
+ * left, and inventing a time would put a false figure into the record. The day
+ * is marked `Auto Closed` and every punch flag is switched off, so Lunch and
+ * Break cannot stay active and the next day's register starts clean.
+ *
+ * Runs on the server before each Office In, so it never depends on anyone
+ * opening the dashboard.
+ */
+export async function closeStaleSessions(AttendanceModel: any, userId: string) {
+  const today = todayWindow();
+  const result = await AttendanceModel.updateMany(
+    {
+      user: userId,
+      createdAt: { $lt: today.$gte },
+      officeIn: { $nin: [null, ""] },
+      $or: [{ officeOut: null }, { officeOut: "" }, { officeOut: { $exists: false } }],
+    },
+    { $set: { ...ALL_FLAGS, status: AUTO_CLOSED } }
+  );
+  return result.modifiedCount ?? 0;
+}
+
+/**
+ * What Office Out writes: the server's own time, the hours worked, and every
+ * flag off so no Lunch or Break stays active behind a closed day.
+ */
+export function officeOutUpdate(totalWorkingHours?: string | null) {
+  return {
+    officeOut: punchStamp(),
+    ...ALL_FLAGS,
+    status: PRESENT,
+    ...(totalWorkingHours ? { totalWorkingHours } : {}),
+  };
+}

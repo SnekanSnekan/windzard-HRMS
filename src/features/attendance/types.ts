@@ -10,7 +10,7 @@ export type AttendanceUser = {
   email?: string;
 };
 
-/** One Attendance document (src/models/Attendance.js); punch times are strings in mixed formats */
+/** One Attendance document (src/models/Attendance.ts); punch times are strings in mixed formats */
 export type Attendance = Doc & {
   user?: AttendanceUser | null;
   date?: string | null;

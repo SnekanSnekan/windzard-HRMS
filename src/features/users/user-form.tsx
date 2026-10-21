@@ -12,7 +12,8 @@ import { ReviewValue } from "@/features/resources/review-value";
 import type { FieldConfig, FormValue } from "@/features/resources/types";
 import { Button } from "@/ui/button";
 import { FieldShell, TextInput } from "@/ui/form-controls";
-import { ReviewList, StepperFooter, StepperNav, useStepper, type ReviewGroup, type StepDef } from "@/ui/stepper";
+import { ReviewList, useStepper, type ReviewGroup, type StepDef } from "@/ui/stepper";
+import { FormSection as Section, StepperForm } from "@/ui/stepper-form";
 import { educationRepeater, empExpField, experienceRepeater, sections, allFields, type Repeater } from "./fields";
 import { PhotoField } from "./photo-field";
 import { emptyRow, toFormState, type RepeaterRow, type UserDoc, type UserFormState } from "./user-model";
@@ -31,17 +32,6 @@ function withStoredValue(field: FieldConfig, value: FormValue): FieldConfig {
   const present = new Set(field.choices.map((choice) => choice.value));
   const extra = (Array.isArray(value) ? value : value ? [value] : []).filter((item) => !present.has(item));
   return extra.length ? { ...field, choices: [...field.choices, ...extra.map((item) => ({ value: item, label: item }))] } : field;
-}
-
-function Section({ id, heading, children }: { id: string; heading: string; children: ReactNode }) {
-  return (
-    <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-4 rounded-2xl bg-canvas/60 p-4 ring-1 ring-line sm:p-5">
-      <h3 id={`${id}-heading`} className="text-[13px] font-semibold uppercase tracking-wide text-ink-2">
-        {heading}
-      </h3>
-      {children}
-    </section>
-  );
 }
 
 type FieldProps = {
@@ -132,8 +122,33 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
     clearError(rowErrorKey(repeater, row, field));
   };
 
-  /** Password: required on create; on edit it is optional and only sent when typed (legacy PUT contract). */
-  const isRequired = (field: FieldConfig) => Boolean(field.required) && !(isEdit && field.name === "password");
+  /**
+   * Add validates every required field, exactly as before.
+   *
+   * Edit only requires a field that arrived with a value, or that has one now.
+   * Legacy records predate most of the Personal Details fields, so demanding
+   * what was already blank would block every unrelated edit — a phone-number
+   * fix would first have to invent a date of birth, a PAN and an Aadhaar.
+   *
+   * This is the contract `buildPayload` already uses below: a field blank now
+   * and blank on load is not sent either, so nothing is written and nothing is
+   * lost. Two things still hold — a value that IS entered is format-checked
+   * (fieldSchema only skips its pattern for an empty string), and clearing a
+   * field that arrived with a value still fails, so existing data cannot be
+   * blanked by accident.
+   *
+   * Password keeps its own rule: required on create, optional on edit, and
+   * only sent when typed (legacy PUT contract).
+   */
+  const isBlank = (value: FormValue | undefined) =>
+    Array.isArray(value) ? value.length === 0 : String(value ?? "").trim() === "";
+
+  const isRequired = (field: FieldConfig) => {
+    if (!field.required) return false;
+    if (!isEdit) return true;
+    if (field.name === "password") return false;
+    return !isBlank(initial.values[field.name]) || !isBlank(state.values[field.name]);
+  };
 
   const validate = () => {
     const found: Record<string, string> = {};
@@ -170,6 +185,21 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
       const before = initial.values[field.name];
       // Untouched empty inputs were never sent by antd (they stay undefined); a value cleared on edit is sent as "".
       if (value === "" && (field.name === "password" || !before)) continue;
+      /*
+       * A date input can only carry a calendar day, so a stored instant loses
+       * its time on the way in: 2025-01-14T18:30:00Z reads as "2025-01-15" in
+       * IST, and sending that back rewrote the record to 2025-01-15T00:00:00Z.
+       * The day was right but every save shifted the instant. A date the user
+       * did not touch is therefore returned exactly as it arrived; one they did
+       * change is sent as the day they picked, as before.
+       */
+      if (field.kind === "date" && value === before) {
+        const stored = record?.[field.name];
+        if (typeof stored === "string" && stored !== "") {
+          body[field.name] = stored;
+          continue;
+        }
+      }
       body[field.name] = value;
     }
     body.photo = state.photo;
@@ -320,22 +350,20 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
   const show = (id: string) => STEPS[stepper.index].sections.includes(id);
 
   return (
-    <form
+    <StepperForm
       id={USER_FORM_ID}
-      ref={formRef}
-      noValidate
-      autoComplete="off"
+      formRef={formRef}
+      steps={STEPS}
+      stepper={stepper}
+      onCancel={onCancel}
+      submitting={submitting}
       onSubmit={(event) => {
         event.preventDefault();
         // Enter or Next moves on; only the review step submits
         if (stepper.isLast) void submit();
         else next();
       }}
-      className="grid  grid-cols-1 items-start gap-6 lg:grid-cols-[250px_minmax(0,1fr)]"
     >
-      <StepperNav steps={STEPS} stepper={stepper} />
-
-      <div className="flex min-w-0 flex-col gap-4">
         {show("photo") && (
           <Section id="photo" heading="Upload Your Passport Size Photo :-">
             <PhotoField id="field-photo" value={state.photo} onValueChange={(photo) => setState((current) => ({ ...current, photo }))} />
@@ -363,14 +391,7 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
         {show("earnings") && sectionBlock("earnings")}
         {show("checklist") && sectionBlock("checklist")}
 
-        {stepId === "review" && <ReviewList groups={reviewGroups()} onEdit={stepper.go} />}
-        <StepperFooter
-        stepper={stepper}
-        onCancel={onCancel}
-        submitting={submitting}
-        className="mt-auto"
-      />
-      </div>
-    </form>
+      {stepId === "review" && <ReviewList groups={reviewGroups()} onEdit={stepper.go} />}
+    </StepperForm>
   );
 }

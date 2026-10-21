@@ -10,7 +10,8 @@ import { dateError, dateMin, type DateRule } from "@/fields/date-rules";
 import { fieldSchema, normaliseValue, type FieldKind } from "@/fields/kinds";
 import { useResourceList, type Doc } from "@/features/resources/use-resource";
 import { useSession } from "@/features/resources/use-session";
-import { ReviewList, StepperFooter, StepperNav, useStepper, type StepDef } from "@/ui/stepper";
+import { ReviewList, useStepper, type StepDef } from "@/ui/stepper";
+import { FormGrid, FormSection, StepperForm } from "@/ui/stepper-form";
 import { FieldShell, FileField, Select, TextArea, TextInput, type SelectOption } from "@/ui/form-controls";
 import { useTaskMutation } from "../api";
 import {
@@ -396,50 +397,33 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
  
 return (
   <div className="flex min-w-0 flex-col gap-6">
-    <form
-      noValidate
+    <StepperForm
+      steps={steps}
+      stepper={stepper}
+      onCancel={onClose}
+      submitting={submitting}
       onSubmit={submit}
-      className="grid w-full min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[250px_minmax(0,1fr)]"
     >
-      <StepperNav
-        steps={steps}
-        stepper={stepper}
-        className="!w-full min-w-0 lg:sticky lg:top-6"
-      />
+      {stepper.index === 0 && (
+        <FormSection id="task-details">
+          {!edit && (
+            <FileField
+              id="task-files"
+              value={files}
+              onValueChange={(next) => setFiles(next.slice(0, 5))}
+              prompt="Click To Upload or Your Files Here"
+            />
+          )}
+          <FormGrid>{main.map(control)}</FormGrid>
+        </FormSection>
+      )}
 
-      <div className="flex min-h-[65vh] min-w-0 flex-col gap-5 rounded-2xl border border-line bg-surface p-4 sm:p-6">
-        {stepper.index === 0 && (
-          <>
-            {!edit && (
-              <FileField
-                id="task-files"
-                value={files}
-                onValueChange={(next) =>
-                  setFiles(next.slice(0, 5))
-                }
-                prompt="Click To Upload or Your Files Here"
-              />
-            )}
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-              {main.map(control)}
-            </div>
-          </>
-        )}
-
-        {stepper.index === 1 && (
-          <>
-            {statusFields.length > 0 && (
-              <div className="grid grid-cols-1 gap-4 rounded-2xl bg-canvas p-4 ring-1 ring-line sm:grid-cols-12">
-                {statusFields.map(control)}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-12">
-              {control(s.remarks)}
-            </div>
-          </>
-        )}
+      {stepper.index === 1 && (
+        <FormSection id="task-status">
+          {statusFields.length > 0 && <FormGrid>{statusFields.map(control)}</FormGrid>}
+          <FormGrid>{control(s.remarks)}</FormGrid>
+        </FormSection>
+      )}
 
         {stepper.isLast && (
           <ReviewList
@@ -467,14 +451,7 @@ return (
           />
         )}
 
-       <StepperFooter
-  stepper={stepper}
-  onCancel={onClose}
-  submitting={submitting}
-  className="!sticky !bottom-0 !z-20 !m-0 mt-auto w-full shrink-0 border-t border-line !bg-surface px-4 py-4 shadow-sm rounded-2xl"
-/>
-      </div>
-    </form>
+    </StepperForm>
 
     
   </div>

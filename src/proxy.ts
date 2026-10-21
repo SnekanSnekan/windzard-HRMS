@@ -7,7 +7,7 @@ import { DEMO_COOKIE, isDemoMode, isDemoRole } from "./lib/demo";
 /*
  * Next.js 16 `proxy` (the renamed `middleware`). It only decides where a page
  * request goes (the real checks stay in the page gate, LayoutProvider), and it is
- * the server-side gate for every /api route (src/helpers/access.js).
+ * the server-side gate for every /api route (src/helpers/access.ts).
  *
  * The one rule that keeps the redirects from looping: the proxy and the page gate
  * must agree on what a "session" is.

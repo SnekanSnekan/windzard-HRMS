@@ -72,7 +72,7 @@ export function userListFilter({ q, dept, status }: UserListQuery) {
 }
 
 /** `.sort()` argument; falls back to the legacy newest-first order. */
-export function userListSort(query: UserListQuery) {
+export function userListSort(query: UserListQuery): Record<string, 1 | -1> {
   const parsed = parseUserSort(query.sort);
   return parsed ? { [parsed.field]: parsed.direction } : { createdAt: -1 };
 }

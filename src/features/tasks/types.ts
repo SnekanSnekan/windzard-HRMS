@@ -6,7 +6,7 @@ export type TaskPerson = { _id: string; firstName?: string; lastName?: string; e
 /**
  * A task (candidate) as GET /api/tasks and /api/tasks/{userId} return it:
  * assignedTo, assignedBy, client and experienceIn are populated. String fields
- * default to "Nil" in the schema (models/Task.js).
+ * default to "Nil" in the schema (models/Task.ts).
  */
 export type Task = Doc & {
   files?: string;
@@ -39,7 +39,7 @@ export type Task = Doc & {
 /** GET /api/tasks[/{userId}] answers the page plus paging totals */
 export type TaskPage = { message?: string; data: Task[] | null; total?: number; page?: number; totalPages?: number };
 
-/** models/StatusTracker.js, as GET /api/tasks/tracker/{taskId} populates it */
+/** models/StatusTracker.ts, as GET /api/tasks/tracker/{taskId} populates it */
 export type StatusTrackerEntry = Doc & {
   task?: { _id: string; candidateName?: string } | string | null;
   previousStatus?: string;

@@ -28,13 +28,38 @@ export type ResourceMessages = {
   delete: string;
 };
 
+/**
+ * One `.populate()` of a read: the path, the fields to select, and optionally
+ * the refs *inside* that document to populate in turn.
+ *
+ * The third slot exists because the offer and relieving letters print the
+ * employee's Designation and Work Location, and both are refs on the User
+ * document — without a nested populate they reach the letter as bare ids and
+ * the letter prints nothing there.
+ */
+export type PopulateSpec = [path: string, fields?: string, nested?: Array<[string, string?]>];
+
+/** Applies a config's populate tuples to a Mongoose query. */
+function withPopulate<T>(find: T, populate: PopulateSpec[]): T {
+  let query = find as any;
+  for (const [path, select, nested] of populate) {
+    query = query.populate({
+      ...(select ? { path, select } : { path }),
+      ...(nested?.length
+        ? { populate: nested.map(([child, childSelect]) => (childSelect ? { path: child, select: childSelect } : { path: child })) }
+        : {}),
+    });
+  }
+  return query as T;
+}
+
 export type ResourceRouteConfig = {
   model: Model<any>;
   messages: ResourceMessages;
   /** Zod schema for the POST / PUT body */
   schema: ZodType;
-  /** `[path, fields?]` pairs applied to the list query */
-  populate?: Array<[string, string?]>;
+  /** `[path, fields?, nested?]` tuples applied to every read of this resource */
+  populate?: PopulateSpec[];
   /** fields the `q` search looks in */
   searchFields?: string[];
   /** table column id → document field, for `sort` */
@@ -143,7 +168,7 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
       // `?fields=` lets an option picker ask for two columns instead of fifty
       const fields = projection(searchParams.get("fields"));
       if (fields) find = find.select(fields);
-      for (const [path, fields] of populate) find = fields ? find.populate(path, fields) : find.populate(path);
+      find = withPopulate(find, populate);
       if (paged) find = find.skip((query.page - 1) * query.limit).limit(query.limit);
 
       const [rows, total] = await Promise.all([find.exec(), paged ? model.countDocuments(filter) : null]);
@@ -232,8 +257,7 @@ export function resourceOwnerListRoute(config: ResourceRouteConfig & { owner: No
         return NextResponse.json({ data: null, message: messages.errors.forbidden }, { status: 403 });
       }
 
-      let find = model.find({ [owner.field]: userId }).sort(defaultSort);
-      for (const [path, fields] of populate) find = fields ? find.populate(path, fields) : find.populate(path);
+      const find = withPopulate(model.find({ [owner.field]: userId }).sort(defaultSort), populate);
 
       return NextResponse.json({ message: ownerMessage, data: await find.exec() });
     } catch (error) {
@@ -265,8 +289,7 @@ export function resourceItemGetRoute(config: ResourceRouteConfig) {
       await connectDB();
       const session = await requireUser(request);
 
-      let find = model.findById(id);
-      for (const [path, fields] of populate) find = fields ? find.populate(path, fields) : find.populate(path);
+      const find = withPopulate(model.findById(id), populate);
       const record = await find.exec();
 
       if (!record) return NextResponse.json({ data: null, message: messages.errors.notFound }, { status: 404 });

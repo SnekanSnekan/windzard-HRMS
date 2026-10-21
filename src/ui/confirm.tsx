@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { CircleAlert } from "lucide-react";
 
@@ -21,13 +21,33 @@ type ConfirmProps = {
 export function Confirm({ title, description, okText = "OK", cancelText = "Cancel", onConfirm, children }: ConfirmProps) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
+  // guards the second click of a double-click: `pending` is state, so it is
+  // still false on a click dispatched before React has re-rendered the button
+  const running = useRef(false);
 
+  /*
+   * Fires the action at most once. `loading` disables the OK button, but only
+   * from the next render, so a double-click landing in the same tick used to
+   * send the request twice — the second DELETE then came back "No record
+   * found" and put an error toast over the success one. The ref closes that
+   * window synchronously.
+   *
+   * A rejection is swallowed on purpose: the mutation's own `onError` has
+   * already shown the toast, and letting it escape an async onClick would only
+   * add an unhandled rejection. The popup stays open on failure so the action
+   * can be retried, and closes only once it has succeeded.
+   */
   const confirm = async () => {
+    if (running.current) return;
+    running.current = true;
     setPending(true);
     try {
       await onConfirm();
       setOpen(false);
+    } catch {
+      // handled by the caller's onError
     } finally {
+      running.current = false;
       setPending(false);
     }
   };

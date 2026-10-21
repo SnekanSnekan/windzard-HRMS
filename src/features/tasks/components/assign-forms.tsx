@@ -45,7 +45,7 @@ function Actions({ submitting, onCancel }: { submitting: boolean; onCancel: () =
 
 /**
  * Admin "Add Task": uploaded files plus an optional manual task, assigned to one
- * user. POST /api/tasks creates one task per file (route.js), as before.
+ * user. POST /api/tasks creates one task per file (route.ts), as before.
  */
 export function AddTaskForm({ onClose }: { onClose: () => void }) {
   const { user } = useSession();

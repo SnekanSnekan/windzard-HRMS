@@ -1,92 +1,94 @@
-import { ContactFooter, FooterRow, InfoLine, LetterHead, LetterInfo, LetterPage } from "./company-letterhead";
-import { refName, totalSalary, ymd, type EmployeeLetter } from "./lib";
+import { FooterRow, InfoLine, LetterInfo, LetterPage } from "./company-letterhead";
+import { SHEET_NAVY } from "./letter-sheet";
+import { Prose } from "./letter-prose";
+import { workingShiftOf } from "@/lib/shift";
+import { refName, totalSalary, type EmployeeLetter } from "./lib";
+import {
+  DEFAULT_TEMPLATES,
+  LETTER_KEYS,
+  employeeTemplateValues,
+  fillBody,
+  fillText,
+  type LetterTemplate,
+} from "./template";
 
 /**
  * Offer letter + Annexure-1, copy verbatim from EmployeeOfferLetterView.js:170-370.
  * Known copy bugs kept until approved (ledger #39): the first name printed
  * twice, "Rs.₹", the repeated point 3 as "4.", amounts printed raw.
+ *
+ * The subject and the body come from the stored template, so an admin can
+ * reword them; the employee block, the compensation table and the signature
+ * rows are laid out here because they are structure, not prose.
+ *
+ * The first paragraph is the greeting and the last is the closing; the ones in
+ * between are the numbered terms, which the original sets as a list.
  */
-export function OfferLetter({ record }: { record: EmployeeLetter }) {
+export function OfferLetter({
+  record,
+  design,
+  template,
+}: {
+  record: EmployeeLetter;
+  design?: string | null;
+  template?: LetterTemplate | null;
+}) {
   const user = record.user;
   const signer = record.signedBy;
   const total = totalSalary(user);
   const designation = refName(user?.designation);
 
+  const active = template ?? DEFAULT_TEMPLATES[LETTER_KEYS.offer];
+  const values = employeeTemplateValues(record);
+  const paragraphs = fillBody(active.body, values);
+  const [greeting, opening, ...rest] = paragraphs;
+  const closing = rest.length > 1 ? rest[rest.length - 1] : undefined;
+  const terms = rest.length > 1 ? rest.slice(0, -1) : rest;
+
   return (
     <>
-      <LetterPage>
-        <LetterHead />
+      <LetterPage design={design}>
         <LetterInfo>
           <InfoLine label="Employee Id: ">{user?.userCode}</InfoLine>
           <InfoLine label="Employee Name:">
             {user?.firstName} {user?.firstName}
           </InfoLine>
           <InfoLine label="Designation:">{designation}</InfoLine>
-          <InfoLine label="Shift:">{user?.workingShift}</InfoLine>
+          <InfoLine label="Shift:">{workingShiftOf(user?.workingShift)}</InfoLine>
         </LetterInfo>
 
-        <div className="pb-[40px] text-left">
-          <h4 className="mb-[10px] text-[20px] font-semibold text-[#111111]">Subject: {record.letterType} Letter</h4>
+        <div className="text-left">
+          <h4 className="mb-[10px] text-[18px] font-semibold" style={{ color: SHEET_NAVY }}>
+            {fillText(active.title, values)}
+          </h4>
           <div className="space-y-[14px]">
-            <p>
-              Dear <b> {user?.firstName} {user?.lastName},</b>
-            </p>
-            <p>
-              We are pleased to offer you the position of <b>{designation}</b> at Windzard Technologies Private Limited,
-              <b>{refName(user?.workLocation)}</b>, we believe your skills and experience are suitable to work in our
-              organization
-            </p>
-            <br />
-            <ol className="list-none">
-              <li>
-                1. Your commencement of employment will be effective with windzard technologies private limited from{" "}
-                <b>{ymd(user?.joinedDate)} </b>
-              </li>
-              <li>
-                Your monthly salary will be <b>Rs.₹{total}/- per month</b>, you will receive a variable amount of incentives
-                based on your performance. After the completion of the probationary period, you will be eligible for the
-                leave as per the companies’ policies
-              </li>
-              <br />
-              <li>
-                2. The working days will be started from <b>Monday to Friday and monthly two Saturday as a holiday</b>. The
-                working hours would be <b>10 am to 7 pm total of 9 hours including 45 minutes of break.</b>
-              </li>
-              <br />
-              <li>
-                3. The certificates and the documents produced by you will be <b>subjected to verifications </b>and in case
-                of any discrepancies found during the scrutiny of the documents, the offer extended by the Company shall
-                stand automatically withdrawn.
-              </li>
-              <br />
-              <li>
-                4. The certificates and the documents produced by you will be subjected to verifications and in case of any
-                discrepancies found during the scrutiny of the documents, the offer extended by the Company shall stand
-                automatically withdrawn.
-              </li>
-              <br />
-            </ol>
-            <p>
-              We welcome you and we are confident that you will contribute in building Windzard Technologies Private
-              Limited into a world-class organization.
-              <br />
-              <b> Best Wishes,</b>
-            </p>
+            {greeting && <Prose text={greeting} />}
+            {opening && <Prose text={opening} />}
+            {terms.length > 0 && (
+              <ol className="list-none space-y-[12px]">
+                {terms.map((term, index) => (
+                  <li key={index}>
+                    <Prose text={term} />
+                  </li>
+                ))}
+              </ol>
+            )}
+            {closing && <Prose text={closing} />}
           </div>
         </div>
       </LetterPage>
 
       {/* Page 2 (the legacy PDF's second capture; a page break when printing) */}
-      <LetterPage className="break-before-page pb-[30px] pt-[10px]">
-        <h4 className="text-left text-[20px] font-semibold text-[#111111]">Annexure - 1</h4>
-        <h4 className="mb-[10px] text-left text-[20px] font-semibold text-[#111111]">Compensation Details</h4>
+      <LetterPage design={design} className="break-before-page">
+        <h4 className="text-left text-[18px] font-semibold" style={{ color: SHEET_NAVY }}>Annexure - 1</h4>
+        <h4 className="mb-[10px] text-left text-[18px] font-semibold" style={{ color: SHEET_NAVY }}>Compensation Details</h4>
 
         <div className="border-t border-[#dbdfea]">
           <table data-wz className="w-full border-collapse text-left">
             <thead>
               <tr>
-                <th className="bg-[#111111] px-[15px] py-[10px] font-semibold text-[#ffffff]">Earnings(Per Month)</th>
-                <th className="bg-[#111111] px-[15px] py-[10px] font-semibold text-[#ffffff]">Amount</th>
+                <th className="px-[15px] py-[10px] font-semibold text-[#ffffff]" style={{ backgroundColor: SHEET_NAVY }}>Earnings(Per Month)</th>
+                <th className="px-[15px] py-[10px] font-semibold text-[#ffffff]" style={{ backgroundColor: SHEET_NAVY }}>Amount</th>
               </tr>
             </thead>
             <tbody>
@@ -118,7 +120,7 @@ export function OfferLetter({ record }: { record: EmployeeLetter }) {
         <FooterRow className="border-t border-[#dbdfea]">
           <table data-wz className="mb-[30px] w-full">
             <tbody>
-              <tr className="bg-[#111111]">
+              <tr style={{ backgroundColor: SHEET_NAVY }}>
                 <td className="w-1/2 px-[15px] py-[10px] text-[16px] font-bold text-[#ffffff]">{"Total Earnings\t"}</td>
                 <td className="w-1/2 px-[15px] py-[10px] text-right text-[16px] font-bold text-[#ffffff]">₹{total}</td>
               </tr>
@@ -128,13 +130,13 @@ export function OfferLetter({ record }: { record: EmployeeLetter }) {
 
         <FooterRow className="mb-[15px] border-t border-[#dbdfea]">
           <div className="pt-[20px]">
-            <p className="text-right text-[#d82c2c]">
+            <p className="text-right" style={{ color: "#e6494c" }}>
               <b>For Windzard Technologies Private Limited</b>
             </p>
           </div>
         </FooterRow>
         <FooterRow>
-          <div className="text-end text-[#111111]">
+          <div className="text-end" style={{ color: SHEET_NAVY }}>
             <p>
               <b>
                 {signer?.firstName} {signer?.lastName}
@@ -144,7 +146,6 @@ export function OfferLetter({ record }: { record: EmployeeLetter }) {
           </div>
         </FooterRow>
 
-        <ContactFooter className="pb-[100px] pt-[300px]" />
       </LetterPage>
     </>
   );

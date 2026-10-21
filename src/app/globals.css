@@ -1,4 +1,10 @@
-@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");
+/* Poppins 200 is used only by the printed letters (module 12): the old app
+   imported that single weight, and the letters reproduce its typography. */
+@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@200;400;500;600;700&display=swap");
+/* Inter is used only by the printed letters (module 12), whose `.font-*` classes
+   asked for it; the old app loaded it from stylesheets/layout.css:103. Nothing
+   else in this app references Inter, so this import is additive. */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700&display=swap");
 
 /*
  * Layer order. The legacy layer is kept so the order of the remaining layers is
