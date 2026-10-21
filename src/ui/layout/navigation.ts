@@ -2,6 +2,7 @@ import {
   Activity,
   Building2,
   CalendarCheck,
+  BriefcaseBusiness,
   ClipboardList,
   LayoutDashboard,
   Megaphone,
@@ -53,6 +54,12 @@ export const adminNavigation: NavGroup[] = [
       { label: "Sales Status", href: "/sales-tasks/status" },
       { label: "Clients", href: "/clients" },
     ],
+  },
+  {
+    id: "recruitment",
+    label: "Recruitment",
+    icon: BriefcaseBusiness,
+    links: [{ label: "Job Postings", href: "/jobs" }],
   },
   {
     id: "organisation",

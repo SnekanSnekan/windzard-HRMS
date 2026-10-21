@@ -1,0 +1,81 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+
+import { connectDB } from "@/config/dbConfig";
+import Job from "@/models/Job";
+import JobApplication from "@/models/JobApplication";
+import { jobApplicationSchema } from "@/features/jobs/schemas";
+import { HttpError, requireAdmin } from "@/server/auth/session";
+import { messages } from "@/server/http/messages";
+import { jobApplicationsResource } from "@/server/crud/recruitment";
+import { resourceCollectionRoute } from "@/server/crud/resource-route";
+
+/*
+ * Candidate applications.
+ *
+ *  GET  — admin only. The shared list handler (search, `?job=`, `?status=`,
+ *         sorting, paging) behind an explicit admin check, because the shared
+ *         one admits any signed-in user and applicant data is not something an
+ *         employee may read.
+ *  POST — public. This is the only write in the app an anonymous caller may
+ *         make, so it does its own validating and scoping rather than going
+ *         through the generic create.
+ */
+const base = resourceCollectionRoute(jobApplicationsResource);
+
+export async function GET(request: NextRequest) {
+  try {
+    await connectDB();
+    await requireAdmin(request);
+  } catch (error) {
+    if (error instanceof HttpError) {
+      return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+    }
+    return NextResponse.json({ data: null, message: messages.errors.loadFailed }, { status: 500 });
+  }
+  return base.GET(request);
+}
+
+/** Mongo's duplicate-key error, however the driver wraps it. */
+const isDuplicate = (error: unknown) =>
+  typeof error === "object" && error !== null && (error as { code?: number }).code === 11000;
+
+export async function POST(request: NextRequest) {
+  try {
+    const parsed = jobApplicationSchema.safeParse(await request.json().catch(() => ({})));
+    if (!parsed.success) {
+      return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+    }
+
+    await connectDB();
+
+    // the posting must still be open; a closed or unknown job accepts nothing
+    const job = await Job.findOne({ _id: parsed.data.job, status: "open" }).select("_id deadline").lean<{
+      _id: unknown;
+      deadline?: Date | null;
+    }>();
+    if (!job) {
+      return NextResponse.json({ message: "This job is no longer accepting applications" }, { status: 404 });
+    }
+    if (job.deadline && new Date(job.deadline).getTime() < Date.now()) {
+      return NextResponse.json({ message: "The deadline for this job has passed" }, { status: 409 });
+    }
+
+    /*
+     * `status` is deliberately not taken from the body — the schema has no such
+     * key, so a candidate cannot post themselves in as Hired. It comes from the
+     * model default.
+     */
+    const created = await JobApplication.create(parsed.data);
+
+    // the candidate is told nothing about the record beyond "it arrived"
+    return NextResponse.json({ data: { _id: created._id }, message: "Application submitted successfully" }, { status: 200 });
+  } catch (error) {
+    // the (job, phone) unique index: the same number already applied to this job
+    if (isDuplicate(error)) {
+      return NextResponse.json({ message: "You have already applied for this job" }, { status: 409 });
+    }
+    console.error("job application failed:", error);
+    return NextResponse.json({ message: "Could not submit your application" }, { status: 500 });
+  }
+}

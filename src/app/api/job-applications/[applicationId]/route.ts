@@ -1,0 +1,70 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+
+import { connectDB } from "@/config/dbConfig";
+import JobApplication from "@/models/JobApplication";
+import "@/models/Job";
+import { applicationStatusSchema } from "@/features/jobs/schemas";
+import { HttpError, requireAdmin } from "@/server/auth/session";
+import { messages } from "@/server/http/messages";
+import { jobApplicationsResource } from "@/server/crud/recruitment";
+import { resourceItemRoute } from "@/server/crud/resource-route";
+
+/*
+ * Admin: one application in full (the candidate detail panel), and the status
+ * change that is the only edit an admin makes to it.
+ *
+ * The shared by-id GET is not reused here because it admits any signed-in
+ * user; applicant data is admin-only.
+ */
+const ID = /^[0-9a-fA-F]{24}$/;
+
+export const { DELETE } = resourceItemRoute(jobApplicationsResource);
+
+export async function GET(request: NextRequest, ctx: { params: Promise<{ applicationId: string }> }) {
+  try {
+    const { applicationId } = await ctx.params;
+    if (!ID.test(applicationId ?? "")) {
+      return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
+    }
+
+    await connectDB();
+    await requireAdmin(request);
+
+    const record = await JobApplication.findById(applicationId).populate("job", "role status publicId");
+    if (!record) return NextResponse.json({ data: null, message: messages.errors.notFound }, { status: 404 });
+
+    return NextResponse.json({ data: record, message: "Application fetched successfully" });
+  } catch (error) {
+    if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+    console.error("application fetch failed:", error);
+    return NextResponse.json({ data: null, message: messages.errors.loadFailed }, { status: 500 });
+  }
+}
+
+/** Applied → Shortlisted / Rejected / Hired. Nothing else about an application is editable. */
+export async function PUT(request: NextRequest, ctx: { params: Promise<{ applicationId: string }> }) {
+  try {
+    const { applicationId } = await ctx.params;
+    if (!ID.test(applicationId ?? "")) {
+      return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
+    }
+
+    await connectDB();
+    await requireAdmin(request);
+
+    const parsed = applicationStatusSchema.safeParse(await request.json().catch(() => ({})));
+    if (!parsed.success) {
+      return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+    }
+
+    const updated = await JobApplication.findByIdAndUpdate(applicationId, { status: parsed.data.status }, { new: true });
+    if (!updated) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
+
+    return NextResponse.json({ data: updated, message: "Application updated successfully" });
+  } catch (error) {
+    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    console.error("application update failed:", error);
+    return NextResponse.json({ message: messages.errors.updateFailed }, { status: 500 });
+  }
+}

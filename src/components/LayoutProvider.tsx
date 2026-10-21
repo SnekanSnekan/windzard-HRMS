@@ -11,6 +11,12 @@ import { Toaster } from "@/ui/toaster";
 
 // Pages that need no session
 const publicPaths = ["/", "/login", "/register", "/forgot-password"];
+// Public page trees: /apply/<publicId> is the candidate application form, opened
+// from a shared link by someone with no account (kept in step with proxy.ts).
+const publicPrefixes = ["/apply"];
+
+const isPublicPath = (pathname: string) =>
+  publicPaths.includes(pathname) || publicPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 // Pages that bounce a signed-in user to the dashboard
 const guestOnlyPaths = ["/login", "/register", "/forgot-password"];
 
@@ -39,7 +45,7 @@ function SessionGate({ children }: { children: ReactNode }) {
   const setReady = useSessionStore((state) => state.setReady);
   const pathname = usePathname();
   const router = useRouter();
-  const isPublic = publicPaths.includes(pathname);
+  const isPublic = isPublicPath(pathname);
 
   useEffect(() => {
     // A demo session (restored from localStorage or the cookie) always wins

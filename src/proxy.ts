@@ -23,6 +23,16 @@ import { DEMO_COOKIE, isDemoMode, isDemoRole } from "./lib/demo";
  */
 const publicRoutes = ["/", "/login", "/register", "/forgot-password"];
 const authPages = ["/login", "/register", "/forgot-password"];
+/*
+ * Public page trees. /apply/<publicId> is the candidate's application form:
+ * it is reached from a shared link, by someone who has no account and must
+ * not be bounced to /login. It is also the only page a signed-in admin can
+ * open without the gate redirecting them, so previewing a posting works.
+ */
+const publicPrefixes = ["/apply"];
+
+const isPublicPath = (pathname: string) =>
+  publicRoutes.includes(pathname) || publicPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -40,7 +50,7 @@ export async function proxy(request: NextRequest) {
   const hasSession = demoSession || realToken;
 
   // no session on a protected page: go to the login page
-  if (!hasSession && !publicRoutes.includes(pathname)) {
+  if (!hasSession && !isPublicPath(pathname)) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
