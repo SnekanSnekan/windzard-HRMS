@@ -44,7 +44,9 @@ export async function proxy(request: NextRequest) {
     return denied ? NextResponse.json({ message: denied.message }, { status: denied.status }) : NextResponse.next();
   }
 
-  const demoSession = isDemoRole(request.cookies.get(DEMO_COOKIE)?.value);
+  // only in a demo build: the cookie is visitor-writable, so outside one it is
+  // not a session and must not open a protected page
+  const demoSession = isDemoMode && isDemoRole(request.cookies.get(DEMO_COOKIE)?.value);
   // a token only counts when its signature and expiry check out (an expired cookie is no session)
   const realToken = !isDemoMode && (await readSession(request)) !== null;
   const hasSession = demoSession || realToken;

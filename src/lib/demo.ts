@@ -2,9 +2,12 @@
  * Frontend-only demo mode: the app runs on in-memory mock data, with no MongoDB
  * and no real authentication.
  *
- * - `isDemoMode` is ON by default. Set NEXT_PUBLIC_DASHBOARD_DEMO=false only when
- *   the real backend is wired in; then the real login/API code paths (kept
- *   untouched) are used again.
+ * - `isDemoMode` is OFF unless NEXT_PUBLIC_DASHBOARD_DEMO is exactly "true". It
+ *   is opt-in on purpose: the flag is a NEXT_PUBLIC_ one, so it is inlined at
+ *   BUILD time, and a deploy that forgot to set it used to come up serving mock
+ *   data with a demo admin anyone could sign in as. Forgetting it now gives the
+ *   real backend, which is the safe way round. A demo deployment sets
+ *   NEXT_PUBLIC_DASHBOARD_DEMO=true in its build environment.
  * - A demo session is chosen on the login page ("Demo Admin" / "Demo User"). It
  *   is stored twice, on purpose: in localStorage (what the pages read) and in the
  *   `wz_demo` cookie (what the proxy reads, since it cannot see localStorage).
@@ -15,7 +18,7 @@
  * Plain TypeScript with no browser-only imports, so proxy.ts (server runtime)
  * can import it.
  */
-export const isDemoMode = process.env.NEXT_PUBLIC_DASHBOARD_DEMO !== "false";
+export const isDemoMode = process.env.NEXT_PUBLIC_DASHBOARD_DEMO === "true";
 
 export const DEMO_SESSION_KEY = "wz-demo-session";
 export const DEMO_COOKIE = "wz_demo";
@@ -107,6 +110,13 @@ const writeCookie = (role: DemoRole) => {
  * stay in step.
  */
 export function readDemoAccount(): DemoAccount | null {
+  /*
+   * Outside a demo build there is no demo session, whatever the browser holds.
+   * The cookie and the localStorage key are both things a visitor can write
+   * themselves, so honouring them in a real deployment would hand anyone the
+   * admin shell (and switch the app onto mock data) without a login.
+   */
+  if (!isDemoMode) return null;
   if (typeof window === "undefined") return null;
   let stored: string | null = null;
   try {

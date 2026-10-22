@@ -18,6 +18,8 @@ export const messages = {
     logoutOk: "Logout Successfully",
     currentUserOk: "Current user fetched successfully",
     registerOk: "User created successfully",
+    /* self sign-up: the account exists but an admin has to activate it before it can log in */
+    registerPending: "Account created. An admin will activate it before you can sign in.",
     userExists: "User already exists",
     userUpdated: "User data updated successfully",
     noUser: "No user found",

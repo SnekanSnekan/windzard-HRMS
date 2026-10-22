@@ -185,6 +185,14 @@ export const hrRecords = {
     model: Payslip,
     label: "payslips",
     schema: payslipSchema,
+    /*
+     * §8: an employee reads only their own. Without this every signed-in user
+     * could list everyone's pay, and the populated user carries bank and PAN details — src/helpers/access.ts lets any
+     * session through on a GET, and the row filter is what stops it. Writes
+     * were already admin-only and stay that way (no employeeCreate/Update).
+     */
+    owner: { field: "user" },
+
     populate: [
       [
         "user",
@@ -207,6 +215,14 @@ export const hrRecords = {
     model: EmployeeLetter,
     label: "employee-letters",
     schema: employeeLetterSchema,
+    /*
+     * §8: an employee reads only their own. Without this every signed-in user
+     * could list everyone's offer and relieving letters — src/helpers/access.ts lets any
+     * session through on a GET, and the row filter is what stops it. Writes
+     * were already admin-only and stay that way (no employeeCreate/Update).
+     */
+    owner: { field: "user" },
+
     populate: [
       [
         "user",
@@ -238,6 +254,14 @@ export const hrRecords = {
     model: Internship,
     label: "internships",
     schema: internshipSchema,
+    /*
+     * §8: an employee reads only their own. Without this every signed-in user
+     * could list everyone's internship records — src/helpers/access.ts lets any
+     * session through on a GET, and the row filter is what stops it. Writes
+     * were already admin-only and stay that way (no employeeCreate/Update).
+     */
+    owner: { field: "user" },
+
     populate: [
       [
         "user",

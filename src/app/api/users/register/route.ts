@@ -41,9 +41,15 @@ export async function POST(request: NextRequest) {
         userType: "employee",
         role: "employee",
         isAdmin: false,
-        // the schema default is the string "true", but /api/users filters on
-        // "active", so a self-registered user would never show in the pickers
-        activeStatus: "active",
+        /*
+         * §8: a stranger may ask for an account, not have one. /register is a
+         * public page, so an anonymous sign-up lands deactivated and the login
+         * route turns it away (403 "User is inactive") until an admin switches
+         * it on from the user editor. An admin creating a user below is
+         * unaffected — that branch sets the record itself.
+         */
+        isActive: false,
+        activeStatus: "inactive",
       };
     }
 
@@ -56,7 +62,7 @@ export async function POST(request: NextRequest) {
     data.userCode = crypto.randomUUID().replace(/-/g, "").substring(0, 7);
     await User.create(data);
 
-    return NextResponse.json({ message: messages.auth.registerOk });
+    return NextResponse.json({ message: byAdmin ? messages.auth.registerOk : messages.auth.registerPending });
   } catch (error) {
     if (isDuplicate(error)) return NextResponse.json({ message: messages.auth.userExists }, { status: 400 });
     console.error("register failed:", error);
