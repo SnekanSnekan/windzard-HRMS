@@ -36,7 +36,26 @@ export function connectDB(): Promise<Mongoose | null> {
       return Promise.resolve(null);
     }
     cache.promise = mongoose
-      .connect(url)
+      /*
+       * Pool sized for serverless, not for one long-lived server.
+       *
+       * Mongoose defaults to maxPoolSize 100. On Vercel every warm instance
+       * opens its own pool, so N instances × 100 can exhaust the Atlas
+       * connection limit (500 on the smaller tiers) and new instances then fail
+       * to connect at all. A serverless instance handles few concurrent
+       * requests, so a small pool is both sufficient and what keeps the cluster
+       * reachable as the deployment scales out.
+       *
+       * serverSelectionTimeoutMS is lowered from 30s so a request fails fast
+       * with the route's own 500 instead of sitting until the function times
+       * out; socketTimeoutMS keeps a frozen instance from pinning a connection.
+       */
+      .connect(url, {
+        maxPoolSize: 10,
+        minPoolSize: 0,
+        serverSelectionTimeoutMS: 10_000,
+        socketTimeoutMS: 45_000,
+      })
       .then((connection) => {
         cache.conn = connection;
         return connection;

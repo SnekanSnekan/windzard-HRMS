@@ -42,7 +42,15 @@ const toDateTimeInput = (value: string | undefined) => {
 const departmentOptions = { endpoint: "/api/departments", value: (doc: Doc) => doc._id, label: (doc: Doc) => String(doc.name ?? "") };
 const clientOptions = { endpoint: "/api/clients", value: (doc: Doc) => doc._id, label: (doc: Doc) => String(doc.clientName ?? "") };
 // the legacy dragger text, variable name included
-const filesField: FieldConfig = { name: "files", label: "", kind: "files", prompt: "Click To Upload or Drag Your selectedFiles Here" };
+// the legacy dragger text, variable name included. Notices and events store into
+// their own prefixes, so the field is built per module rather than shared.
+const filesField = (module: "notices" | "events"): FieldConfig => ({
+  name: "files",
+  label: "",
+  kind: "files",
+  prompt: "Click To Upload or Drag Your selectedFiles Here",
+  module,
+});
 
 const commonColumns = {
   files: { id: "files", header: "Files", cell: (row: Notice) => <FileLinks files={row.files} />, searchable: false },
@@ -54,7 +62,7 @@ const commonColumns = {
 
 /* ---------- /notices ---------- */
 const noticeFields: FieldConfig[] = [
-  filesField,
+  filesField("notices"),
   { name: "name", label: "notice Name", kind: "text", span: 6, required: true },
   { name: "description", label: "Description", kind: "text", span: 6 },
   { name: "reason", label: "Notice Details", kind: "notes", multiline: true, rows: 8 },
@@ -77,7 +85,7 @@ export const noticesConfig: ResourceConfig<Notice> = {
 
 /* ---------- /events ---------- */
 const eventFields: FieldConfig[] = [
-  filesField,
+  filesField("events"),
   { name: "name", label: "EventName", kind: "text", span: 6, required: true },
   { name: "description", label: "Description", kind: "text", span: 6 },
   // the legacy datetime-local input had no label; "Event Date" is the list's column title

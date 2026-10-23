@@ -12,15 +12,33 @@ import { DEMO_COOKIE, isDemoMode, isDemoRole } from "./lib/demo";
  * The one rule that keeps the redirects from looping: the proxy and the page gate
  * must agree on what a "session" is.
  *  - Frontend-only demo mode (default): only a valid `wz_demo` cookie counts. A
- *    leftover real-login `token` cookie is ignored. Counting it sent /login to
+ *    leftover real NextAuth session cookie is ignored. Counting it sent /login to
  *    /dashboard while the page gate (which has no demo session) sent it straight
  *    back to /login, forever.
- *  - Real backend mode (NEXT_PUBLIC_DASHBOARD_DEMO=false): a `token` cookie counts
- *    only when `jose` verifies its signature and expiry here, so an expired
- *    cookie is no session and a signed-in visitor can safely be sent off the
- *    auth pages. (The old `jsonwebtoken` code could not verify in the proxy, so
- *    it had to leave the auth pages alone.)
+ *  - Real backend mode (NEXT_PUBLIC_DASHBOARD_DEMO=false): a session counts only
+ *    when NextAuth verifies the cookie here (src/server/auth/session.ts), so an
+ *    expired cookie is no session and a signed-in visitor can safely be sent off
+ *    the auth pages. `readSession` also confirms the account is still active, so
+ *    a deactivated user is redirected like a stranger rather than shown a shell.
  */
+/*
+ * Demo mode in a production build is almost certainly an accident.
+ *
+ * It cannot expose real data — the /api/ branch below runs first and accepts
+ * only a NextAuth session, so the visitor-writable `wz_demo` cookie grants
+ * nothing on the API in any mode — but it would serve the mock-data app, with
+ * its "Demo Admin" sign-in, to the public. NEXT_PUBLIC_DASHBOARD_DEMO is
+ * inlined at BUILD time, so this cannot be corrected by changing an
+ * environment variable afterwards: the build has to be redone. Hence a loud
+ * line in the platform log, once per instance.
+ */
+if (isDemoMode && process.env.NODE_ENV === "production") {
+  console.error(
+    "NEXT_PUBLIC_DASHBOARD_DEMO=true in a PRODUCTION build: demo sign-in is enabled and mock data is being served. " +
+      "Rebuild with the flag unset. The API is unaffected — it accepts only NextAuth sessions."
+  );
+}
+
 const publicRoutes = ["/", "/login", "/register", "/forgot-password"];
 const authPages = ["/login", "/register", "/forgot-password"];
 /*
@@ -47,7 +65,8 @@ export async function proxy(request: NextRequest) {
   // only in a demo build: the cookie is visitor-writable, so outside one it is
   // not a session and must not open a protected page
   const demoSession = isDemoMode && isDemoRole(request.cookies.get(DEMO_COOKIE)?.value);
-  // a token only counts when its signature and expiry check out (an expired cookie is no session)
+  // a session only counts when NextAuth verifies the cookie AND the account is
+  // still active (an expired cookie, or a deactivated user, is no session)
   const realToken = !isDemoMode && (await readSession(request)) !== null;
   const hasSession = demoSession || realToken;
 

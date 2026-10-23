@@ -6,7 +6,8 @@ import { Check, ChevronDown, FileText, Loader2, Paperclip, UploadCloud, X } from
 
 import { cn } from "@/lib/cn";
 import { notify } from "@/lib/toast";
-import { fileLabel, uploadFiles } from "@/lib/uploads";
+import { fileLabel, uploadFiles, type StorageModule } from "@/lib/uploads";
+import { useResolvedFileUrls } from "@/lib/file-url";
 import { isRealFile, useFilePreview } from "@/ui/file-dialog";
 import { kinds, type FieldKind } from "@/fields/kinds";
 import { DatePicker } from "@/ui/date-picker";
@@ -250,19 +251,27 @@ type FileFieldProps = {
   prompt?: string;
   multiple?: boolean;
   invalid?: boolean;
+  /** Which module these files belong to; decides bucket and key prefix. */
+  module?: StorageModule;
 };
 
-/** Uploads as soon as files are picked, so the form value is always a list of URLs. */
-export function FileField({ id, value, onValueChange, prompt = "Click To Upload or Drag Your Files Here", multiple = true, invalid }: FileFieldProps) {
+/**
+ * Uploads as soon as files are picked, so the form value is always a list of
+ * stored references — Supabase keys under the new driver, Firebase URLs under
+ * the old one. Either way the shape the form submits is unchanged.
+ */
+export function FileField({ id, value, onValueChange, prompt = "Click To Upload or Drag Your Files Here", multiple = true, invalid, module = "tasks" }: FileFieldProps) {
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
+  // already-stored files need resolving before they can be linked
+  const { urls } = useResolvedFileUrls(value);
 
   const add = async (list: FileList | null) => {
     const picked = Array.from(list ?? []);
     if (picked.length === 0) return;
     setUploading(true);
     try {
-      const urls = await uploadFiles(multiple ? picked : picked.slice(0, 1));
+      const urls = await uploadFiles(multiple ? picked : picked.slice(0, 1), { module });
       onValueChange(multiple ? [...value, ...urls] : urls);
     } catch (error) {
       notify.error(error);
@@ -309,9 +318,14 @@ export function FileField({ id, value, onValueChange, prompt = "Click To Upload 
           {value.map((url, index) => (
             <li key={url} className="flex items-center gap-1.5 rounded-full bg-well py-1 pl-3 pr-1 text-xs">
               <Paperclip size={12} className="text-muted" />
-              <a href={url} target="_blank" rel="noopener noreferrer" className="max-w-40 truncate text-ink hover:text-brand">
-                {fileLabel(url, index)}
-              </a>
+              {urls[url] ? (
+                <a href={urls[url] as string} target="_blank" rel="noopener noreferrer" className="max-w-40 truncate text-ink hover:text-brand">
+                  {fileLabel(url, index)}
+                </a>
+              ) : (
+                // not resolved yet, or not permitted: show the name without a dead link
+                <span className="max-w-40 truncate text-ink-2">{fileLabel(url, index)}</span>
+              )}
               <button
                 type="button"
                 aria-label="Remove file"

@@ -23,10 +23,43 @@ const PUBLIC: Array<{ method: string; path: string; prefix?: boolean }> = [
    */
   { method: "GET", path: "/api/public/jobs", prefix: true },
   { method: "POST", path: "/api/job-applications" },
+  /*
+   * The résumé that accompanies that application. The route takes the job's
+   * shareable publicId (never an id or a storage path), re-checks that the
+   * posting is open, derives the storage key itself and rate limits by IP, so
+   * an anonymous caller can add a file to one open job and nothing else.
+   */
+  { method: "POST", path: "/api/files/application-upload" },
+  /*
+   * NextAuth/Auth.js own endpoints (migration plan §6.7). The handler at
+   * src/app/api/auth/[...nextauth]/route.ts serves `session`, `csrf`,
+   * `providers`, `signin` and `callback/credentials`; they ARE the sign-in
+   * path, so the session gate cannot stand in front of them. Without these two
+   * entries login fails entirely (plan R4) — the Phase 1 baseline pins that as
+   * case A22.
+   *
+   * Only GET and POST are opened, which is all NextAuth uses; PUT/PATCH/DELETE
+   * under /api/auth stay gated. Nothing else in the app lives under /api/auth,
+   * so this grants reachability to the NextAuth handler and nothing more —
+   * credential verification still happens inside it, and it is rate limited at
+   * the same per-IP and per-account policy as /api/users/login
+   * (src/server/auth/credentials.ts).
+   */
+  { method: "GET", path: "/api/auth", prefix: true },
+  { method: "POST", path: "/api/auth", prefix: true },
 ];
 
-/** Prefixes an employee may write to (POST/PUT/DELETE) */
-const EMPLOYEE_WRITE = ["/api/tasks", "/api/leave-requests", "/api/payslip-requests", "/api/attendance", "/api/users/change-password"];
+/**
+ * Prefixes an employee may write to (POST/PUT/DELETE)
+ *
+ * `/api/files` covers uploading an attachment and asking for a signed URL —
+ * both of which an employee's own screens already do. Neither is a blanket
+ * grant: the upload route pins the owner id to the session unless the caller
+ * is an admin, and the sign route authorizes every key individually against
+ * the matrix in src/server/storage/authorize.ts. DELETE is not listed here, so
+ * it stays admin-only via requireAdmin in the route itself.
+ */
+const EMPLOYEE_WRITE = ["/api/tasks", "/api/leave-requests", "/api/payslip-requests", "/api/attendance", "/api/users/change-password", "/api/files"];
 /** Employees may delete only their own requests */
 const EMPLOYEE_DELETE = ["/api/leave-requests", "/api/payslip-requests"];
 

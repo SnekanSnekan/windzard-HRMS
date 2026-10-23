@@ -51,6 +51,8 @@ export type FieldConfig = {
   rows?: number;
   /** files: verbatim Upload.Dragger text */
   prompt?: string;
+  /** files kind only: which storage module the uploads belong to. */
+  module?: import("@/lib/uploads").StorageModule;
   /** files: single file only */
   single?: boolean;
   /** hide the field for some values or users (e.g. admin-only fields) */

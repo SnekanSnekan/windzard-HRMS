@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 
 import { connectDB } from "@/config/dbConfig";
 import User from "@/models/User";
-import { HttpError, isAdminType, requireAdmin, requireUser } from "@/server/auth/session";
+import { HttpError, forgetAccountFreshness, isAdminType, requireAdmin, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import { userListSelect } from "@/server/services/users";
 
@@ -57,6 +57,10 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/users
 
     const deleted = await User.findByIdAndDelete(userId);
     if (!deleted) return NextResponse.json({ message: messages.auth.noUser }, { status: 404 });
+
+    // a deleted user's session must stop working now, not when their cached
+    // account state expires (see forgetAccountFreshness in server/auth/session)
+    forgetAccountFreshness(userId);
 
     return NextResponse.json({ message: messages.users.deleteOk });
   } catch (error) {

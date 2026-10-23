@@ -1,0 +1,86 @@
+[
+  {
+    "id": "A5",
+    "reason": "no fixture account \"inactive\"",
+    "tier": "write",
+    "title": "Inactive account with the CORRECT password is refused"
+  },
+  {
+    "id": "A10",
+    "reason": "tier \"limit\" not selected",
+    "tier": "limit",
+    "title": "6th failure for one account is rate limited (perAccount = 5)"
+  },
+  {
+    "id": "A11",
+    "reason": "tier \"limit\" not selected",
+    "tier": "limit",
+    "title": "21st failure from one IP is rate limited (perIp = 20)"
+  },
+  {
+    "id": "A12",
+    "reason": "tier \"lifecycle\" not selected",
+    "tier": "lifecycle",
+    "title": "A correct password for an INACTIVE account does not count as a failure"
+  },
+  {
+    "id": "A13",
+    "reason": "tier \"limit\" not selected",
+    "tier": "limit",
+    "title": "Successful login resets the failure counters"
+  },
+  {
+    "id": "A19",
+    "reason": "needs a minted fixture token (tests/auth/fixtures)",
+    "tier": "anon",
+    "title": "An expired but correctly signed token is refused"
+  },
+  {
+    "id": "A20",
+    "reason": "tier \"write\" not selected",
+    "tier": "write",
+    "title": "Password change requires the current password"
+  },
+  {
+    "id": "A21",
+    "reason": "tier \"write\" not selected",
+    "tier": "write",
+    "title": "Password change rejects reusing the current password"
+  },
+  {
+    "id": "DELETE /api/departments/{{departmentId}}",
+    "reason": "needs a seeded fixture id",
+    "tier": "write",
+    "title": "authorization row"
+  },
+  {
+    "id": "DELETE /api/tasks/{{taskId}}",
+    "reason": "needs a seeded fixture id",
+    "tier": "write",
+    "title": "authorization row"
+  },
+  {
+    "id": "DELETE /api/leave-requests/{{ownLeaveRequestId}}",
+    "reason": "needs a seeded fixture id",
+    "tier": "write",
+    "title": "authorization row"
+  },
+  {
+    "id": "DELETE /api/payslip-requests/{{ownPayslipRequestId}}",
+    "reason": "needs a seeded fixture id",
+    "tier": "write",
+    "title": "authorization row"
+  },
+  {
+    "id": "DELETE /api/users/{{otherUserId}}",
+    "reason": "needs a seeded fixture id",
+    "tier": "write",
+    "title": "authorization row"
+  },
+  {
+    "id": "GET /api/public/jobs/{{openJobPublicId}}",
+    "reason": "needs a seeded fixture id",
+    "tier": "read",
+    "title": "authorization row"
+  }
+]

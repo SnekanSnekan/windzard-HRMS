@@ -60,7 +60,7 @@ export function FieldControl({ field, value, onChange, onBlur, invalid, min }: C
     case "multiselect":
       return <MultiSelect id={id} value={value as string[]} onValueChange={onChange} options={options} placeholder={placeholder} invalid={invalid} disabled={field.disabled} />;
     case "files":
-      return <FileField id={id} value={value as string[]} onValueChange={onChange} prompt={field.prompt} multiple={!field.single} invalid={invalid} />;
+      return <FileField id={id} value={value as string[]} onValueChange={onChange} prompt={field.prompt} multiple={!field.single} invalid={invalid} module={field.module} />;
     default:
       return field.multiline ? (
         <TextArea id={id} value={value as string} onValueChange={onChange} onBlur={onBlur} placeholder={field.placeholder} rows={field.rows} invalid={invalid} disabled={field.disabled} />

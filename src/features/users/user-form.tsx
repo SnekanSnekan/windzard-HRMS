@@ -366,7 +366,7 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
     >
         {show("photo") && (
           <Section id="photo" heading="Upload Your Passport Size Photo :-">
-            <PhotoField id="field-photo" value={state.photo} onValueChange={(photo) => setState((current) => ({ ...current, photo }))} />
+            <PhotoField id="field-photo" value={state.photo} onValueChange={(photo) => setState((current) => ({ ...current, photo }))} ownerId={record?._id ? String(record._id) : undefined} />
           </Section>
         )}
 

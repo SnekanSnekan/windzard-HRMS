@@ -3,10 +3,23 @@ const { Schema } = mongoose;
 
 const userSchema = new Schema({
   
+    /*
+     * "employer" means admin (isAdminType in src/server/auth/session.ts).
+     *
+     * This defaulted to "employer" with `required` commented out, so ANY
+     * User.create() that omitted the field produced an administrator —
+     * blueprint D9 and §8.2 both flag it. The default is now the least
+     * privileged role, and the enum rejects anything unexpected rather than
+     * storing it and letting isAdminType decide later.
+     *
+     * Existing documents are unaffected: a Mongoose default applies only on
+     * creation, and every stored record already carries a literal value.
+     */
     userType: {
       type: String,
-      //required: true,
-      default: "employer",
+      required: true,
+      enum: ["employer", "employee"],
+      default: "employee",
     },
     userCode: {
       type: String,

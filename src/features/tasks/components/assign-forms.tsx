@@ -77,7 +77,7 @@ export function AddTaskForm({ onClose }: { onClose: () => void }) {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-5">
-      <FileField id="task-admin-files" value={files} onValueChange={setFiles} prompt="Click To Upload or Your Files Here" />
+      <FileField id="task-admin-files" value={files} onValueChange={setFiles} prompt="Click To Upload or Your Files Here" module="tasks" />
       <FieldShell id="task-manual" label="Manual Task Addition">
         <TextArea id="task-manual" value={manualTask} onValueChange={setManualTask} rows={15} placeholder="Enter a description" />
       </FieldShell>

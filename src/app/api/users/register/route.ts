@@ -3,7 +3,7 @@ import User from "../../../../models/User";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import bcrypt from "bcryptjs";
-import { isAdminType, readSession } from "@/server/auth/session";
+import { forgetAccountFreshness, isAdminType, readSession } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import { firstIssue, registerSchema } from "../../../../features/auth/schemas";
 
@@ -29,6 +29,18 @@ export async function POST(request: NextRequest) {
       if (!data.email || !data.password) {
         return NextResponse.json({ message: "Email and password are required" }, { status: 400 });
       }
+      /*
+       * The privileged fields are pinned instead of being taken from the body
+       * as-is. This branch spreads the request, so an admin-authenticated call
+       * that simply omitted `userType` used to inherit the model's old
+       * "employer" default and silently create another administrator.
+       *
+       * An admin may still set the role — the user editor does — but it has to
+       * be one of the two known values, and the absence of the field now means
+       * "employee" rather than "admin".
+       */
+      data.userType = data.userType === "employer" ? "employer" : "employee";
+      data.isAdmin = data.userType === "employer";
     } else {
       const parsed = registerSchema.safeParse(body);
       if (!parsed.success) return NextResponse.json({ message: firstIssue(parsed.error) }, { status: 400 });
@@ -105,6 +117,16 @@ export async function PUT(request: NextRequest) {
       if (update.email === undefined) delete update.email;
       if (update.password) update.password = await bcrypt.hash(update.password, 10);
       else delete update.password;
+      /*
+       * An admin may change someone's role — the user editor does — but only to
+       * a known value. findByIdAndUpdate does not run schema validators by
+       * default, so the model's `enum` would not catch a bad value on this
+       * path; it is constrained here instead.
+       */
+      if ("userType" in update) {
+        update.userType = update.userType === "employer" ? "employer" : "employee";
+        update.isAdmin = update.userType === "employer";
+      }
     } else {
       update = Object.fromEntries(SELF_FIELDS.filter((field) => field in body).map((field) => [field, body[field]]));
       if ("email" in update) update.email = lower(update.email);
@@ -112,6 +134,15 @@ export async function PUT(request: NextRequest) {
 
     const updateUser = await User.findByIdAndUpdate(body._id, update, { new: true }).select("-password");
     if (!updateUser) return NextResponse.json({ message: messages.auth.noUser }, { status: 404 });
+
+    /*
+     * Deactivating someone, or changing their role, must bite now rather than
+     * when their cached account state expires. The session layer re-reads the
+     * account at most once a minute; dropping the cache entry here closes that
+     * window for the case that matters most — an admin revoking access and
+     * expecting it to have happened.
+     */
+    forgetAccountFreshness(String(body._id));
 
     return NextResponse.json({ message: messages.auth.userUpdated, data: updateUser });
   } catch (error) {

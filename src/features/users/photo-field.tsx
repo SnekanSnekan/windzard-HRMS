@@ -6,11 +6,14 @@ import { Loader2, Trash2, UploadCloud } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { notify } from "@/lib/toast";
 import { uploadFiles } from "@/lib/uploads";
+import { useResolvedFileUrl } from "@/lib/file-url";
 
 type PhotoFieldProps = {
   id: string;
   value: string[];
   onValueChange: (value: string[]) => void;
+  /** The user being edited. Honoured only for admins; otherwise the session's own id. */
+  ownerId?: string;
 };
 
 /**
@@ -18,9 +21,10 @@ type PhotoFieldProps = {
  * stored photo stays in the value until it is removed, so an edit without a new
  * pick keeps it (ledger #34).
  */
-export function PhotoField({ id, value, onValueChange }: PhotoFieldProps) {
+export function PhotoField({ id, value, onValueChange, ownerId }: PhotoFieldProps) {
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const { url: preview } = useResolvedFileUrl(value[0]);
 
   const add = async (list: FileList | null) => {
     const file = list?.[0];
@@ -36,7 +40,7 @@ export function PhotoField({ id, value, onValueChange }: PhotoFieldProps) {
     }
     setUploading(true);
     try {
-      onValueChange(await uploadFiles([file]));
+      onValueChange(await uploadFiles([file], { module: "user-photos", ownerId }));
     } catch (error) {
       notify.error(error);
     } finally {
@@ -50,7 +54,8 @@ export function PhotoField({ id, value, onValueChange }: PhotoFieldProps) {
     <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
       {current && (
         <div className="relative w-32 shrink-0 self-start overflow-hidden rounded-2xl bg-well ring-1 ring-line">
-          <img src={current} alt="User" className="aspect-3/4 w-full object-cover" />
+          {/* eslint-disable-next-line @next/next/no-img-element -- a storage URL, not a known-size asset */}
+          <img src={preview ?? undefined} alt="User" className="aspect-3/4 w-full object-cover" />
           <button
             type="button"
             aria-label="Remove photo"

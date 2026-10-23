@@ -8,7 +8,7 @@ import { Briefcase, CalendarClock, CheckCircle2, Loader2, MapPin, Paperclip, Spa
 import { cn } from "@/lib/cn";
 import { formatDateTime } from "@/lib/dates";
 import { http } from "@/lib/http";
-import { uploadFiles, fileLabel } from "@/lib/uploads";
+import { uploadApplicationResume, fileLabel } from "@/lib/uploads";
 import { Button } from "@/ui/button";
 import { FieldShell, TextArea, TextInput } from "@/ui/form-controls";
 import {
@@ -132,9 +132,14 @@ export function ApplyPage({ publicId }: { publicId: string }) {
     setUploading(true);
     setErrors((current) => ({ ...current, resume: "" }));
     try {
-      // durable: in demo mode the admin reads this resume on another screen,
-      // where a blob: URL made by this page would point at nothing
-      const [url] = await uploadFiles([file], { durable: true });
+      /*
+       * Goes to the job-scoped endpoint: the browser sends the posting's
+       * publicId and the file, never a storage path, and the server re-checks
+       * the job is open and enforces type, extension and the 5 MB ceiling.
+       * In demo mode this still returns a data: URL, so the admin can read the
+       * resume on another screen where a blob: URL would point at nothing.
+       */
+      const url = await uploadApplicationResume(file, publicId);
       setResume(url ?? "");
       setResumeName(file.name);
       setErrors((current) => {

@@ -43,7 +43,7 @@ function StatusName({ value }: { value: StatusRef }) {
 
 const fields: FieldConfig[] = [
   // legacy Dragger had no label; the dragger text is verbatim
-  { name: "files", label: "", kind: "files", prompt: "Click To Upload or Drag Your Files Here" },
+  { name: "files", label: "", kind: "files", prompt: "Click To Upload or Drag Your Files Here", module: "sales-tasks" },
   {
     name: "client",
     label: "Clients",
