@@ -252,8 +252,10 @@ function listTasks(query: URLSearchParams, defaultLimit: number, ownerId?: strin
     message: ownerId ? "All Tasks Assigned To You Fetched Successfully" : "Filtered tasks fetched successfully",
     data: matches.slice((page - 1) * limit, page * limit).map((doc) => {
       const populated = populate(doc);
-      // ledger #25: experienceInName is always "Unknown" on the admin route
-      return ownerId ? populated : { ...populated, experienceInName: doc.experienceIn === "Nil" ? "Nil" : "Unknown" };
+      // the admin route adds the Experience's name, "Unknown" when there is none
+      // (the legacy constant is deliberately not reproduced — API-COMPARISON-REPORT.md §1)
+      const experience = populated.experienceIn as { name?: string } | null | undefined;
+      return ownerId ? populated : { ...populated, experienceInName: experience?.name || "Unknown" };
     }),
     total: matches.length,
     page,

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { objectId } from "@/features/master-data/schemas";
+import { legacyNumber } from "@/lib/zod-legacy";
 
 /*
  * Notice and Event write validation, shared by the API routes.
@@ -34,7 +35,8 @@ export const noticeSchema = z.object(base);
 export const eventSchema = z.object({
   ...base,
   /** a date-time string, as the legacy datetime-local input sends it */
-  eventDate: z.string().trim().max(64).optional(),
+  /* §7.2: a number on a String path is cast with String(n), as Mongoose did */
+  eventDate: legacyNumber(z.string().trim().max(64).optional()),
 });
 
 export type NoticeInput = z.infer<typeof noticeSchema>;

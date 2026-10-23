@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { objectId } from "@/features/master-data/schemas";
+import { legacyNumber } from "@/lib/zod-legacy";
 
 /*
  * Job posting and candidate application validation.
@@ -16,7 +17,8 @@ const ref = z
   .optional()
   .transform((value) => (value === undefined ? undefined : value || null));
 
-const text = (max: number) => z.string().trim().max(max).optional();
+/* §7.2: a number on a String path is cast with String(n), as Mongoose did */
+const text = (max: number) => legacyNumber(z.string().trim().max(max).optional());
 
 export const JOB_STATUSES = ["open", "closed"] as const;
 export const EMPLOYMENT_TYPES = ["Full Time", "Part Time", "Internship", "Contract", "Temporary"] as const;

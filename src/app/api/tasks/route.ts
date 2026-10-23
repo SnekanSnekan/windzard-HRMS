@@ -47,8 +47,31 @@ export async function GET(request: NextRequest) {
       Task.countDocuments(query),
     ]);
 
+    /*
+     * `experienceInName`: the name of the task's Experience, and "Unknown"
+     * only when the task has none.
+     *
+     * The legacy route (route.js:225-238) built a map of Experience id → name
+     * and then looked that map up with the *populated* `experienceIn`
+     * document instead of its id, so the lookup never hit and the
+     * `|| "Unknown"` fallback won on every row — including rows whose
+     * Experience was right there. Ledger #25 recorded the constant as Keep;
+     * it is deliberately fixed here (API-COMPARISON-REPORT.md §1), because
+     * the field carried no information at all and nothing reads it: the table
+     * renders `experienceIn.name` itself (tasks-table.tsx:121).
+     *
+     * The old second branch, `experienceIn === "Nil"`, stays dead: the field
+     * is an ObjectId ref defaulting to null (models/Task.ts:77-81), never
+     * that string.
+     */
+    const tasksWithExperienceNames = tasks.map((task) => {
+      const row = task.toObject();
+      const experience = row.experienceIn as { name?: string } | null | undefined;
+      return { ...row, experienceInName: experience?.name || "Unknown" };
+    });
+
     return NextResponse.json({
-      data: tasks,
+      data: tasksWithExperienceNames,
       total: totalTasks,
       page,
       totalPages: Math.ceil(totalTasks / limit),

@@ -72,6 +72,21 @@ export type ResourceRouteConfig = {
   /** label used only in server-side error logs */
   label: string;
   /**
+   * Server-side rewrite of the body on the way to the database, applied after
+   * validation and after `sanitize`. Only the two status resources have one:
+   * the legacy routes lower-cased `name` and re-derived `slug` themselves
+   * (ledger #17, decision Keep).
+   *
+   * `raw` is the request body as it arrived, before the schema trimmed it.
+   * The legacy routes derived the slug from that untrimmed value, so a padded
+   * name produced `-like-this-`; deriving it from the trimmed value instead
+   * would quietly change the stored slug.
+   */
+  write?: {
+    create?: (data: Record<string, unknown>, raw: Record<string, unknown>) => Record<string, unknown>;
+    update?: (data: Record<string, unknown>, raw: Record<string, unknown>) => Record<string, unknown>;
+  };
+  /**
    * Extra filters this resource reads from the query string, on top of `q`.
    * Returning `{}` for a missing parameter leaves the list unfiltered.
    */
@@ -116,6 +131,26 @@ function failure(error: unknown, label: string, fallback: string, withData: bool
   return NextResponse.json(body, { status: 500 });
 }
 
+/**
+ * The create schema with every field optional, for PUT.
+ *
+ * D-partial: the legacy PUT routes spread whatever the body carried straight
+ * into `findByIdAndUpdate`, so a body with two keys updated those two fields
+ * and left the rest of the record alone. Validating a PUT against the *create*
+ * schema rejected that — `PUT /api/holidays {_id, reason}` answered "Date is
+ * required" where the old route answered 200 — so the required-field check is
+ * dropped for updates only.
+ *
+ * Nothing else is relaxed. A field that IS sent is validated exactly as it is
+ * on create (trim, max, format, enum, casting, references), and a field that is
+ * not sent never reaches the update, so Mongo keeps the stored value. POST
+ * still uses the full schema and still requires what it always required.
+ */
+function partialOf(schema: ZodType): ZodType {
+  const object = schema as { partial?: () => ZodType };
+  return typeof object.partial === "function" ? object.partial() : schema;
+}
+
 /** Rows this session may see: everyone's for an admin, their own otherwise. */
 function ownerFilter(session: Session, owner: ResourceRouteConfig["owner"]) {
   if (!owner || isAdminType(session.userType)) return {};
@@ -142,7 +177,11 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
     label,
     owner,
     filters,
+    write,
   } = config;
+
+  /* D-partial: PUT validates only the fields the body actually carries */
+  const updateSchema = partialOf(schema);
 
   async function GET(request: any) {
     try {
@@ -187,7 +226,8 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
       await connectDB();
       const session = owner?.employeeCreate ? await requireUser(request) : await requireAdmin(request);
 
-      const parsed = schema.safeParse(await request.json().catch(() => ({})));
+      const body = await request.json().catch(() => ({}));
+      const parsed = schema.safeParse(body);
       if (!parsed.success) {
         return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
       }
@@ -196,7 +236,7 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
       // an employee's row always belongs to them, whatever the body said
       if (owner && !isAdminType(session.userType)) data[owner.field] = session._id;
 
-      const created = await model.create(data);
+      const created = await model.create(write?.create ? write.create(data, body) : data);
       return envelope(created, text.create);
     } catch (error) {
       return failure(error, label, messages.errors.createFailed, false);
@@ -209,7 +249,7 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
       const session = owner?.employeeUpdate ? await requireUser(request) : await requireAdmin(request);
 
       const body = await request.json().catch(() => ({}));
-      const parsed = schema.safeParse(body);
+      const parsed = updateSchema.safeParse(body);
       if (!parsed.success) {
         return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
       }
@@ -225,7 +265,8 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
         }
       }
 
-      const update = sanitize(parsed.data as Record<string, unknown>, session, owner);
+      const sanitized = sanitize(parsed.data as Record<string, unknown>, session, owner);
+      const update = write?.update ? write.update(sanitized, body) : sanitized;
       const updated = await model.findByIdAndUpdate(body._id, update, { new: true });
       if (!updated) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
 

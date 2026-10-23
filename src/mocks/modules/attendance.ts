@@ -185,8 +185,10 @@ defineMockRoute("POST", "/api/attendance", ({ body }) => {
     buttonDisabledBreakOut: false,
     buttonDisabledOfficeOut: false,
     totalWorkingHours: null,
-    status: "Absent",
     ...body,
+    // the real route sets this itself (services/attendance.ts PRESENT), so a
+    // body without a status — or with a stale one — still opens the day Present
+    status: "Present",
     // demo mode makes no ipify call; stand in for the browser's public address
     ipAddress: body.ipAddress || demoIps[String(body.user)] || "49.204.130.17",
     _id: newMockId(),

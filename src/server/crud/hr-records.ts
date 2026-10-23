@@ -14,6 +14,7 @@ import SalesTask from "@/models/SalesTask";
 import User from "@/models/User";
 import { objectId } from "@/features/master-data/schemas";
 import type { ResourceRouteConfig } from "./resource-route";
+import { legacyNumber } from "@/lib/zod-legacy";
 
 /*
  * The HR record screens on the shared CRUD route (resource-route.ts):
@@ -41,9 +42,10 @@ const ref = z
   .optional()
   .transform((value) => (value === undefined ? undefined : value || null));
 
-const str = (max = 500) => z.string().trim().max(max).optional();
+/* §7.2: a number on a String path is cast with String(n), as Mongoose did */
+const str = (max = 500) => legacyNumber(z.string().trim().max(max).optional());
 /** Dates are stored as strings or Dates in mixed formats; they are kept as sent. */
-const dateish = z.string().trim().max(64).optional();
+const dateish = legacyNumber(z.string().trim().max(64).optional());
 
 /* ---------- schemas ---------- */
 
@@ -318,7 +320,8 @@ export const hrRecords = {
       adminFields: ["assignedTo", "assignedBy"],
     },
     messages: {
-      list: "All Sales Tasks Fetched Successfully",
+      /* §7 ICPR: the old route's literal, singular "Task" and all (route.js:21) */
+      list: "All Sales Task Fetched Successfully",
       create: "Sales Task created successfully",
       update: "Sales Task Update Successfully",
       delete: "Sales Task deleted successfully",

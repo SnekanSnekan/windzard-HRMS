@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { objectId } from "@/features/master-data/schemas";
+import { legacyNumber } from "@/lib/zod-legacy";
 
 /*
  * Task write validation, shared by the task routes.
@@ -19,7 +20,8 @@ const ref = z
   .optional()
   .transform((value) => (value === undefined ? undefined : value && value !== "Nil" ? value : null));
 
-const text = (max = 500) => z.string().trim().max(max).optional();
+/* §7.2: a number on a String path is cast with String(n), as Mongoose did */
+const text = (max = 500) => legacyNumber(z.string().trim().max(max).optional());
 
 export const taskSchema = z.object({
   files: z.union([z.array(z.string().trim().max(2048)), z.string().trim().max(2048)]).optional(),

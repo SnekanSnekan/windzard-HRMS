@@ -18,6 +18,7 @@ import {
   closeStaleSessions,
   officeOutUpdate,
   punchOwner,
+  punchStatus,
   punchStamp,
   todayWindow,
 } from "@/server/services/attendance";
@@ -140,7 +141,8 @@ export async function PUT(request: NextRequest) {
 
     const parsed = attendanceUpdateSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) return NextResponse.json({ message: firstIssue(parsed.error) }, { status: 400 });
-    const { _id, ...body } = parsed.data;
+    // `status` is handled by punchStatus below, never written straight from the body
+    const { _id, status: requestedStatus, ...body } = parsed.data;
 
     const record = await Attendance.findById(_id);
     if (!record) return NextResponse.json({ message: messages.attendance.notFound }, { status: 404 });
@@ -155,7 +157,11 @@ export async function PUT(request: NextRequest) {
     if (record.officeOut) {
       return NextResponse.json({ message: messages.attendance.alreadyOut, data: record }, { status: 409 });
     }
-    const update = closing ? { ...body, ...officeOutUpdate(body.totalWorkingHours) } : body;
+    const update = {
+      ...(closing ? { ...body, ...officeOutUpdate(body.totalWorkingHours) } : body),
+      // a punched-in day stays Present whichever punch this is
+      ...punchStatus(record, requestedStatus, session),
+    };
 
     const updatedAttendance = await Attendance.findByIdAndUpdate(_id, update, { new: true });
     return NextResponse.json({ message: messages.attendance.updateOk, data: updatedAttendance });

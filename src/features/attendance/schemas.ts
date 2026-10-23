@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { PunchField } from "./types";
+import { legacyNumber } from "@/lib/zod-legacy";
 
 /*
  * Attendance validation shared by the punch register, the admin edit form and
@@ -36,8 +37,9 @@ export const attendanceCreateSchema = z.object({
   user: objectId.optional(),
   date: punchTime.optional(),
   officeIn: punchTime.optional(),
-  status: z.string().trim().max(32).optional(),
-  ipAddress: z.string().trim().max(64).optional(),
+  /* §7.2: a number on a String path is cast with String(n), as Mongoose did */
+  status: legacyNumber(z.string().trim().max(32).optional()),
+  ipAddress: legacyNumber(z.string().trim().max(64).optional()),
   ...flags,
 });
 
@@ -50,8 +52,8 @@ export const attendanceCreateSchema = z.object({
 export const attendanceUpdateSchema = z
   .object({
     _id: objectId,
-    totalWorkingHours: z.string().trim().max(32).nullable().optional(),
-    status: z.string().trim().max(32).optional(),
+    totalWorkingHours: legacyNumber(z.string().trim().max(32).nullable().optional()),
+    status: legacyNumber(z.string().trim().max(32).optional()),
     ...punches,
     ...flags,
   })

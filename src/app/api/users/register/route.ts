@@ -83,6 +83,22 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ message: messages.errors.forbidden }, { status: 403 });
     }
 
+    /*
+     * D-register-status: a malformed `_id` used to reach findByIdAndUpdate and
+     * come back as a Mongoose CastError, which the catch below reported as 500
+     * "Could not update the user" — a client error answered as a server fault.
+     * It is a bad request, so it is answered as one, with the same check and
+     * the same message the rest of the API uses (resource-route.ts, the users
+     * [userId] routes). The raw driver text is still never returned.
+     *
+     * This runs AFTER the ownership check above: an employee sending someone
+     * else's id — malformed or not — is still refused with 403, not told
+     * whether the id was well formed.
+     */
+    if (typeof body._id !== "string" || !/^[0-9a-fA-F]{24}$/.test(body._id)) {
+      return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
+    }
+
     let update;
     if (admin) {
       update = { ...body, email: lower(body.email) };

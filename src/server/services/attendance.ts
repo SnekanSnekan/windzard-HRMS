@@ -171,6 +171,32 @@ export async function closeStaleSessions(AttendanceModel: any, userId: string) {
 }
 
 /**
+ * The status a punch leaves behind.
+ *
+ * `status` is the server's to set, not the caller's: Office In marks the day
+ * Present, and Lunch, Break and Office Out must not undo that. Nothing in the
+ * register sends a status today, but the route accepted one, so a stale or
+ * hand-made body could flip a punched-in day back to "Absent".
+ *
+ *  - a status in the body is honoured only for an admin (the edit screens);
+ *  - a day with no Office In is left exactly as it is;
+ *  - a punched-in day that reads blank or "Absent" is put back to Present;
+ *  - any other status an admin has set (a half day, say) is left alone.
+ */
+export function punchStatus(
+  record: { officeIn?: unknown; status?: unknown },
+  requested: string | undefined,
+  session: Session
+) {
+  if (requested && isAdminType(session.userType)) return { status: requested };
+  if (!record.officeIn) return {};
+
+  const current = typeof record.status === "string" ? record.status.trim() : "";
+  const needsPresent = current === "" || current.toLowerCase() === "absent";
+  return needsPresent ? { status: PRESENT } : {};
+}
+
+/**
  * What Office Out writes: the server's own time, the hours worked, and every
  * flag off so no Lunch or Break stays active behind a closed day.
  */

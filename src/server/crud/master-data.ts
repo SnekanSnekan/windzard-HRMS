@@ -29,6 +29,74 @@ import type { ResourceRouteConfig } from "./resource-route";
  * in "Status  deleted successfully".
  */
 
+/*
+ * ledger #17 ("Status names are lower-cased on create", decision Keep).
+ *
+ * Both status routes rewrite the body themselves before saving, and the two do
+ * it differently. Copied from the legacy source and confirmed against the
+ * running old app on identical data:
+ *
+ *   POST /api/status              name → lower case, then slug ← that name
+ *                                 (old route.js:28-29)
+ *   PUT  /api/status              slug ← name; the name itself is left alone
+ *                                 (old route.js:49)
+ *   POST /api/sales-tasks/status  name → lower case; the slug is stored as sent
+ *                                 (old route.js:26)
+ *   PUT  /api/sales-tasks/status  slug ← name (old route.js:46)
+ *
+ * So the slug a form computes is kept only when creating a sale status; every
+ * other write overwrites it.
+ */
+const lower = (value: unknown) => (typeof value === "string" ? value.toLowerCase() : value);
+
+/*
+ * `name.replace(/\s+/g, "-").trim().toLowerCase()`, in that order, exactly as
+ * the legacy routes wrote it. The order matters and is not a tidy slugifier:
+ *
+ *   - replace runs BEFORE trim, so padded input keeps its edges as dashes:
+ *     "  ZZPDELTA Pad  " → "-zzpdelta-pad-" (trim cannot strip a dash);
+ *   - a run of spaces collapses to ONE dash: "a   b" → "a-b".
+ *
+ * It is derived from the RAW body value, because the schema trims `name`
+ * before it reaches here while the legacy route saw the untrimmed string.
+ * Measured on the old app: name "zzpdelta pad", slug "-zzpdelta-pad-".
+ */
+const slugFrom = (name: unknown) => String(name).replace(/\s+/g, "-").trim().toLowerCase();
+
+/** The raw name if the request carried one, else the validated (trimmed) one. */
+const rawName = (data: Record<string, unknown>, raw: Record<string, unknown>) =>
+  typeof raw.name === "string" ? raw.name : data.name;
+
+/**
+ * PUT re-derives the slug from the name (ledger #17) — but only when the body
+ * actually carried one.
+ *
+ * D-partial allows a PUT to send a subset of the record, and a body without a
+ * name has no slug to derive. The legacy route crashed on exactly that body
+ * (`reqBody?.name.replace(...)` on `undefined`, answered 500), so it never
+ * stored a slug for it either: there is no legacy value to reproduce here. The
+ * stored slug is therefore left as it is, like every other omitted field.
+ */
+const slugUpdate = (data: Record<string, unknown>, raw: Record<string, unknown>) => {
+  const source = rawName(data, raw);
+  return source === undefined ? data : { ...data, slug: slugFrom(source) };
+};
+
+const statusWrite = {
+  create: (data: Record<string, unknown>, raw: Record<string, unknown>) => ({
+    ...data,
+    name: lower(data.name),
+    slug: slugFrom(rawName(data, raw)),
+  }),
+  update: slugUpdate,
+};
+
+const saleStatusWrite = {
+  /* no slug here: the legacy create stored whatever the form sent */
+  create: (data: Record<string, unknown>) => ({ ...data, name: lower(data.name) }),
+  update: slugUpdate,
+};
+
 const HOLIDAY_USER_FIELDS =
   " userType userCode titles firstName lastName email workEmail mobileNumber altMobileNumber isAdmin isActive role";
 
@@ -111,6 +179,7 @@ export const masterData = {
     model: Status,
     label: "status",
     schema: statusSchema,
+    write: statusWrite,
     populate: [["department"]],
     searchFields: ["name", "slug", "department", "description"],
     sortFields: { name: "name", slug: "slug", department: "department" },
@@ -127,6 +196,7 @@ export const masterData = {
     model: SaleStatus,
     label: "sales-tasks/status",
     schema: saleStatusSchema,
+    write: saleStatusWrite,
     searchFields: ["name", "slug", "description"],
     sortFields: { name: "name", slug: "slug" },
     messages: {

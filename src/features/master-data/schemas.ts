@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { legacyNumber } from "@/lib/zod-legacy";
 
 /*
  * Master-data write validation, shared by the API routes (and available to the
@@ -26,9 +27,10 @@ const refField = z
 
 /* `error` names the field when the key is missing entirely, instead of Zod's
    "expected string, received undefined". */
+/* §7.2: a number on a String path is cast with String(n), as Mongoose did */
 const name = (label: string, max = 120) =>
-  z.string({ error: `${label} is required` }).trim().min(1, `${label} is required`).max(max);
-const text = (max = 500) => z.string().trim().max(max).optional();
+  legacyNumber(z.string({ error: `${label} is required` }).trim().min(1, `${label} is required`).max(max));
+const text = (max = 500) => legacyNumber(z.string().trim().max(max).optional());
 
 export const stateSchema = z.object({ name: name("State name") });
 
@@ -37,7 +39,7 @@ export const citySchema = z.object({ name: name("City name"), state: refField })
 export const departmentSchema = z.object({
   name: name("Department name"),
   description: text(),
-  deptCode: z.string().trim().max(32).optional(),
+  deptCode: legacyNumber(z.string().trim().max(32).optional()),
 });
 
 export const designationSchema = z.object({
@@ -50,14 +52,31 @@ export const experienceSchema = z.object({ name: name("Experience name"), descri
 
 export const statusSchema = z.object({
   name: name("Status name"),
-  slug: name("Slug"),
+  /*
+   * D-17-residual-a: the slug may be left out.
+   *
+   * The legacy POST derived it from the name itself
+   * (`reqBody.slug = reqBody?.name.replace(/\s+/g, "-").trim().toLowerCase()`,
+   * old src/app/api/status/route.js:28) and so accepted a body carrying only a
+   * name. This schema required it, which made the API demand a value that
+   * `statusWrite.create` overwrites a moment later from the same name.
+   *
+   * Only the "must be present" rule is dropped. A slug that IS sent is still
+   * validated exactly as before — `""` and `"   "` are still refused with
+   * "Slug is required" — so PUT, which already validates a partial of this
+   * schema, is unaffected. The backend stays authoritative on create either way.
+   */
+  slug: name("Slug").optional(),
   /** stored as the department NAME here, not a reference (legacy shape) */
-  department: z.string().trim().max(120).optional(),
+  department: legacyNumber(z.string().trim().max(120).optional()),
   description: text(),
 });
 
 export const saleStatusSchema = z.object({
   name: name("Status name"),
+  /* deliberately still required here: /api/sales-tasks/status keeps the slug the
+     form sends (its legacy create never generated one), so there is nothing to
+     fall back to. Its 400 is unchanged. */
   slug: name("Slug"),
   description: text(),
 });
@@ -67,8 +86,8 @@ export const clientSchema = z.object({
   clientIndustry: z.string().trim().max(120).optional(),
   address1: text(250),
   address2: text(250),
-  pincode: z.string().trim().max(16).optional(),
-  mobile: z.string().trim().max(20).optional(),
+  pincode: legacyNumber(z.string().trim().max(16).optional()),
+  mobile: legacyNumber(z.string().trim().max(20).optional()),
   email: z.string().trim().max(254).optional(),
   state: refField,
   city: refField,
