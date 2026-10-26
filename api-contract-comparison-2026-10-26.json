@@ -1,0 +1,6398 @@
+{
+ "generated": "2026-10-26",
+ "report": "API-CONTRACT-COMPARISON-2026-10-26.md",
+ "old_version": {
+  "ref": "12cbf19 (Initial commit)",
+  "framework": "Next.js 14.0.2",
+  "route_files": 54,
+  "endpoint_methods": 102
+ },
+ "new_version": {
+  "ref": "working tree (branch backend)",
+  "framework": "Next.js 16.4.2",
+  "route_files": 67,
+  "endpoint_methods": 127
+ },
+ "method": {
+  "both_sides": "built and run live side by side",
+  "old_server": "next start -p 3301, isolated tree with its own node_modules (next 14.0.2) and .env",
+  "new_server": "next start -p 3302, mongo_url overridden in the shell and verified by probe",
+  "databases": "wz_cmp_new seeded by scripts/seed.mjs (175 docs / 23 collections), cloned document-for-document into wz_cmp_old",
+  "normalisation": "ObjectIds, ISO timestamps, UUIDs, absolute URLs and the generated userCode replaced; object keys sorted",
+  "ordering": "reads first, writes last, the one shared-record mutation last of all",
+  "production_data": "never contacted; windzard-hrms-dev never written to"
+ },
+ "summary": {
+  "runtime_comparisons": 269,
+  "identical": 89,
+  "differing": 180,
+  "old_endpoint_methods": 102,
+  "old_endpoint_methods_exercised": 102,
+  "unverified": 0,
+  "verdicts": {
+   "MATCH": 23,
+   "COMPATIBLE CHANGE": 33,
+   "BREAKING CHANGE (intentional)": 72,
+   "BREAKING CHANGE (accidental)": 2,
+   "UNVERIFIED": 0,
+   "total_distinct_endpoint_methods": 130
+  }
+ },
+ "accidental_breaking_changes": [
+  {
+   "id": "P2",
+   "endpoint": "GET /api/internships",
+   "difference": "data[].user.designation and data[].user.workLocation absent; OLD returned populated {_id,name} objects",
+   "cause_file": "src/server/crud/hr-records.ts:267-273",
+   "reference_file": "src/app/api/internships/route.js:13-19 (OLD)",
+   "fix": "add the nested populate tuple, as hr-records.ts:238-239 does for employeeLetters",
+   "consumer_found": false
+  },
+  {
+   "id": "V4",
+   "endpoint": "PUT /api/tasks/tracker",
+   "difference": "partial body rejected with 400; OLD applied the partial update and returned 200",
+   "cause_file": "src/app/api/tasks/tracker/route.ts:67",
+   "secondary": "message is raw Zod output ('Invalid input: expected string, received undefined'), reachable from the UI's POST; src/features/master-data/schemas.ts:14",
+   "fix": "statusTrackerSchema.partial() on PUT; give objectId a custom error message",
+   "consumer_found": false
+  }
+ ],
+ "removed_endpoints": [
+  {
+   "endpoint": "POST /api/tasks/admin",
+   "note": "OLD built a response but never returned it; already dead",
+   "new_status": 405
+  },
+  {
+   "endpoint": "GET /api/payslips/CalculatePayslipTotal",
+   "note": "now falls through to /api/payslips/[payslipId]",
+   "new_status": 400
+  },
+  {
+   "endpoint": "POST /api/users/allusers",
+   "note": "unauthenticated mass-assignment user creation",
+   "new_status": 405
+  }
+ ],
+ "intents_to_confirm": [
+  "GET /api/employee-letters dropped data[].user.accountNumber and data[].user.bankName (hr-records.ts:235)",
+  "GET /api/payslips/CalculatePayslipTotal removed - grep for external callers",
+  "blank-row creation still allowed on leave-requests, payslip-requests, sales-tasks, payslips, employee-letters, internships",
+  "DELETE /api/{resource}/{malformed id} still answers 500 on both sides while PUT answers 400"
+ ],
+ "cases": [
+  {
+   "suite": "matrix",
+   "id": "auth-currentuser-anon",
+   "method": "GET",
+   "path": "/api/users/currentuser",
+   "as": "anon",
+   "old_status": 500,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "null",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"Error: No token found\n    at a (C:\\Users\\Snekan D\\AppDa…",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "auth-currentuser-employee",
+   "method": "GET",
+   "path": "/api/users/currentuser",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "auth-currentuser-admin",
+   "method": "GET",
+   "path": "/api/users/currentuser",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "users-list-admin",
+   "method": "GET",
+   "path": "/api/users",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "users-list-employee",
+   "method": "GET",
+   "path": "/api/users",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 60,
+   "differences": [
+    {
+     "path": "$.data[0].accountNumber",
+     "kind": "missing-in-new",
+     "old": "0000000001",
+     "new": null
+    },
+    {
+     "path": "$.data[0].bankName",
+     "kind": "missing-in-new",
+     "old": "Demo Bank",
+     "new": null
+    },
+    {
+     "path": "$.data[0].basicSalary",
+     "kind": "missing-in-new",
+     "old": "22000",
+     "new": null
+    },
+    {
+     "path": "$.data[0].grossSalaryPerMonth",
+     "kind": "missing-in-new",
+     "old": "45000",
+     "new": null
+    },
+    {
+     "path": "$.data[0].hra",
+     "kind": "missing-in-new",
+     "old": "9000",
+     "new": null
+    },
+    {
+     "path": "$.data[0].lopPerDay",
+     "kind": "missing-in-new",
+     "old": "0",
+     "new": null
+    },
+    {
+     "path": "$.data[1].accountNumber",
+     "kind": "missing-in-new",
+     "old": "0000000002",
+     "new": null
+    },
+    {
+     "path": "$.data[1].bankName",
+     "kind": "missing-in-new",
+     "old": "Demo Bank",
+     "new": null
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "users-list-anon",
+   "method": "GET",
+   "path": "/api/users",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"accountNumber\":\"0000000001\",\"activeStatus\":\"active\",\"address\":\"Wi…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All  users fetched successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "users-allusers-admin",
+   "method": "GET",
+   "path": "/api/users/allusers",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "users-allusers-employee",
+   "method": "GET",
+   "path": "/api/users/allusers",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 61,
+   "differences": [
+    {
+     "path": "$.data[0].accountNumber",
+     "kind": "missing-in-new",
+     "old": "0000000001",
+     "new": null
+    },
+    {
+     "path": "$.data[0].bankName",
+     "kind": "missing-in-new",
+     "old": "Demo Bank",
+     "new": null
+    },
+    {
+     "path": "$.data[0].basicSalary",
+     "kind": "missing-in-new",
+     "old": "22000",
+     "new": null
+    },
+    {
+     "path": "$.data[0].grossSalaryPerMonth",
+     "kind": "missing-in-new",
+     "old": "45000",
+     "new": null
+    },
+    {
+     "path": "$.data[0].hra",
+     "kind": "missing-in-new",
+     "old": "9000",
+     "new": null
+    },
+    {
+     "path": "$.data[0].lopPerDay",
+     "kind": "missing-in-new",
+     "old": "0",
+     "new": null
+    },
+    {
+     "path": "$.data[1].accountNumber",
+     "kind": "missing-in-new",
+     "old": "0000000002",
+     "new": null
+    },
+    {
+     "path": "$.data[1].bankName",
+     "kind": "missing-in-new",
+     "old": "Demo Bank",
+     "new": null
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "users-item-admin",
+   "method": "GET",
+   "path": "/api/users/6adf1cee460a54377d5434f2",
+   "as": "admin",
+   "old_status": 405,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 405,
+     "new": 200
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "users-item-missing",
+   "method": "GET",
+   "path": "/api/users/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 405,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 405,
+     "new": 404
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "users-item-malformed",
+   "method": "GET",
+   "path": "/api/users/not-an-id",
+   "as": "admin",
+   "old_status": 405,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 405,
+     "new": 400
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "states-list-admin",
+   "method": "GET",
+   "path": "/api/states",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "states-list-employee",
+   "method": "GET",
+   "path": "/api/states",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "states-list-anon",
+   "method": "GET",
+   "path": "/api/states",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"name\":\"Tamil Nadu\",\"updatedAt\":\"<iso>\"},{\"__v…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All States Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "states-list-paged",
+   "method": "GET",
+   "path": "/api/states?page=1&limit=10",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "4"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "states-list-sorted",
+   "method": "GET",
+   "path": "/api/states?sort=name.asc",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 4,
+   "differences": [
+    {
+     "path": "$.data[0].name",
+     "kind": "value-changed",
+     "old": "Tamil Nadu",
+     "new": "Karnataka"
+    },
+    {
+     "path": "$.data[1].name",
+     "kind": "value-changed",
+     "old": "Karnataka",
+     "new": "Kerala"
+    },
+    {
+     "path": "$.data[2].name",
+     "kind": "value-changed",
+     "old": "Kerala",
+     "new": "Maharashtra"
+    },
+    {
+     "path": "$.data[3].name",
+     "kind": "value-changed",
+     "old": "Maharashtra",
+     "new": "Tamil Nadu"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "states-list-search-miss",
+   "method": "GET",
+   "path": "/api/states?q=zz-no-such-row",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 4,
+     "new": 0
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "cities-list-admin",
+   "method": "GET",
+   "path": "/api/cities",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "cities-list-employee",
+   "method": "GET",
+   "path": "/api/cities",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "cities-list-anon",
+   "method": "GET",
+   "path": "/api/cities",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"name\":\"Chennai\",\"state\":{\"__v\":0,\"_id\":\"<oid>…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All Cities Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "cities-list-paged",
+   "method": "GET",
+   "path": "/api/cities?page=1&limit=10",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "6"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "cities-list-sorted",
+   "method": "GET",
+   "path": "/api/cities?sort=name.asc",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 8,
+   "differences": [
+    {
+     "path": "$.data[0].name",
+     "kind": "value-changed",
+     "old": "Chennai",
+     "new": "Bengaluru"
+    },
+    {
+     "path": "$.data[0].state.name",
+     "kind": "value-changed",
+     "old": "Tamil Nadu",
+     "new": "Karnataka"
+    },
+    {
+     "path": "$.data[1].name",
+     "kind": "value-changed",
+     "old": "Coimbatore",
+     "new": "Chennai"
+    },
+    {
+     "path": "$.data[2].name",
+     "kind": "value-changed",
+     "old": "Madurai",
+     "new": "Coimbatore"
+    },
+    {
+     "path": "$.data[3].name",
+     "kind": "value-changed",
+     "old": "Bengaluru",
+     "new": "Kochi"
+    },
+    {
+     "path": "$.data[3].state.name",
+     "kind": "value-changed",
+     "old": "Karnataka",
+     "new": "Kerala"
+    },
+    {
+     "path": "$.data[4].name",
+     "kind": "value-changed",
+     "old": "Kochi",
+     "new": "Madurai"
+    },
+    {
+     "path": "$.data[4].state.name",
+     "kind": "value-changed",
+     "old": "Kerala",
+     "new": "Tamil Nadu"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "cities-list-search-miss",
+   "method": "GET",
+   "path": "/api/cities?q=zz-no-such-row",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 6,
+     "new": 0
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "departments-list-admin",
+   "method": "GET",
+   "path": "/api/departments",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "departments-list-employee",
+   "method": "GET",
+   "path": "/api/departments",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "departments-list-anon",
+   "method": "GET",
+   "path": "/api/departments",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"deptCode\":\"HR\",\"description\":\"People operatio…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All Departments Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "departments-list-paged",
+   "method": "GET",
+   "path": "/api/departments?page=1&limit=10",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "5"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "departments-list-sorted",
+   "method": "GET",
+   "path": "/api/departments?sort=name.asc",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 9,
+   "differences": [
+    {
+     "path": "$.data[0].deptCode",
+     "kind": "value-changed",
+     "old": "HR",
+     "new": "ACC"
+    },
+    {
+     "path": "$.data[0].description",
+     "kind": "value-changed",
+     "old": "People operations",
+     "new": "Finance and payroll"
+    },
+    {
+     "path": "$.data[0].name",
+     "kind": "value-changed",
+     "old": "Human Resources",
+     "new": "Accounts"
+    },
+    {
+     "path": "$.data[1].deptCode",
+     "kind": "value-changed",
+     "old": "SAL",
+     "new": "HR"
+    },
+    {
+     "path": "$.data[1].description",
+     "kind": "value-changed",
+     "old": "Business development",
+     "new": "People operations"
+    },
+    {
+     "path": "$.data[1].name",
+     "kind": "value-changed",
+     "old": "Sales",
+     "new": "Human Resources"
+    },
+    {
+     "path": "$.data[4].deptCode",
+     "kind": "value-changed",
+     "old": "ACC",
+     "new": "SAL"
+    },
+    {
+     "path": "$.data[4].description",
+     "kind": "value-changed",
+     "old": "Finance and payroll",
+     "new": "Business development"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "departments-list-search-miss",
+   "method": "GET",
+   "path": "/api/departments?q=zz-no-such-row",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 5,
+     "new": 0
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "designations-list-admin",
+   "method": "GET",
+   "path": "/api/designations",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "designations-list-employee",
+   "method": "GET",
+   "path": "/api/designations",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "designations-list-anon",
+   "method": "GET",
+   "path": "/api/designations",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"description\":\"\",\"name\":\"Managing Director\",\"s…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All designation Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "designations-list-paged",
+   "method": "GET",
+   "path": "/api/designations?page=1&limit=10",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "5"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "designations-list-sorted",
+   "method": "GET",
+   "path": "/api/designations?sort=name.asc",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 6,
+   "differences": [
+    {
+     "path": "$.data[0].name",
+     "kind": "value-changed",
+     "old": "Managing Director",
+     "new": "Accounts Executive"
+    },
+    {
+     "path": "$.data[0].slug",
+     "kind": "value-changed",
+     "old": "managing-director",
+     "new": "accounts-executive"
+    },
+    {
+     "path": "$.data[2].name",
+     "kind": "value-changed",
+     "old": "Senior Human Resources Manager",
+     "new": "Managing Director"
+    },
+    {
+     "path": "$.data[2].slug",
+     "kind": "value-changed",
+     "old": "senior-human-resources-manager",
+     "new": "managing-director"
+    },
+    {
+     "path": "$.data[4].name",
+     "kind": "value-changed",
+     "old": "Accounts Executive",
+     "new": "Senior Human Resources Manager"
+    },
+    {
+     "path": "$.data[4].slug",
+     "kind": "value-changed",
+     "old": "accounts-executive",
+     "new": "senior-human-resources-manager"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "designations-list-search-miss",
+   "method": "GET",
+   "path": "/api/designations?q=zz-no-such-row",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 5,
+     "new": 0
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "experiences-list-admin",
+   "method": "GET",
+   "path": "/api/experiences",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "experiences-list-employee",
+   "method": "GET",
+   "path": "/api/experiences",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "experiences-list-anon",
+   "method": "GET",
+   "path": "/api/experiences",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"description\":\"\",\"name\":\"Freshers\",\"updatedAt\"…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All Experiences Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "experiences-list-paged",
+   "method": "GET",
+   "path": "/api/experiences?page=1&limit=10",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "5"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "experiences-list-sorted",
+   "method": "GET",
+   "path": "/api/experiences?sort=name.asc",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.data[2].name",
+     "kind": "value-changed",
+     "old": "Sales",
+     "new": "Operations"
+    },
+    {
+     "path": "$.data[3].name",
+     "kind": "value-changed",
+     "old": "Telecalling",
+     "new": "Sales"
+    },
+    {
+     "path": "$.data[4].name",
+     "kind": "value-changed",
+     "old": "Operations",
+     "new": "Telecalling"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "experiences-list-search-miss",
+   "method": "GET",
+   "path": "/api/experiences?q=zz-no-such-row",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 5,
+     "new": 0
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "status-list-admin",
+   "method": "GET",
+   "path": "/api/status",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "status-list-employee",
+   "method": "GET",
+   "path": "/api/status",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "status-list-anon",
+   "method": "GET",
+   "path": "/api/status",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"department\":\"Human Resources\",\"description\":\"…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All Status Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "status-list-paged",
+   "method": "GET",
+   "path": "/api/status?page=1&limit=10",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "5"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "status-list-sorted",
+   "method": "GET",
+   "path": "/api/status?sort=name.asc",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 10,
+   "differences": [
+    {
+     "path": "$.data[0].name",
+     "kind": "value-changed",
+     "old": "Pending",
+     "new": "Interview Scheduled"
+    },
+    {
+     "path": "$.data[0].slug",
+     "kind": "value-changed",
+     "old": "pending",
+     "new": "interview-scheduled"
+    },
+    {
+     "path": "$.data[1].name",
+     "kind": "value-changed",
+     "old": "Screening",
+     "new": "Pending"
+    },
+    {
+     "path": "$.data[1].slug",
+     "kind": "value-changed",
+     "old": "screening",
+     "new": "pending"
+    },
+    {
+     "path": "$.data[2].name",
+     "kind": "value-changed",
+     "old": "Interview Scheduled",
+     "new": "Rejected"
+    },
+    {
+     "path": "$.data[2].slug",
+     "kind": "value-changed",
+     "old": "interview-scheduled",
+     "new": "rejected"
+    },
+    {
+     "path": "$.data[3].name",
+     "kind": "value-changed",
+     "old": "Selected",
+     "new": "Screening"
+    },
+    {
+     "path": "$.data[3].slug",
+     "kind": "value-changed",
+     "old": "selected",
+     "new": "screening"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "status-list-search-miss",
+   "method": "GET",
+   "path": "/api/status?q=zz-no-such-row",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 5,
+     "new": 0
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks/status-list-admin",
+   "method": "GET",
+   "path": "/api/sales-tasks/status",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks/status-list-employee",
+   "method": "GET",
+   "path": "/api/sales-tasks/status",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks/status-list-anon",
+   "method": "GET",
+   "path": "/api/sales-tasks/status",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"description\":\"\",\"name\":\"New Lead\",\"slug\":\"new…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All Status Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks/status-list-paged",
+   "method": "GET",
+   "path": "/api/sales-tasks/status?page=1&limit=10",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "4"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks/status-list-sorted",
+   "method": "GET",
+   "path": "/api/sales-tasks/status?sort=name.asc",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 6,
+   "differences": [
+    {
+     "path": "$.data[0].name",
+     "kind": "value-changed",
+     "old": "New Lead",
+     "new": "Closed Won"
+    },
+    {
+     "path": "$.data[0].slug",
+     "kind": "value-changed",
+     "old": "new-lead",
+     "new": "closed-won"
+    },
+    {
+     "path": "$.data[2].name",
+     "kind": "value-changed",
+     "old": "Proposal Sent",
+     "new": "New Lead"
+    },
+    {
+     "path": "$.data[2].slug",
+     "kind": "value-changed",
+     "old": "proposal-sent",
+     "new": "new-lead"
+    },
+    {
+     "path": "$.data[3].name",
+     "kind": "value-changed",
+     "old": "Closed Won",
+     "new": "Proposal Sent"
+    },
+    {
+     "path": "$.data[3].slug",
+     "kind": "value-changed",
+     "old": "closed-won",
+     "new": "proposal-sent"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks/status-list-search-miss",
+   "method": "GET",
+   "path": "/api/sales-tasks/status?q=zz-no-such-row",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 4,
+     "new": 0
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "clients-list-admin",
+   "method": "GET",
+   "path": "/api/clients",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "clients-list-employee",
+   "method": "GET",
+   "path": "/api/clients",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "clients-list-anon",
+   "method": "GET",
+   "path": "/api/clients",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"address1\":\"Guindy\",\"city\":{\"_id\":\"<oid>\",\"name\":\"Chennai\"},\"clien…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All allCompanies fetched successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "clients-list-paged",
+   "method": "GET",
+   "path": "/api/clients?page=1&limit=10",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "3"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "clients-list-sorted",
+   "method": "GET",
+   "path": "/api/clients?sort=name.asc",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "clients-list-search-miss",
+   "method": "GET",
+   "path": "/api/clients?q=zz-no-such-row",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 3,
+     "new": 0
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "holidays-list-admin",
+   "method": "GET",
+   "path": "/api/holidays",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "holidays-list-employee",
+   "method": "GET",
+   "path": "/api/holidays",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "holidays-list-anon",
+   "method": "GET",
+   "path": "/api/holidays",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"date\":\"<date>\",\"reason\":\"New Year's Day\",\"upd…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All Holidays Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "holidays-list-paged",
+   "method": "GET",
+   "path": "/api/holidays?page=1&limit=10",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "5"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "holidays-list-sorted",
+   "method": "GET",
+   "path": "/api/holidays?sort=name.asc",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "holidays-list-search-miss",
+   "method": "GET",
+   "path": "/api/holidays?q=zz-no-such-row",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 5,
+     "new": 0
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "leave-requests-list-admin",
+   "method": "GET",
+   "path": "/api/leave-requests",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "leave-requests-list-employee",
+   "method": "GET",
+   "path": "/api/leave-requests",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 5,
+     "new": 2
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "leave-requests-list-anon",
+   "method": "GET",
+   "path": "/api/leave-requests",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"approvalRemarks\":\"nil\",\"approvalStatus\":\"inprocessing\",\"createdAt…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All Client Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "leave-requests-list-paged",
+   "method": "GET",
+   "path": "/api/leave-requests?page=1&limit=5",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "5"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "payslip-requests-list-admin",
+   "method": "GET",
+   "path": "/api/payslip-requests",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "payslip-requests-list-employee",
+   "method": "GET",
+   "path": "/api/payslip-requests",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 3,
+     "new": 1
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "payslip-requests-list-anon",
+   "method": "GET",
+   "path": "/api/payslip-requests",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"approvedBy\":null,\"createdAt\":\"<iso>\",\"payslip\":null,\"payslipPerio…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All Payslips Requests Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "payslip-requests-list-paged",
+   "method": "GET",
+   "path": "/api/payslip-requests?page=1&limit=5",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "3"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks-list-admin",
+   "method": "GET",
+   "path": "/api/sales-tasks",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks-list-employee",
+   "method": "GET",
+   "path": "/api/sales-tasks",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 4,
+     "new": 0
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks-list-anon",
+   "method": "GET",
+   "path": "/api/sales-tasks",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"assignedBy\":{\"_id\":\"<oid>\",\"email\":\"admin@demo.com\",\"firstName\":\"…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All Sales Task Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks-list-paged",
+   "method": "GET",
+   "path": "/api/sales-tasks?page=1&limit=5",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "4"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "payslips-list-admin",
+   "method": "GET",
+   "path": "/api/payslips",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 50,
+   "differences": [
+    {
+     "path": "$.data[0].user.isActive",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "true"
+    },
+    {
+     "path": "$.data[0].user.isAdmin",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "false"
+    },
+    {
+     "path": "$.data[0].user.role",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "employee"
+    },
+    {
+     "path": "$.data[0].user.titles",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "mr"
+    },
+    {
+     "path": "$.data[0].user.userType",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "employee"
+    },
+    {
+     "path": "$.data[1].user.isActive",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "true"
+    },
+    {
+     "path": "$.data[1].user.isAdmin",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "false"
+    },
+    {
+     "path": "$.data[1].user.role",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "employee"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "payslips-list-employee",
+   "method": "GET",
+   "path": "/api/payslips",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 11,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 10,
+     "new": 2
+    },
+    {
+     "path": "$.data[0].user.isActive",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "true"
+    },
+    {
+     "path": "$.data[0].user.isAdmin",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "false"
+    },
+    {
+     "path": "$.data[0].user.role",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "employee"
+    },
+    {
+     "path": "$.data[0].user.titles",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "mr"
+    },
+    {
+     "path": "$.data[0].user.userType",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "employee"
+    },
+    {
+     "path": "$.data[1].user.isActive",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "true"
+    },
+    {
+     "path": "$.data[1].user.isAdmin",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "false"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "payslips-list-anon",
+   "method": "GET",
+   "path": "/api/payslips",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"esi\":\"350\",\"lossOfPay\":\"0\",\"lossOfPayDays\":\"0…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All payslips Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "payslips-list-paged",
+   "method": "GET",
+   "path": "/api/payslips?page=1&limit=5",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 127,
+   "differences": [
+    {
+     "path": "$.data[0].netEarnings",
+     "kind": "value-changed",
+     "old": "37850",
+     "new": "47850"
+    },
+    {
+     "path": "$.data[0].totalEarnings",
+     "kind": "value-changed",
+     "old": "40000",
+     "new": "50000"
+    },
+    {
+     "path": "$.data[0].user.accountNumber",
+     "kind": "value-changed",
+     "old": "0000000002",
+     "new": "0000000006"
+    },
+    {
+     "path": "$.data[0].user.email",
+     "kind": "value-changed",
+     "old": "employee@demo.com",
+     "new": "suresh.kumar@windzard.test"
+    },
+    {
+     "path": "$.data[0].user.firstName",
+     "kind": "value-changed",
+     "old": "Demo",
+     "new": "Suresh"
+    },
+    {
+     "path": "$.data[0].user.lastName",
+     "kind": "value-changed",
+     "old": "User",
+     "new": "Kumar"
+    },
+    {
+     "path": "$.data[0].user.mobileNumber",
+     "kind": "value-changed",
+     "old": "9840054321",
+     "new": "9840100003"
+    },
+    {
+     "path": "$.data[0].user.isActive",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "true"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "employee-letters-list-admin",
+   "method": "GET",
+   "path": "/api/employee-letters",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 24,
+   "differences": [
+    {
+     "path": "$.data[0].user.accountNumber",
+     "kind": "missing-in-new",
+     "old": "0000000002",
+     "new": null
+    },
+    {
+     "path": "$.data[0].user.bankName",
+     "kind": "missing-in-new",
+     "old": "Demo Bank",
+     "new": null
+    },
+    {
+     "path": "$.data[0].user.isActive",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "true"
+    },
+    {
+     "path": "$.data[0].user.isAdmin",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "false"
+    },
+    {
+     "path": "$.data[0].user.role",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "employee"
+    },
+    {
+     "path": "$.data[0].user.userType",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "employee"
+    },
+    {
+     "path": "$.data[1].user.accountNumber",
+     "kind": "missing-in-new",
+     "old": "0000000003",
+     "new": null
+    },
+    {
+     "path": "$.data[1].user.bankName",
+     "kind": "missing-in-new",
+     "old": "Demo Bank",
+     "new": null
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "employee-letters-list-employee",
+   "method": "GET",
+   "path": "/api/employee-letters",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 7,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 4,
+     "new": 1
+    },
+    {
+     "path": "$.data[0].user.accountNumber",
+     "kind": "missing-in-new",
+     "old": "0000000002",
+     "new": null
+    },
+    {
+     "path": "$.data[0].user.bankName",
+     "kind": "missing-in-new",
+     "old": "Demo Bank",
+     "new": null
+    },
+    {
+     "path": "$.data[0].user.isActive",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "true"
+    },
+    {
+     "path": "$.data[0].user.isAdmin",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "false"
+    },
+    {
+     "path": "$.data[0].user.role",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "employee"
+    },
+    {
+     "path": "$.data[0].user.userType",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "employee"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "employee-letters-list-anon",
+   "method": "GET",
+   "path": "/api/employee-letters",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"letterType\":\"Experience Letter\",\"reason\":\"Req…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All Employee letters fetched successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "employee-letters-list-paged",
+   "method": "GET",
+   "path": "/api/employee-letters?page=1&limit=5",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 27,
+   "differences": [
+    {
+     "path": "$.data[0].user.accountNumber",
+     "kind": "missing-in-new",
+     "old": "0000000002",
+     "new": null
+    },
+    {
+     "path": "$.data[0].user.bankName",
+     "kind": "missing-in-new",
+     "old": "Demo Bank",
+     "new": null
+    },
+    {
+     "path": "$.data[0].user.isActive",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "true"
+    },
+    {
+     "path": "$.data[0].user.isAdmin",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "false"
+    },
+    {
+     "path": "$.data[0].user.role",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "employee"
+    },
+    {
+     "path": "$.data[0].user.userType",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "employee"
+    },
+    {
+     "path": "$.data[1].user.accountNumber",
+     "kind": "missing-in-new",
+     "old": "0000000003",
+     "new": null
+    },
+    {
+     "path": "$.data[1].user.bankName",
+     "kind": "missing-in-new",
+     "old": "Demo Bank",
+     "new": null
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "notices-list-admin",
+   "method": "GET",
+   "path": "/api/notices",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "notices-list-employee",
+   "method": "GET",
+   "path": "/api/notices",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "notices-list-anon",
+   "method": "GET",
+   "path": "/api/notices",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"clients\":[],\"createdAt\":\"<iso>\",\"departments\":[{\"__v\":0,\"_id\":\"<o…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All Notices Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "notices-list-paged",
+   "method": "GET",
+   "path": "/api/notices?page=1&limit=5",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "3"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "events-list-admin",
+   "method": "GET",
+   "path": "/api/events",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "events-list-employee",
+   "method": "GET",
+   "path": "/api/events",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "events-list-anon",
+   "method": "GET",
+   "path": "/api/events",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"clients\":[],\"createdAt\":\"<iso>\",\"departments\":[{\"_id\":\"<oid>\",\"na…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All Events Fetched Successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "events-list-paged",
+   "method": "GET",
+   "path": "/api/events?page=1&limit=5",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "3"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "internships-list-admin",
+   "method": "GET",
+   "path": "/api/internships",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 4,
+   "differences": [
+    {
+     "path": "$.data[0].user.designation",
+     "kind": "missing-in-new",
+     "old": "{\"_id\":\"<oid>\",\"name\":\"Recruiter\"}",
+     "new": null
+    },
+    {
+     "path": "$.data[0].user.workLocation",
+     "kind": "missing-in-new",
+     "old": "{\"_id\":\"<oid>\",\"name\":\"Chennai\"}",
+     "new": null
+    },
+    {
+     "path": "$.data[1].user.designation",
+     "kind": "missing-in-new",
+     "old": "{\"_id\":\"<oid>\",\"name\":\"Human Resources Executive\"}",
+     "new": null
+    },
+    {
+     "path": "$.data[1].user.workLocation",
+     "kind": "missing-in-new",
+     "old": "{\"_id\":\"<oid>\",\"name\":\"Chennai\"}",
+     "new": null
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "internships-list-employee",
+   "method": "GET",
+   "path": "/api/internships",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 2,
+     "new": 0
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "internships-list-anon",
+   "method": "GET",
+   "path": "/api/internships",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"completionDate\":\"<iso>\",\"createdAt\":\"<iso>\",\"department\":{\"__v\":0…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All internships fetched successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "internships-list-paged",
+   "method": "GET",
+   "path": "/api/internships?page=1&limit=5",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 7,
+   "differences": [
+    {
+     "path": "$.data[0].user.designation",
+     "kind": "missing-in-new",
+     "old": "{\"_id\":\"<oid>\",\"name\":\"Recruiter\"}",
+     "new": null
+    },
+    {
+     "path": "$.data[0].user.workLocation",
+     "kind": "missing-in-new",
+     "old": "{\"_id\":\"<oid>\",\"name\":\"Chennai\"}",
+     "new": null
+    },
+    {
+     "path": "$.data[1].user.designation",
+     "kind": "missing-in-new",
+     "old": "{\"_id\":\"<oid>\",\"name\":\"Human Resources Executive\"}",
+     "new": null
+    },
+    {
+     "path": "$.data[1].user.workLocation",
+     "kind": "missing-in-new",
+     "old": "{\"_id\":\"<oid>\",\"name\":\"Chennai\"}",
+     "new": null
+    },
+    {
+     "path": "$.limit",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "10"
+    },
+    {
+     "path": "$.page",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "1"
+    },
+    {
+     "path": "$.total",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "2"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-list-admin",
+   "method": "GET",
+   "path": "/api/tasks",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 10,
+   "differences": [
+    {
+     "path": "$.data[0].experienceInName",
+     "kind": "value-changed",
+     "old": "Unknown",
+     "new": "Telecalling"
+    },
+    {
+     "path": "$.data[1].experienceInName",
+     "kind": "value-changed",
+     "old": "Unknown",
+     "new": "Operations"
+    },
+    {
+     "path": "$.data[2].experienceInName",
+     "kind": "value-changed",
+     "old": "Unknown",
+     "new": "Operations"
+    },
+    {
+     "path": "$.data[3].experienceInName",
+     "kind": "value-changed",
+     "old": "Unknown",
+     "new": "Sales"
+    },
+    {
+     "path": "$.data[4].experienceInName",
+     "kind": "value-changed",
+     "old": "Unknown",
+     "new": "Freshers"
+    },
+    {
+     "path": "$.data[5].experienceInName",
+     "kind": "value-changed",
+     "old": "Unknown",
+     "new": "Telecalling"
+    },
+    {
+     "path": "$.data[6].experienceInName",
+     "kind": "value-changed",
+     "old": "Unknown",
+     "new": "Information Technology"
+    },
+    {
+     "path": "$.data[7].experienceInName",
+     "kind": "value-changed",
+     "old": "Unknown",
+     "new": "Freshers"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-list-employee",
+   "method": "GET",
+   "path": "/api/tasks",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 108,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 10,
+     "new": 8
+    },
+    {
+     "path": "$.data[0].CurrentOrganisation",
+     "kind": "value-changed",
+     "old": "Org C",
+     "new": "Org A"
+    },
+    {
+     "path": "$.data[0].assignedTo.email",
+     "kind": "value-changed",
+     "old": "priya.raman@windzard.test",
+     "new": "employee@demo.com"
+    },
+    {
+     "path": "$.data[0].assignedTo.firstName",
+     "kind": "value-changed",
+     "old": "Priya",
+     "new": "Demo"
+    },
+    {
+     "path": "$.data[0].assignedTo.lastName",
+     "kind": "value-changed",
+     "old": "Raman",
+     "new": "User"
+    },
+    {
+     "path": "$.data[0].candidateEmail",
+     "kind": "value-changed",
+     "old": "vijay.kumar@example.test",
+     "new": "arun.kumar@example.test"
+    },
+    {
+     "path": "$.data[0].candidateLocation",
+     "kind": "value-changed",
+     "old": "Madurai",
+     "new": "Chennai"
+    },
+    {
+     "path": "$.data[0].candidateName",
+     "kind": "value-changed",
+     "old": "Vijay Kumar",
+     "new": "Arun Kumar"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-list-anon",
+   "method": "GET",
+   "path": "/api/tasks",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 6,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"CurrentOrganisation\":\"Org C\",\"__v\":0,\"_id\":\"<oid>\",\"assignedBy\":{\"_id\":\"<oid>\",\"email\":…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Filtered tasks fetched successfully",
+     "new": "Please log in to continue"
+    },
+    {
+     "path": "$.page",
+     "kind": "missing-in-new",
+     "old": "1",
+     "new": null
+    },
+    {
+     "path": "$.total",
+     "kind": "missing-in-new",
+     "old": "24",
+     "new": null
+    },
+    {
+     "path": "$.totalPages",
+     "kind": "missing-in-new",
+     "old": "3",
+     "new": null
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-list-paged",
+   "method": "GET",
+   "path": "/api/tasks?page=1&limit=5",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 5,
+   "differences": [
+    {
+     "path": "$.data[0].experienceInName",
+     "kind": "value-changed",
+     "old": "Unknown",
+     "new": "Telecalling"
+    },
+    {
+     "path": "$.data[1].experienceInName",
+     "kind": "value-changed",
+     "old": "Unknown",
+     "new": "Operations"
+    },
+    {
+     "path": "$.data[2].experienceInName",
+     "kind": "value-changed",
+     "old": "Unknown",
+     "new": "Information Technology"
+    },
+    {
+     "path": "$.data[3].experienceInName",
+     "kind": "value-changed",
+     "old": "Unknown",
+     "new": "Freshers"
+    },
+    {
+     "path": "$.data[4].experienceInName",
+     "kind": "value-changed",
+     "old": "Unknown",
+     "new": "Sales"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-item-admin",
+   "method": "GET",
+   "path": "/api/tasks/6adf1cee460a54377d5434fb",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-item-missing",
+   "method": "GET",
+   "path": "/api/tasks/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-item-malformed",
+   "method": "GET",
+   "path": "/api/tasks/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"assignedTo\" for model…",
+     "new": "Failed to fetch tasks due to an internal error"
+    },
+    {
+     "path": "$.data",
+     "kind": "added-in-new",
+     "old": null,
+     "new": "null"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-stats-list",
+   "method": "GET",
+   "path": "/api/tasks/taskStats",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-stats-item",
+   "method": "GET",
+   "path": "/api/tasks/taskStats/6adf1cee460a54377d5434fb",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-tracker-list",
+   "method": "GET",
+   "path": "/api/tasks/tracker",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-tracker-item",
+   "method": "GET",
+   "path": "/api/tasks/tracker/6adf1cee460a54377d5434fb",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "attendance-list-admin",
+   "method": "GET",
+   "path": "/api/attendance",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "attendance-list-employee",
+   "method": "GET",
+   "path": "/api/attendance",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 34,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 54,
+     "new": 6
+    },
+    {
+     "path": "$.data[0].buttonDisabledOfficeOut",
+     "kind": "value-changed",
+     "old": "true",
+     "new": "false"
+    },
+    {
+     "path": "$.data[0].officeOut",
+     "kind": "type-changed",
+     "old": "string",
+     "new": "null"
+    },
+    {
+     "path": "$.data[0].totalWorkingHours",
+     "kind": "type-changed",
+     "old": "string",
+     "new": "null"
+    },
+    {
+     "path": "$.data[0].user.email",
+     "kind": "value-changed",
+     "old": "vijay.das@windzard.test",
+     "new": "employee@demo.com"
+    },
+    {
+     "path": "$.data[0].user.firstName",
+     "kind": "value-changed",
+     "old": "Vijay",
+     "new": "Demo"
+    },
+    {
+     "path": "$.data[0].user.lastName",
+     "kind": "value-changed",
+     "old": "Das",
+     "new": "User"
+    },
+    {
+     "path": "$.data[0].user.mobileNumber",
+     "kind": "value-changed",
+     "old": "9840100007",
+     "new": "9840054321"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "attendance-list-anon",
+   "method": "GET",
+   "path": "/api/attendance",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "[{\"__v\":0,\"_id\":\"<oid>\",\"breakIn\":null,\"breakOut\":null,\"buttonDisabledBreakIn\":false,\"butt…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "All attendances fetched successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "attendance-today-list",
+   "method": "GET",
+   "path": "/api/attendance/todayattendance",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.length",
+     "kind": "array-length",
+     "old": 9,
+     "new": 1
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "attendance-today-item",
+   "method": "GET",
+   "path": "/api/attendance/todayattendance/6adf1cee460a54377d5434f2",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "attendance-item-missing",
+   "method": "GET",
+   "path": "/api/attendance/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "removed-payslip-total",
+   "method": "GET",
+   "path": "/api/payslips/CalculatePayslipTotal",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 400
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "req is not defined",
+     "new": "An id is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "added-jobs-list",
+   "method": "GET",
+   "path": "/api/jobs",
+   "as": "admin",
+   "old_status": 404,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 404,
+     "new": 200
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "added-job-applications",
+   "method": "GET",
+   "path": "/api/job-applications",
+   "as": "admin",
+   "old_status": 404,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 404,
+     "new": 200
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "added-letter-templates",
+   "method": "GET",
+   "path": "/api/letter-templates",
+   "as": "admin",
+   "old_status": 404,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 404,
+     "new": 200
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "added-letter-snapshots",
+   "method": "GET",
+   "path": "/api/letter-snapshots",
+   "as": "admin",
+   "old_status": 404,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 404,
+     "new": 200
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "added-nextauth-session",
+   "method": "GET",
+   "path": "/api/auth/session",
+   "as": "employee",
+   "old_status": 404,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 404,
+     "new": 200
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "added-nextauth-providers",
+   "method": "GET",
+   "path": "/api/auth/providers",
+   "as": "anon",
+   "old_status": 404,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 404,
+     "new": 200
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "auth-login-ok",
+   "method": "POST",
+   "path": "/api/users/login",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "auth-login-wrong-password",
+   "method": "POST",
+   "path": "/api/users/login",
+   "as": "anon",
+   "old_status": 400,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 400,
+     "new": 401
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Invalid password",
+     "new": "Invalid email or password"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "auth-login-no-such-user",
+   "method": "POST",
+   "path": "/api/users/login",
+   "as": "anon",
+   "old_status": 400,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 400,
+     "new": 401
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "User not found",
+     "new": "Invalid email or password"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "auth-login-inactive",
+   "method": "POST",
+   "path": "/api/users/login",
+   "as": "anon",
+   "old_status": 400,
+   "new_status": 403,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 400,
+     "new": 403
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "auth-login-malformed-email",
+   "method": "POST",
+   "path": "/api/users/login",
+   "as": "anon",
+   "old_status": 400,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "User not found",
+     "new": "Enter a valid email address"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "auth-login-empty-body",
+   "method": "POST",
+   "path": "/api/users/login",
+   "as": "anon",
+   "old_status": 400,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "User not found",
+     "new": "Email is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "auth-logout",
+   "method": "POST",
+   "path": "/api/users/logout",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "users-register-put-malformed-id",
+   "method": "PUT",
+   "path": "/api/users/register",
+   "as": "admin",
+   "old_status": 403,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 403,
+     "new": 400
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"User\"",
+     "new": "An id is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "users-register-put-missing-id",
+   "method": "PUT",
+   "path": "/api/users/register",
+   "as": "admin",
+   "old_status": 403,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 403,
+     "new": 404
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "states-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/states/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"State…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "states-delete-missing",
+   "method": "DELETE",
+   "path": "/api/states/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "State deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "states-put-malformed-id",
+   "method": "PUT",
+   "path": "/api/states",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 400
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"State…",
+     "new": "An id is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "states-put-missing-id",
+   "method": "PUT",
+   "path": "/api/states",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "null",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "State Update Successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "cities-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/cities/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"City\"",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "cities-delete-missing",
+   "method": "DELETE",
+   "path": "/api/cities/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "City deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "cities-put-malformed-id",
+   "method": "PUT",
+   "path": "/api/cities",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 400
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"City\"",
+     "new": "An id is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "cities-put-missing-id",
+   "method": "PUT",
+   "path": "/api/cities",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "null",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "City Updated Successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "departments-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/departments/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Depar…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "departments-delete-missing",
+   "method": "DELETE",
+   "path": "/api/departments/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Deptartment deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "departments-put-malformed-id",
+   "method": "PUT",
+   "path": "/api/departments",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 400
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Depar…",
+     "new": "An id is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "departments-put-missing-id",
+   "method": "PUT",
+   "path": "/api/departments",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "null",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Deptartment Update Successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "designations-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/designations/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Desig…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "designations-delete-missing",
+   "method": "DELETE",
+   "path": "/api/designations/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Designation deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "designations-put-malformed-id",
+   "method": "PUT",
+   "path": "/api/designations",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 400
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Desig…",
+     "new": "An id is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "designations-put-missing-id",
+   "method": "PUT",
+   "path": "/api/designations",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "null",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "designation Update Successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "experiences-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/experiences/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Exper…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "experiences-delete-missing",
+   "method": "DELETE",
+   "path": "/api/experiences/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Experience deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "experiences-put-malformed-id",
+   "method": "PUT",
+   "path": "/api/experiences",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 400
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Exper…",
+     "new": "An id is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "experiences-put-missing-id",
+   "method": "PUT",
+   "path": "/api/experiences",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "null",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Experience Update Successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "status-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/status/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Statu…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "status-delete-missing",
+   "method": "DELETE",
+   "path": "/api/status/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Status  deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "status-put-malformed-id",
+   "method": "PUT",
+   "path": "/api/status",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 400
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Statu…",
+     "new": "An id is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "status-put-missing-id",
+   "method": "PUT",
+   "path": "/api/status",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "null",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Status Update Successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks/status-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/sales-tasks/status/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"SaleS…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks/status-delete-missing",
+   "method": "DELETE",
+   "path": "/api/sales-tasks/status/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Status deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks/status-put-malformed-id",
+   "method": "PUT",
+   "path": "/api/sales-tasks/status",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 400
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"SaleS…",
+     "new": "An id is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks/status-put-missing-id",
+   "method": "PUT",
+   "path": "/api/sales-tasks/status",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "null",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Status Update Successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "clients-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/clients/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Clien…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "clients-delete-missing",
+   "method": "DELETE",
+   "path": "/api/clients/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Client deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "clients-put-malformed-id",
+   "method": "PUT",
+   "path": "/api/clients",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 400
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Clien…",
+     "new": "An id is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "clients-put-missing-id",
+   "method": "PUT",
+   "path": "/api/clients",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "null",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Company Update Successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "holidays-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/holidays/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Holid…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "holidays-delete-missing",
+   "method": "DELETE",
+   "path": "/api/holidays/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Holiday deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "holidays-put-malformed-id",
+   "method": "PUT",
+   "path": "/api/holidays",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 400
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Holid…",
+     "new": "An id is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "holidays-put-missing-id",
+   "method": "PUT",
+   "path": "/api/holidays",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "null",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Holiday Updated Successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "leave-requests-delete-missing",
+   "method": "DELETE",
+   "path": "/api/leave-requests/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Leave Request deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "leave-requests-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/leave-requests/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Leave…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "payslip-requests-delete-missing",
+   "method": "DELETE",
+   "path": "/api/payslip-requests/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Payslip Request deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "payslip-requests-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/payslip-requests/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Paysl…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks-delete-missing",
+   "method": "DELETE",
+   "path": "/api/sales-tasks/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Sales Task deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/sales-tasks/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"SaleT…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "payslips-delete-missing",
+   "method": "DELETE",
+   "path": "/api/payslips/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Payslip Request deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "payslips-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/payslips/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Paysl…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "employee-letters-delete-missing",
+   "method": "DELETE",
+   "path": "/api/employee-letters/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Employee Letter deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "employee-letters-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/employee-letters/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Emplo…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "notices-delete-missing",
+   "method": "DELETE",
+   "path": "/api/notices/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Notice deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "notices-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/notices/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Notic…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "events-delete-missing",
+   "method": "DELETE",
+   "path": "/api/events/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Event deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "events-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/events/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Event…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "internships-delete-missing",
+   "method": "DELETE",
+   "path": "/api/internships/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Internship deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "internships-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/internships/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Inter…",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-delete-missing",
+   "method": "DELETE",
+   "path": "/api/tasks/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 404
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Task deleted successfully",
+     "new": "No record found"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-delete-malformed",
+   "method": "DELETE",
+   "path": "/api/tasks/not-an-id",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 500,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cast to ObjectId failed for value \"not-an-id\" (type string) at path \"_id\" for model \"Task\"",
+     "new": "Could not delete the record"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "attendance-delete-missing",
+   "method": "DELETE",
+   "path": "/api/attendance/0123456789abcdef01234567",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "users-register-dup-email",
+   "method": "POST",
+   "path": "/api/users/register",
+   "as": "anon",
+   "old_status": 400,
+   "new_status": 400,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "users-register-bad-body",
+   "method": "POST",
+   "path": "/api/users/register",
+   "as": "anon",
+   "old_status": 400,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Illegal arguments: undefined, string",
+     "new": "Full name is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "states-post-empty",
+   "method": "POST",
+   "path": "/api/states",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 400
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"updatedAt\":\"<iso>\"}",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "State created successfully",
+     "new": "State name is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "states-post-anon",
+   "method": "POST",
+   "path": "/api/states",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"name\":\"ZZ Cmp State\",\"updatedAt\":\"<iso>\"}",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "State created successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "cities-post-empty",
+   "method": "POST",
+   "path": "/api/cities",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 400
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"updatedAt\":\"<iso>\"}",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "City created successfully",
+     "new": "City name is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "cities-post-anon",
+   "method": "POST",
+   "path": "/api/cities",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"name\":\"ZZ Cmp City\",\"updatedAt\":\"<iso>\"}",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "City created successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "departments-post-empty",
+   "method": "POST",
+   "path": "/api/departments",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 400
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"updatedAt\":\"<iso>\"}",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Deptartment created successfully",
+     "new": "Department name is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "departments-post-anon",
+   "method": "POST",
+   "path": "/api/departments",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"deptCode\":\"ZZ1\",\"description\":\"d\",\"name\":\"ZZ C…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Deptartment created successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "designations-post-empty",
+   "method": "POST",
+   "path": "/api/designations",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 400
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"updatedAt\":\"<iso>\"}",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "designation created successfully",
+     "new": "Designation name is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "designations-post-anon",
+   "method": "POST",
+   "path": "/api/designations",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"description\":\"d\",\"name\":\"ZZ Cmp Desig\",\"update…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "designation created successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "experiences-post-empty",
+   "method": "POST",
+   "path": "/api/experiences",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 400
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"updatedAt\":\"<iso>\"}",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Experience created successfully",
+     "new": "Experience name is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "experiences-post-anon",
+   "method": "POST",
+   "path": "/api/experiences",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"description\":\"d\",\"name\":\"ZZ Cmp Exp\",\"updatedA…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Experience created successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "status-post-empty",
+   "method": "POST",
+   "path": "/api/status",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 400
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cannot read properties of undefined (reading 'toLowerCase')",
+     "new": "Status name is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "status-post-anon",
+   "method": "POST",
+   "path": "/api/status",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"name\":\"zz cmp status\",\"slug\":\"<slug>\",\"updated…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Status created successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks/status-post-empty",
+   "method": "POST",
+   "path": "/api/sales-tasks/status",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 400
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cannot read properties of undefined (reading 'toLowerCase')",
+     "new": "Status name is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks/status-post-anon",
+   "method": "POST",
+   "path": "/api/sales-tasks/status",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"name\":\"zz cmp sale status\",\"slug\":\"<slug>\",\"up…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Status created successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "clients-post-empty",
+   "method": "POST",
+   "path": "/api/clients",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 400
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"city\":null,\"createdAt\":\"<iso>\",\"state\":null,\"updatedAt\":\"<iso>\"}",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Company created successfully",
+     "new": "Company name is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "clients-post-anon",
+   "method": "POST",
+   "path": "/api/clients",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"city\":null,\"clientName\":\"ZZ Cmp Client\",\"createdAt\":\"<iso>\",\"email…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Company created successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "holidays-post-empty",
+   "method": "POST",
+   "path": "/api/holidays",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 400
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"updatedAt\":\"<iso>\"}",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Holiday created successfully",
+     "new": "Date is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "holidays-post-anon",
+   "method": "POST",
+   "path": "/api/holidays",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"createdAt\":\"<iso>\",\"date\":\"<date>\",\"reason\":\"ZZ Cmp Holiday\",\"upda…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Holiday created successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "leave-requests-post-empty",
+   "method": "POST",
+   "path": "/api/leave-requests",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "payslip-requests-post-empty",
+   "method": "POST",
+   "path": "/api/payslip-requests",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "sales-tasks-post-empty",
+   "method": "POST",
+   "path": "/api/sales-tasks",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "payslips-post-empty",
+   "method": "POST",
+   "path": "/api/payslips",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "employee-letters-post-empty",
+   "method": "POST",
+   "path": "/api/employee-letters",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "notices-post-empty",
+   "method": "POST",
+   "path": "/api/notices",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 400
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"clients\":[],\"createdAt\":\"<iso>\",\"departments\":[],\"files\":[],\"updat…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Notice created successfully",
+     "new": "Name is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "events-post-empty",
+   "method": "POST",
+   "path": "/api/events",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 400
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"clients\":[],\"createdAt\":\"<iso>\",\"departments\":[],\"files\":[],\"updat…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "event created successfully",
+     "new": "Name is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "internships-post-empty",
+   "method": "POST",
+   "path": "/api/internships",
+   "as": "admin",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-employee-tasks",
+   "method": "POST",
+   "path": "/api/tasks/employee-tasks",
+   "as": "employee",
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$.newlyCreatedTasks.assignedBy",
+     "kind": "type-changed",
+     "old": "null",
+     "new": "string"
+    },
+    {
+     "path": "$.newlyCreatedTasks.assignedTo",
+     "kind": "type-changed",
+     "old": "null",
+     "new": "string"
+    },
+    {
+     "path": "$.newlyCreatedTasks.createdBy",
+     "kind": "type-changed",
+     "old": "null",
+     "new": "string"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "tasks-post-empty",
+   "method": "POST",
+   "path": "/api/tasks",
+   "as": "admin",
+   "old_status": 400,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "Cannot read properties of undefined (reading 'length')",
+     "new": "At least one file is required"
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "removed-tasks-admin",
+   "method": "POST",
+   "path": "/api/tasks/admin",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 405,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 405
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "removed-allusers-post",
+   "method": "POST",
+   "path": "/api/users/allusers",
+   "as": "admin",
+   "old_status": 500,
+   "new_status": 405,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 500,
+     "new": 405
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": true,
+     "new": false
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "added-change-password",
+   "method": "POST",
+   "path": "/api/users/change-password",
+   "as": "employee",
+   "old_status": 405,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 405,
+     "new": 400
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "added-files-sign",
+   "method": "POST",
+   "path": "/api/files/sign",
+   "as": "employee",
+   "old_status": 404,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 404,
+     "new": 400
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "added-files-sign-upload",
+   "method": "POST",
+   "path": "/api/files/sign-upload",
+   "as": "employee",
+   "old_status": 404,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 404,
+     "new": 400
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "added-files-app-sign-upload",
+   "method": "POST",
+   "path": "/api/files/application-sign-upload",
+   "as": "anon",
+   "old_status": 404,
+   "new_status": 404,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "added-files-upload",
+   "method": "POST",
+   "path": "/api/files/upload",
+   "as": "employee",
+   "old_status": 404,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 2,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 404,
+     "new": 400
+    },
+    {
+     "path": "$body",
+     "kind": "json-vs-nonjson",
+     "old": false,
+     "new": true
+    }
+   ]
+  },
+  {
+   "suite": "matrix",
+   "id": "users-register-put-anon",
+   "method": "PUT",
+   "path": "/api/users/register",
+   "as": "anon",
+   "old_status": 200,
+   "new_status": 401,
+   "identical": false,
+   "difference_count": 3,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 401
+    },
+    {
+     "path": "$.data",
+     "kind": "missing-in-new",
+     "old": "{\"__v\":0,\"_id\":\"<oid>\",\"accountNumber\":\"0000000002\",\"activeStatus\":\"active\",\"address\":\"Win…",
+     "new": null
+    },
+    {
+     "path": "$.message",
+     "kind": "value-changed",
+     "old": "User data updated successfully",
+     "new": "Please log in to continue"
+    }
+   ]
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "states-post-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "states-put-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "states-delete-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "cities-post-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "cities-put-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "cities-delete-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "departments-post-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "departments-put-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "departments-delete-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "designations-post-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "designations-put-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "designations-delete-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "experiences-post-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "experiences-put-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "experiences-delete-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "status-post-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "status-put-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "status-delete-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "sales-tasks/status-post-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "sales-tasks/status-put-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "sales-tasks/status-delete-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "clients-post-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "clients-put-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "clients-delete-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "holidays-post-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "holidays-put-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "holidays-delete-valid",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "clients-post-numeric-cast",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "write-round-trip",
+   "id": "status-post-no-slug",
+   "method": null,
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "gap",
+   "id": "leave-requests-item-get",
+   "method": "GET",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 403,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 403
+    }
+   ]
+  },
+  {
+   "suite": "gap",
+   "id": "payslip-requests-item-get",
+   "method": "GET",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 403,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 403
+    }
+   ]
+  },
+  {
+   "suite": "gap",
+   "id": "notices-put-valid",
+   "method": "PUT",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "gap",
+   "id": "events-put-valid",
+   "method": "PUT",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "gap",
+   "id": "payslips-put-valid",
+   "method": "PUT",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "gap",
+   "id": "employee-letters-put-valid",
+   "method": "PUT",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "gap",
+   "id": "internships-put-valid",
+   "method": "PUT",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "gap",
+   "id": "sales-tasks-put-valid",
+   "method": "PUT",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$.data.remarks",
+     "kind": "value-changed",
+     "old": "Intro call booked with Acme",
+     "new": "ZZ Cmp note"
+    }
+   ]
+  },
+  {
+   "suite": "gap",
+   "id": "leave-requests-put-valid",
+   "method": "PUT",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "gap",
+   "id": "payslip-requests-put-valid",
+   "method": "PUT",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "gap",
+   "id": "attendance-post-legacy-body",
+   "method": "POST",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 409,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 409
+    }
+   ]
+  },
+  {
+   "suite": "gap",
+   "id": "attendance-put-valid",
+   "method": "PUT",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 409,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 409
+    }
+   ]
+  },
+  {
+   "suite": "gap",
+   "id": "tasks-put-valid",
+   "method": "PUT",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "gap",
+   "id": "tasks-delete-valid",
+   "method": "DELETE",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "gap",
+   "id": "users-item-delete",
+   "method": "DELETE",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 200,
+   "identical": true,
+   "difference_count": 0,
+   "differences": []
+  },
+  {
+   "suite": "gap",
+   "id": "tracker-post-empty",
+   "method": "POST",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 400
+    }
+   ]
+  },
+  {
+   "suite": "gap",
+   "id": "tracker-put-partial",
+   "method": "PUT",
+   "path": null,
+   "as": null,
+   "old_status": 200,
+   "new_status": 400,
+   "identical": false,
+   "difference_count": 1,
+   "differences": [
+    {
+     "path": "$status",
+     "kind": "status-changed",
+     "old": 200,
+     "new": 400
+    }
+   ]
+  }
+ ]
+}

@@ -131,7 +131,9 @@ if (record && !isOut) {
     : !record
       ? "Not punched in"
       : isOut
-        ? `Worked ${record.totalWorkingHours ?? ""}`
+        ? // the total is the headline figure now, so this says WHEN the day
+          // closed rather than repeating the same number twice in one card
+          `Out at ${record.officeOut ? shortTime.format(new Date(record.officeOut)) : "-"}`
         : isOnBreak
           ? "On break"
           : record.lunchIn && !record.lunchOut
@@ -157,9 +159,26 @@ if (record && !isOut) {
     punch.mutate({ action });
   };
 
+  /*
+   * The card's headline figure.
+   *
+   * Live worked time while the day is open — paused by Lunch In / Break In
+   * because `workedMs` counts an open pause up to `now`, and resumed by Lunch
+   * Out / Break Out with no counter in component state, so a refresh mid-pause
+   * shows the same value.
+   *
+   * Once Office Out is punched it must FREEZE. It used to fall through to the
+   * `clock.format(now)` below, so closing the day swapped the worked total for
+   * a wall clock that carried on ticking — the one thing the figure must never
+   * do after Office Out. The stored total is preferred now, exactly as the
+   * punch register does, with `workedMs` (which ends the span at `officeOut`)
+   * as the fallback for a record closed before totals were stored.
+   */
   const working =
-    record && !isOut && now
-      ? formatDuration(workedMs(record, now))
+    record && now
+      ? isOut
+        ? (record.totalWorkingHours ?? formatDuration(workedMs(record, now)))
+        : formatDuration(workedMs(record, now))
       : null;
 
   return (
