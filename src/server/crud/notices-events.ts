@@ -22,6 +22,7 @@ export const noticesEvents = {
   notices: {
     model: Notice,
     label: "notices",
+    fileFields: { files: "notices" },
     schema: noticeSchema,
     populate: [
       ["departments"],
@@ -40,6 +41,7 @@ export const noticesEvents = {
   events: {
     model: Event,
     label: "events",
+    fileFields: { files: "events" },
     schema: eventSchema,
     populate: [
       ["departments", "name"],

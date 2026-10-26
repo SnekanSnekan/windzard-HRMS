@@ -4,6 +4,7 @@ import { addDays, endOfMonth, startOfDay, startOfMonth } from "date-fns";
 import User from "@/models/User";
 import { HttpError, isAdminType, type Session } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
+import { formatDuration, workedMs } from "@/features/attendance/worked-time";
 import { literal } from "@/features/resources/list-query";
 
 /*
@@ -197,14 +198,111 @@ export function punchStatus(
 }
 
 /**
+ * Net worked ms up to `officeOutIso`, minus the lunch and break pauses.
+ *
+ * Delegates to the one shared implementation, so the figure the server stores
+ * is produced by exactly the function the timer on screen uses.
+ */
+export function netWorkedMs(
+  record: { officeIn?: unknown; lunchIn?: unknown; lunchOut?: unknown; breakIn?: unknown; breakOut?: unknown },
+  officeOutIso: string
+): number {
+  const iso = (value: unknown) => (typeof value === "string" ? value : null);
+  return workedMs(
+    {
+      officeIn: iso(record.officeIn),
+      officeOut: officeOutIso,
+      lunchIn: iso(record.lunchIn),
+      lunchOut: iso(record.lunchOut),
+      breakIn: iso(record.breakIn),
+      breakOut: iso(record.breakOut),
+    },
+    new Date(officeOutIso)
+  );
+}
+
+/** HH:MM:SS, the format totalWorkingHours has always stored. */
+export const formatWorkedDuration = formatDuration;
+
+/**
  * What Office Out writes: the server's own time, the hours worked, and every
  * flag off so no Lunch or Break stays active behind a closed day.
+ *
+ * The total is computed HERE, from the stamp this function just took and the
+ * pauses already on the record — not taken from the request.
+ *
+ * The client used to send a total it had computed with its own clock, while
+ * the server stamped `officeOut` a moment later with its own. The two drifted
+ * by the round-trip, so a record could store 00:00:04 for a span that was
+ * really 00:00:05, and the saved figure disagreed with both the server's
+ * timestamps and the last value on screen.
  */
-export function officeOutUpdate(totalWorkingHours?: string | null) {
+export function officeOutUpdate(
+  record: { officeIn?: unknown; lunchIn?: unknown; lunchOut?: unknown; breakIn?: unknown; breakOut?: unknown }
+) {
+  const officeOut = punchStamp();
   return {
-    officeOut: punchStamp(),
+    officeOut,
     ...ALL_FLAGS,
     status: PRESENT,
-    ...(totalWorkingHours ? { totalWorkingHours } : {}),
+    totalWorkingHours: formatWorkedDuration(netWorkedMs(record, officeOut)),
   };
+}
+
+/* ---------- punch sequence ---------- */
+
+type PauseRecord = {
+  officeIn?: unknown;
+  lunchIn?: unknown;
+  lunchOut?: unknown;
+  breakIn?: unknown;
+  breakOut?: unknown;
+};
+
+const stamped = (value: unknown) => typeof value === "string" && value.trim() !== "";
+
+/**
+ * Why a pause punch must be refused, or null when it is valid.
+ *
+ * The UI already greys out the wrong buttons, but that is a hint, not a rule:
+ * a double-tap, a stale tab or a replayed request would otherwise overwrite
+ * `lunchIn` with a later stamp and silently shorten the deducted pause, or
+ * write a `lunchOut` with no `lunchIn` for it to close.
+ *
+ * Only the four pause fields are policed, and only one pause may be open at a
+ * time. Office Out is deliberately NOT blocked while a pause is open: leaving
+ * during lunch is legitimate, and workedMs counts an open pause up to the
+ * close, so the total stays correct.
+ *
+ * Admin corrections bypass this — the same PUT backs the admin edit form,
+ * where setting these fields out of order is the whole point.
+ */
+export function punchSequenceError(record: PauseRecord, body: Record<string, unknown>): string | null {
+  const punching = (field: string) => field in body && stamped(body[field]);
+
+  if (!stamped(record.officeIn) && (punching("lunchIn") || punching("breakIn") || punching("lunchOut") || punching("breakOut"))) {
+    return "Punch Office In first";
+  }
+
+  const onLunch = stamped(record.lunchIn) && !stamped(record.lunchOut);
+  const onBreak = stamped(record.breakIn) && !stamped(record.breakOut);
+
+  if (punching("lunchIn")) {
+    if (stamped(record.lunchIn)) return "Lunch has already been started today";
+    if (onBreak) return "End the break before starting lunch";
+  }
+  if (punching("lunchOut")) {
+    if (!stamped(record.lunchIn)) return "Punch Lunch In first";
+    if (stamped(record.lunchOut)) return "Lunch has already been ended today";
+  }
+  if (punching("breakIn")) {
+    if (stamped(record.breakIn)) return "A break has already been taken today";
+    if (onLunch) return "End lunch before starting a break";
+  }
+  if (punching("breakOut")) {
+    if (!stamped(record.breakIn)) return "Punch Break In first";
+    if (stamped(record.breakOut)) return "The break has already been ended today";
+  }
+
+  return null;
 }

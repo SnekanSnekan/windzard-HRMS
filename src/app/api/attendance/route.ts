@@ -7,7 +7,7 @@ import Attendance from "@/models/Attendance";
 // effect only: TypeScript drops an import whose binding is never read, which
 // left Mongoose throwing MissingSchemaError on a cold server.
 import "@/models/User";
-import { HttpError, requireUser } from "@/server/auth/session";
+import { HttpError, isAdminType, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import {
   ATTENDANCE_USER_FIELDS,
@@ -21,6 +21,7 @@ import {
   punchStatus,
   punchStamp,
   todayWindow,
+  punchSequenceError,
 } from "@/server/services/attendance";
 import { listQuerySchema } from "@/features/resources/list-query";
 import { attendanceCreateSchema, attendanceUpdateSchema } from "@/features/attendance/schemas";
@@ -157,8 +158,19 @@ export async function PUT(request: NextRequest) {
     if (record.officeOut) {
       return NextResponse.json({ message: messages.attendance.alreadyOut, data: record }, { status: 409 });
     }
+
+    /*
+     * Duplicate or out-of-order pause punches are refused here, not just
+     * greyed out in the UI. Admin corrections go through the same PUT and are
+     * exempt, since fixing a record out of order is what that form is for.
+     */
+    if (!isAdminType(session.userType)) {
+      const invalid = punchSequenceError(record, body);
+      if (invalid) return NextResponse.json({ message: invalid, data: record }, { status: 409 });
+    }
     const update = {
-      ...(closing ? { ...body, ...officeOutUpdate(body.totalWorkingHours) } : body),
+      // officeOutUpdate computes totalWorkingHours itself, so a body value cannot override it
+      ...(closing ? { ...body, ...officeOutUpdate(record) } : body),
       // a punched-in day stays Present whichever punch this is
       ...punchStatus(record, requestedStatus, session),
     };

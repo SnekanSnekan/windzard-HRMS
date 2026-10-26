@@ -30,6 +30,21 @@ import { StorageError, uploadObject } from "@/server/storage/service";
 /** 10 uploads per IP per 15 minutes. */
 const UPLOAD_LIMIT = { windowMs: 15 * 60 * 1000, perIp: 10 };
 
+/*
+ * DEPRECATED — superseded by the signed-URL flow.
+ *
+ * Vercel refuses a request body at roughly 4.5MB (FUNCTION_PAYLOAD_TOO_LARGE)
+ * before the function is entered, so this proxied route cannot carry a 25MB
+ * attachment, a 10MB document, or even the documented 5MB resume. Uploads now
+ * go browser -> Supabase via /api/files/application-sign-upload, and no application code
+ * calls this any more (only the regression suites, which still assert its
+ * guards).
+ *
+ * Kept deliberately, not deleted: it still works below the platform limit and
+ * is a one-line client fallback if the signed flow misbehaves in production.
+ * Remove once the signed flow has shipped one clean release.
+ */
+
 export async function POST(request: NextRequest) {
   try {
     // while the driver is firebase the candidate's browser uploads the legacy way —

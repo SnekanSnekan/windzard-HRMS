@@ -132,25 +132,13 @@ export function useTodayAttendanceAll(enabled: boolean) {
   });
 }
 
-/**
- * Time worked in ms: office in up to `until` (office out, or now), minus the
- * lunch break (lunch in to lunch out; an open lunch counts up to `until`).
+/*
+ * The worked-time arithmetic lives in src/features/attendance/worked-time.ts:
+ * a pure module with no React imports, so the server and the integration test
+ * can use the very same function instead of a copy that drifts.
  */
-export function workedMs(record: AttendanceRecord, until: Date) {
-  if (!record.officeIn) return 0;
-  const end = record.officeOut ? new Date(record.officeOut) : until;
-  let ms = end.getTime() - new Date(record.officeIn).getTime();
-  if (record.lunchIn) {
-    const lunchEnd = record.lunchOut ? new Date(record.lunchOut) : end;
-    ms -= Math.max(0, Math.min(lunchEnd.getTime(), end.getTime()) - new Date(record.lunchIn).getTime());
-  }
-  return Math.max(0, ms);
-}
-
-export function formatDuration(ms: number) {
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return `${pad(Math.floor(ms / 3_600_000))}:${pad(Math.floor((ms % 3_600_000) / 60_000))}:${pad(Math.floor((ms % 60_000) / 1000))}`;
-}
+export { workedMs, formatDuration, type WorkedTimes } from "@/features/attendance/worked-time";
+import { formatDuration, workedMs } from "@/features/attendance/worked-time";
 
 export function useMyTodayAttendance(userId?: string) {
   return useQuery({

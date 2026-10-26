@@ -31,6 +31,15 @@ const PUBLIC: Array<{ method: string; path: string; prefix?: boolean }> = [
    */
   { method: "POST", path: "/api/files/application-upload" },
   /*
+   * The same résumé upload, signed-URL form. Vercel refuses a request body at
+   * roughly 4.5MB before the function runs, so the proxied route above cannot
+   * carry the documented 5MB résumé in production; this one takes only the
+   * file's metadata and hands back a single-use Supabase URL the browser PUTs
+   * to directly. Identically scoped: the job's publicId must name an open
+   * posting, the key is derived from that job, and it is rate limited per IP.
+   */
+  { method: "POST", path: "/api/files/application-sign-upload" },
+  /*
    * NextAuth/Auth.js own endpoints (migration plan §6.7). The handler at
    * src/app/api/auth/[...nextauth]/route.ts serves `session`, `csrf`,
    * `providers`, `signin` and `callback/credentials`; they ARE the sign-in

@@ -5,6 +5,8 @@ import type { ZodType } from "zod";
 import { connectDB } from "@/config/dbConfig";
 import { HttpError, isAdminType, requireAdmin, requireUser, type Session } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
+import { StorageError, verifyPayloadKeys } from "@/server/storage/service";
+import type { StorageModule } from "@/server/storage/paths";
 import { listQuerySchema, literal, parseSort } from "@/features/resources/list-query";
 
 /*
@@ -72,6 +74,14 @@ export type ResourceRouteConfig = {
   /** label used only in server-side error logs */
   label: string;
   /**
+   * Fields that carry a storage key, and the module each one must belong to.
+   *
+   * Pins a `files` array to its own module, so a notice cannot be given a key
+   * from `user-documents`. Fields left out are still verified — they just
+   * cannot be pinned to a module (see verifyPayloadKeys).
+   */
+  fileFields?: Record<string, StorageModule>;
+  /**
    * Server-side rewrite of the body on the way to the database, applied after
    * validation and after `sanitize`. Only the two status resources have one:
    * the legacy routes lower-cased `name` and re-derived `slug` themselves
@@ -119,6 +129,27 @@ export function projection(raw: string | null) {
 }
 
 const envelope = (data: unknown, message: string, status = 200) => NextResponse.json({ data, message }, { status });
+
+/**
+ * Confirms every storage key in a write before it is persisted.
+ *
+ * Returns a response to send on failure, or null to continue — so the call site
+ * stays two lines and the StorageError never escapes as a 500.
+ */
+async function verifyKeys(
+  payload: Record<string, unknown>,
+  fileFields?: Record<string, StorageModule>
+): Promise<NextResponse | null> {
+  try {
+    await verifyPayloadKeys(payload, fileFields ? { fieldModules: fileFields } : {});
+    return null;
+  } catch (error) {
+    if (error instanceof StorageError) {
+      return NextResponse.json({ message: error.message }, { status: error.status });
+    }
+    throw error;
+  }
+}
 
 function failure(error: unknown, label: string, fallback: string, withData: boolean) {
   if (error instanceof HttpError) {
@@ -175,6 +206,7 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
     sortFields = {},
     defaultSort = { createdAt: -1 },
     label,
+    fileFields,
     owner,
     filters,
     write,
@@ -236,6 +268,15 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
       // an employee's row always belongs to them, whatever the body said
       if (owner && !isAdminType(session.userType)) data[owner.field] = session._id;
 
+      /*
+       * Requirement 2/12: no storage key is persisted until the object behind it
+       * has been confirmed. Done here rather than in each route so every
+       * resource this factory serves — notices, events, sales tasks, letters —
+       * is covered by one check, and a new resource gets it for free.
+       */
+      const keyFailure = await verifyKeys(data, fileFields);
+      if (keyFailure) return keyFailure;
+
       const created = await model.create(write?.create ? write.create(data, body) : data);
       return envelope(created, text.create);
     } catch (error) {
@@ -267,6 +308,11 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
 
       const sanitized = sanitize(parsed.data as Record<string, unknown>, session, owner);
       const update = write?.update ? write.update(sanitized, body) : sanitized;
+
+      // same rule on update: a key only lands once its object is confirmed
+      const keyFailure = await verifyKeys(update, fileFields);
+      if (keyFailure) return keyFailure;
+
       const updated = await model.findByIdAndUpdate(body._id, update, { new: true });
       if (!updated) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
 

@@ -70,7 +70,7 @@ export const resumeExtension = (value: string) => {
  * Four shapes are legitimate, and `classifyFileRef` is the single place that
  * knows them (src/lib/file-ref.ts):
  *
- *   supabase    a storage key written by /api/files/application-upload — what
+ *   supabase    a storage key written by /api/files/application-sign-upload — what
  *               every NEW upload produces;
  *   legacy      an http(s) Firebase download URL, from before the migration;
  *   ephemeral   blob: / data:, the demo build's local preview;

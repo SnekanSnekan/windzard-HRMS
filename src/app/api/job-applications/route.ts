@@ -5,6 +5,8 @@ import { connectDB } from "@/config/dbConfig";
 import Job from "@/models/Job";
 import JobApplication from "@/models/JobApplication";
 import { jobApplicationSchema } from "@/features/jobs/schemas";
+import { classifyFileRef } from "@/lib/file-ref";
+import { StorageError, verifyStoredObject } from "@/server/storage/service";
 import { HttpError, requireAdmin } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import { jobApplicationsResource } from "@/server/crud/recruitment";
@@ -59,6 +61,34 @@ export async function POST(request: NextRequest) {
     }
     if (job.deadline && new Date(job.deadline).getTime() < Date.now()) {
       return NextResponse.json({ message: "The deadline for this job has passed" }, { status: 409 });
+    }
+
+    /*
+     * Requirement 12: a signed upload token is permission to write, not proof
+     * that the bytes arrived — and the size the browser declared when asking
+     * for the token was never checked against what it actually sent.
+     *
+     * So a storage key is only accepted after the object itself is read back
+     * from Supabase and re-judged: it must exist, be under the résumé ceiling,
+     * carry an allowed content type, and sit under THIS job's prefix. Without
+     * the last check a candidate could submit a key belonging to another
+     * posting's résumé.
+     *
+     * Legacy Firebase URLs and demo blob:/data: values are not storage keys and
+     * are left exactly as they were — the hybrid read path still handles them.
+     */
+    if (classifyFileRef(parsed.data.resume) === "supabase") {
+      try {
+        await verifyStoredObject(parsed.data.resume, {
+          expectedModule: "job-applications",
+          expectedOwnerId: String(job._id),
+        });
+      } catch (error) {
+        if (error instanceof StorageError) {
+          return NextResponse.json({ message: error.message }, { status: error.status });
+        }
+        throw error;
+      }
     }
 
     /*

@@ -39,20 +39,22 @@ function check(id, title, passed, detail = "") {
   console.log(`${passed ? "PASS" : "FAIL"}  ${id.padEnd(5)} ${title}${detail ? `\n           ${detail}` : ""}`);
 }
 
-/* The exact client-side helpers under test (src/queries/dashboard.ts). */
-function workedMs(record, until) {
-  if (!record.officeIn) return 0;
-  const end = record.officeOut ? new Date(record.officeOut) : until;
-  let ms = end.getTime() - new Date(record.officeIn).getTime();
-  if (record.lunchIn) {
-    const lunchEnd = record.lunchOut ? new Date(record.lunchOut) : end;
-    ms -= Math.max(0, Math.min(lunchEnd.getTime(), end.getTime()) - new Date(record.lunchIn).getTime());
-  }
-  return Math.max(0, ms);
-}
-const pad = (n) => n.toString().padStart(2, "0");
-const formatDuration = (ms) =>
-  `${pad(Math.floor(ms / 3_600_000))}:${pad(Math.floor((ms % 3_600_000) / 60_000))}:${pad(Math.floor((ms % 60_000) / 1000))}`;
+/*
+ * The PRODUCTION functions, imported — not reimplemented.
+ *
+ * This file used to carry its own copy of workedMs that deducted lunch only.
+ * It therefore agreed with itself no matter what the app did, and could not
+ * have caught break time being counted as working time. The copy is gone.
+ *
+ * src/features/attendance/worked-time.ts is deliberately pure (no React, no
+ * React Query), so plain Node can import it with nothing but type stripping —
+ * which is why the documented run command below needs no loader.
+ *
+ * The EXPECTED values below stay hand-written and independent: importing the
+ * implementation removes the duplicate, it must not turn the assertions into
+ * "whatever the code returns".
+ */
+const { workedMs, formatDuration } = await import("../../src/features/attendance/worked-time.ts");
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -269,6 +271,68 @@ let officeInAt;
   const usr = await mongoose.connection.db.collection("users").deleteOne({ _id: uid });
   await mongoose.disconnect();
   console.log(`\ncleanup: removed ${att.deletedCount} attendance row(s) and ${usr.deletedCount} QA user`);
+}
+
+/* ------------------------------------------------------------------ *
+ * T12-T17: pause / resume, against fixed stamps.
+ *
+ * Pure arithmetic on hand-written timestamps, so every expected value below
+ * is independent of the implementation — a regression in workedMs fails these
+ * even though the function under test is now imported rather than copied.
+ *
+ * Day used throughout: Office In 09:00, Lunch 10:00-10:30,
+ * Break 11:00-11:15, Office Out 12:00. Net = 3h - 30m - 15m = 02:15:00.
+ * ------------------------------------------------------------------ */
+{
+  const h = (hhmm) => `2026-10-26T${hhmm}:00.000Z`;
+  const clock = (hhmm) => new Date(h(hhmm));
+  const day = {
+    officeIn: h("09:00"),
+    lunchIn: h("10:00"),
+    lunchOut: h("10:30"),
+    breakIn: h("11:00"),
+    breakOut: h("11:15"),
+  };
+  const shown = (record, atTime) => formatDuration(workedMs(record, clock(atTime)));
+
+  check("T12", "Lunch In pauses the timer and it stays put for the whole break",
+    shown({ officeIn: day.officeIn, lunchIn: day.lunchIn }, "10:00") === "01:00:00" &&
+      shown({ officeIn: day.officeIn, lunchIn: day.lunchIn }, "10:20") === "01:00:00",
+    `at 10:00 ${shown({ officeIn: day.officeIn, lunchIn: day.lunchIn }, "10:00")}, ` +
+      `at 10:20 ${shown({ officeIn: day.officeIn, lunchIn: day.lunchIn }, "10:20")} (expected 01:00:00 both)`);
+
+  check("T13", "Lunch Out resumes from the paused value — it does not reset or jump",
+    shown({ officeIn: day.officeIn, lunchIn: day.lunchIn, lunchOut: day.lunchOut }, "10:30") === "01:00:00" &&
+      shown({ officeIn: day.officeIn, lunchIn: day.lunchIn, lunchOut: day.lunchOut }, "10:40") === "01:10:00",
+    `at 10:30 ${shown({ officeIn: day.officeIn, lunchIn: day.lunchIn, lunchOut: day.lunchOut }, "10:30")} (01:00:00), ` +
+      `at 10:40 ${shown({ officeIn: day.officeIn, lunchIn: day.lunchIn, lunchOut: day.lunchOut }, "10:40")} (01:10:00)`);
+
+  const toBreak = { officeIn: day.officeIn, lunchIn: day.lunchIn, lunchOut: day.lunchOut, breakIn: day.breakIn };
+  check("T14", "Break In pauses the timer — break is NOT counted as working time",
+    shown(toBreak, "11:00") === "01:30:00" && shown(toBreak, "11:10") === "01:30:00",
+    `at 11:00 ${shown(toBreak, "11:00")}, at 11:10 ${shown(toBreak, "11:10")} (expected 01:30:00 both)`);
+
+  const resumed = { ...toBreak, breakOut: day.breakOut };
+  check("T15", "Break Out resumes from the paused value",
+    shown(resumed, "11:15") === "01:30:00" && shown(resumed, "11:45") === "02:00:00",
+    `at 11:15 ${shown(resumed, "11:15")} (01:30:00), at 11:45 ${shown(resumed, "11:45")} (02:00:00)`);
+
+  const closed = { ...resumed, officeOut: h("12:00") };
+  check("T16", "full day Office In -> Lunch -> Break -> Office Out nets 02:15:00 and then freezes",
+    formatDuration(workedMs(closed, clock("12:00"))) === "02:15:00" &&
+      formatDuration(workedMs(closed, clock("18:00"))) === "02:15:00",
+    `at close ${formatDuration(workedMs(closed, clock("12:00")))}, ` +
+      `six hours later ${formatDuration(workedMs(closed, clock("18:00")))} (expected 02:15:00 both)`);
+
+  /*
+   * An admin correction can leave lunchOut BEFORE lunchIn. Such an interval is
+   * meaningless and must contribute zero — it must not subtract, and it must
+   * not add time back by subtracting a negative.
+   */
+  const inverted = { officeIn: day.officeIn, officeOut: h("12:00"), lunchIn: h("10:30"), lunchOut: h("10:00") };
+  check("T17", "an inverted pause (admin correction) contributes zero, neither adding nor removing time",
+    formatDuration(workedMs(inverted, clock("12:00"))) === "03:00:00",
+    `${formatDuration(workedMs(inverted, clock("12:00")))} (expected 03:00:00 — the full span, pause ignored)`);
 }
 
 const failed = results.filter((r) => !r.passed);

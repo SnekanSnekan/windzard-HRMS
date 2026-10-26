@@ -20,6 +20,21 @@ import { StorageError, uploadObject } from "@/server/storage/service";
 
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 
+/*
+ * DEPRECATED — superseded by the signed-URL flow.
+ *
+ * Vercel refuses a request body at roughly 4.5MB (FUNCTION_PAYLOAD_TOO_LARGE)
+ * before the function is entered, so this proxied route cannot carry a 25MB
+ * attachment, a 10MB document, or even the documented 5MB resume. Uploads now
+ * go browser -> Supabase via /api/files/sign-upload, and no application code
+ * calls this any more (only the regression suites, which still assert its
+ * guards).
+ *
+ * Kept deliberately, not deleted: it still works below the platform limit and
+ * is a one-line client fallback if the signed flow misbehaves in production.
+ * Remove once the signed flow has shipped one clean release.
+ */
+
 export async function POST(request: NextRequest) {
   try {
     const session = await requireUser(request);

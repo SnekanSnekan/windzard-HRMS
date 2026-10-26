@@ -227,30 +227,55 @@ for (const [module, make] of MODULES) {
     r.status === 415, `status ${r.status} ${JSON.stringify(r.json?.message)}`);
 }
 
+/*
+ * Size ceilings are per KIND, not one global number (src/lib/upload-limits.ts):
+ *   resume 5MB · photo 5MB · document 10MB · attachment 25MB
+ * The four attachment modules (tasks, sales-tasks, notices, events) were raised
+ * to 25MB; payslips/letters/user-documents stayed at 10MB and résumés at 5MB.
+ * Each ceiling is checked on a module that actually uses it.
+ */
+
 {
-  // beyond every module's limit: refused from the declared length, before parsing
-  const huge = Buffer.alloc(13 * 1024 * 1024, 1);
+  // past every kind's ceiling: refused from the declared length, before parsing
+  const huge = Buffer.alloc(26 * 1024 * 1024, 1);
   const r = await upload(employee, { file: filePart(huge, "huge.pdf", "application/pdf"), module: "tasks" });
-  check("S16", "file beyond every limit → 413 (not a 400 'no file supplied')",
+  check("S16", "26MB attachment → 413 (past the 25MB ceiling, refused pre-parse)",
     r.status === 413, `status ${r.status} ${JSON.stringify(r.json?.message)}`);
 }
 
 {
-  // within the proxy buffer but over the module's own ceiling: validateUpload
-  // must be the one to refuse it, and a 5MB photo limit is the tighter rule
   const overPhoto = Buffer.alloc(6 * 1024 * 1024, 1);
   const r = await upload(employee, { file: filePart(overPhoto, "big.png", "image/png"), module: "user-photos" });
-  check("S16b", "6MB photo → 413 from the per-module 5MB limit",
+  check("S16b", "6MB photo → 413 (photo kind still 5MB)",
     r.status === 413, `status ${r.status} ${JSON.stringify(r.json?.message)}`);
 }
 
 {
-  // the largest legitimate upload must actually arrive — this is what the
-  // raised proxyClientMaxBodySize exists for
-  const nearLimit = Buffer.alloc(9.5 * 1024 * 1024, 1);
-  const r = await upload(employee, { file: filePart(nearLimit, "near-limit.pdf", "application/pdf"), module: "tasks" });
-  check("S16c", "9.5MB document (under the 10MB limit) uploads successfully",
+  /*
+   * The point of the raise: 12MB would have been refused under the old shared
+   * 10MB `document` ceiling and must now be accepted on an attachment module.
+   * Also proves proxyClientMaxBodySize is high enough for the body to arrive.
+   */
+  const big = Buffer.alloc(12 * 1024 * 1024, 1);
+  const r = await upload(employee, { file: filePart(big, "attachment-12mb.pdf", "application/pdf"), module: "tasks" });
+  check("S16c", "12MB attachment uploads successfully (25MB kind)",
     r.status === 200 && typeof r.json?.key === "string", `status ${r.status} ${JSON.stringify(r.json?.message)}`);
+}
+
+{
+  // the document kind must NOT have been raised along with attachments
+  const overDoc = Buffer.alloc(11 * 1024 * 1024, 1);
+  const r = await upload(admin, { file: filePart(overDoc, "big-doc.pdf", "application/pdf"), module: "user-documents", ownerId: employeeId });
+  check("S16d", "11MB user-document → 413 (document kind still 10MB)",
+    r.status === 413, `status ${r.status} ${JSON.stringify(r.json?.message)}`);
+}
+
+{
+  // and résumés must still stop at 5MB, on the public route
+  const overResume = Buffer.alloc(6 * 1024 * 1024, 1);
+  const r = await upload(employee, { file: filePart(overResume, "big-cv.pdf", "application/pdf"), module: "job-applications" });
+  check("S16e", "6MB résumé-module upload → refused (resume kind still 5MB)",
+    r.status === 413 || r.status === 403, `status ${r.status} ${JSON.stringify(r.json?.message)}`);
 }
 
 {

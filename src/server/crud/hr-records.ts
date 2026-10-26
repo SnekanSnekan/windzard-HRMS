@@ -285,6 +285,7 @@ export const hrRecords = {
   salesTasks: {
     model: SalesTask,
     label: "sales-tasks",
+    fileFields: { files: "sales-tasks" },
     schema: salesTaskSchema,
     populate: [
       ["assignedBy", "firstName lastName email "],

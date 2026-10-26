@@ -58,19 +58,75 @@ async function uploadViaFirebase(files: File[]): Promise<string[]> {
   return uploadImagesAndReturnUrls(files);
 }
 
-/** One file to /api/files/upload. Returns null when the driver is firebase. */
+type SignResponse = { key?: string; signedUrl?: string; message?: string; driver?: string };
+
+/**
+ * Asks the server for a one-off Supabase URL, then PUTs the bytes to it.
+ *
+ * The bytes never pass through a Vercel Function: Vercel refuses a request body
+ * at roughly 4.5MB with FUNCTION_PAYLOAD_TOO_LARGE, before the function is
+ * entered, so a 25MB attachment — or even the documented 5MB résumé — could not
+ * be delivered the proxied way. Only the small JSON below reaches a Function.
+ *
+ * The browser holds no storage credential: the URL it is handed carries a
+ * short-lived token scoped to exactly one key, and the key itself was derived
+ * server-side from the session.
+ *
+ * Returns null when the driver is firebase, so the caller can fall back.
+ */
+async function signAndPut(file: File, body: Record<string, unknown>, endpoint: string): Promise<string | null> {
+  const signed = await fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ filename: file.name, contentType: file.type || "application/octet-stream", size: file.size, ...body }),
+  });
+  const payload = (await signed.json().catch(() => null)) as SignResponse | null;
+
+  if (signed.status === 409 && payload?.driver === "firebase") return null;
+  if (!signed.ok || !payload?.key || !payload?.signedUrl) {
+    // the server's message names the real reason — size, type, permission
+    throw new Error(payload?.message || "That file could not be uploaded");
+  }
+
+  /*
+   * One retry, and only for a transport failure or a 5xx from storage.
+   *
+   * A signed URL is single-use, so a retry cannot reuse it — the caller starts
+   * over and gets a fresh token. A 4xx is not retried: it means the request
+   * itself was wrong, and repeating it would only waste the rate-limit budget.
+   */
+  const put = await putBytes(payload.signedUrl, file);
+  if (!put.ok && put.retryable) {
+    const again = await signAndPut(file, body, endpoint);
+    if (again) return again;
+    throw new Error("That file could not be uploaded. Please try again.");
+  }
+  if (!put.ok) throw new Error("That file could not be uploaded. Please try again.");
+
+  return payload.key;
+}
+
+async function putBytes(signedUrl: string, file: File): Promise<{ ok: boolean; retryable: boolean }> {
+  try {
+    const response = await fetch(signedUrl, {
+      method: "PUT",
+      headers: { "content-type": file.type || "application/octet-stream" },
+      body: file,
+    });
+    return { ok: response.ok, retryable: !response.ok && response.status >= 500 };
+  } catch {
+    // network failure mid-transfer: worth one more attempt with a new token
+    return { ok: false, retryable: true };
+  }
+}
+
+/** One file, signed then PUT. Returns null when the driver is firebase. */
 async function uploadToSupabase(file: File, options: UploadOptions): Promise<string | null> {
-  const form = new FormData();
-  form.append("file", file);
-  form.append("module", options.module ?? "tasks");
-  if (options.ownerId) form.append("ownerId", options.ownerId);
-
-  const response = await fetch("/api/files/upload", { method: "POST", body: form });
-  const body = (await response.json().catch(() => null)) as { key?: string; message?: string; driver?: string } | null;
-
-  if (response.status === 409 && body?.driver === "firebase") return null;
-  if (!response.ok || !body?.key) throw new Error(body?.message || "That file could not be uploaded");
-  return body.key;
+  return signAndPut(
+    file,
+    { module: options.module ?? "tasks", ...(options.ownerId ? { ownerId: options.ownerId } : {}) },
+    "/api/files/sign-upload"
+  );
 }
 
 export async function uploadFiles(files: File[], options: UploadOptions = {}): Promise<string[]> {
@@ -112,17 +168,11 @@ export async function uploadFiles(files: File[], options: UploadOptions = {}): P
 export async function uploadApplicationResume(file: File, publicId: string): Promise<string> {
   if (isDemoActive()) return readAsDataUrl(file);
 
-  const form = new FormData();
-  form.append("file", file);
-  form.append("publicId", publicId);
-
-  const response = await fetch("/api/files/application-upload", { method: "POST", body: form });
-  const body = (await response.json().catch(() => null)) as { key?: string; message?: string; driver?: string } | null;
-
-  if (response.status === 409 && body?.driver === "firebase") {
+  const key = await signAndPut(file, { publicId }, "/api/files/application-sign-upload");
+  if (key === null) {
+    // driver is firebase: the candidate's browser uploads the legacy way
     const [url] = await uploadViaFirebase([file]);
     return url;
   }
-  if (!response.ok || !body?.key) throw new Error(body?.message || "That file could not be uploaded");
-  return body.key;
+  return key;
 }

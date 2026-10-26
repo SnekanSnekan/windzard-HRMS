@@ -5,12 +5,36 @@ import type { NextRequest } from "next/server";
 import bcrypt from "bcryptjs";
 import { forgetAccountFreshness, isAdminType, readSession } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
+import { StorageError, verifyPayloadKeys } from "@/server/storage/service";
+import type { StorageModule } from "@/server/storage/paths";
 import { firstIssue, registerSchema } from "../../../../features/auth/schemas";
 
 /** Account fields an employee may change on their own record */
 const SELF_FIELDS = ["firstName", "lastName", "email", "mobileNumber", "address"];
 
 const isDuplicate = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
+
+/**
+ * Confirms every storage key in a user write, or returns the response to send.
+ *
+ * Keeps the StorageError from escaping as a 500 and keeps the call sites to two
+ * lines each.
+ */
+async function verifyKeysOrError(
+  payload: Record<string, unknown>,
+  fieldModules: Record<string, StorageModule>,
+  ownerId?: string
+): Promise<NextResponse | null> {
+  try {
+    await verifyPayloadKeys(payload, { fieldModules, ...(ownerId ? { ownerId } : {}) });
+    return null;
+  } catch (error) {
+    if (error instanceof StorageError) {
+      return NextResponse.json({ message: error.message }, { status: error.status });
+    }
+    throw error;
+  }
+}
 const lower = (value: unknown) => (typeof value === "string" ? value.trim().toLowerCase() : value);
 
 export async function POST(request: NextRequest) {
@@ -68,6 +92,22 @@ export async function POST(request: NextRequest) {
     if (await User.findOne({ email: data.email })) {
       return NextResponse.json({ message: messages.auth.userExists }, { status: 400 });
     }
+
+    /*
+     * Requirements 2 and 4: every storage key in the body is confirmed before
+     * the record is created.
+     *
+     * The admin branch above spreads the whole request (`{ ...rest }`), so a
+     * key can arrive on ANY field — `photo`, `documentChecklist`, or something
+     * added later. The scan walks the payload rather than a list of field
+     * names, so a new field cannot slip past unverified.
+     *
+     * Ownership is not pinned here: the user does not exist yet, so a photo
+     * uploaded a moment earlier is keyed under the ADMIN who uploaded it. The
+     * object must still exist and pass its module's size and type limits.
+     */
+    const keyError = await verifyKeysOrError(data, { photo: "user-photos", documentChecklist: "user-documents" });
+    if (keyError) return keyError;
 
     data.password = await bcrypt.hash(data.password, 10);
     // §4b: crypto.randomUUID() replaces the uuid package
@@ -131,6 +171,18 @@ export async function PUT(request: NextRequest) {
       update = Object.fromEntries(SELF_FIELDS.filter((field) => field in body).map((field) => [field, body[field]]));
       if ("email" in update) update.email = lower(update.email);
     }
+
+    /*
+     * Same scan on update, and here ownership CAN be pinned: the record being
+     * edited is known, so a photo must sit under that user's own prefix. That
+     * stops one user's photo or document being attached to another's profile.
+     */
+    const keyError = await verifyKeysOrError(
+      update,
+      { photo: "user-photos", documentChecklist: "user-documents" },
+      String(body._id)
+    );
+    if (keyError) return keyError;
 
     const updateUser = await User.findByIdAndUpdate(body._id, update, { new: true }).select("-password");
     if (!updateUser) return NextResponse.json({ message: messages.auth.noUser }, { status: 404 });

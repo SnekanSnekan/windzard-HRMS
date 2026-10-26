@@ -30,8 +30,33 @@ export { BADGE_GROUPS } from "./seen-store";
 
 type Row = { _id: string; updatedAt?: string | null; approvalStatus?: string | null; status?: string | null };
 
-/** How many of an employee's most recent tasks the badge looks at. */
-const TASK_WINDOW = 25;
+/**
+ * How many of an employee's most recent tasks the badge looks at.
+ *
+ * The display caps at "9+", so a window is enough to answer "is there something
+ * new". Kept small because `/api/tasks/{userId}` has no field projection and
+ * returns populated documents — this is the heaviest of the three queries.
+ */
+const TASK_WINDOW = 10;
+
+/** Polled this often. Window focus refetches too, which is what people notice. */
+const BADGE_POLL_MS = 120_000;
+
+/*
+ * Only the fields the counts need.
+ *
+ * The CRUD routes honour `?fields=` (projection() in
+ * src/server/crud/resource-route.ts), so a badge fetches three small columns
+ * instead of whole request documents — an admin's queue was pulling every
+ * leave and payslip request in full, unpaged, on every page of the app.
+ *
+ * Counting still happens on the client, deliberately: neither resource exposes
+ * a status filter, and the only alternative was `?q=inprocessing`, a regex over
+ * `reason`/`remarks` as well as the status column. That would have been cheaper
+ * and sometimes WRONG, and an admin's pending count has to be exact.
+ */
+const LEAVE_BADGE_URL = "/api/leave-requests?fields=approvalStatus,updatedAt";
+const PAYSLIP_BADGE_URL = "/api/payslip-requests?fields=status,updatedAt";
 
 const list = async (url: string) => (await http.get<Row[]>(url)).data ?? [];
 
@@ -39,9 +64,11 @@ const list = async (url: string) => (await http.get<Row[]>(url)).data ?? [];
  * Badge count per nav group id. Absent or 0 means no badge.
  *
  * Polled rather than pushed: there is no realtime channel in this app, and a
- * minute-stale count is still a useful hint. `refetchOnWindowFocus` means
- * coming back to the tab refreshes it immediately, which is what people
- * actually notice.
+ * slightly stale count is still a useful hint.
+ *
+ * The query keys are deliberately the badge's own, not the pages' — these
+ * requests are projected down to a few columns, so they must never be served
+ * to a screen that needs whole records (or be overwritten by one).
  */
 export function useNavBadges(): Record<string, number> {
   const { user, isAdmin } = useSessionUser();
@@ -51,18 +78,18 @@ export function useNavBadges(): Record<string, number> {
   const seen = useSeenStore((state) => state.seen);
 
   const leave = useQuery({
-    queryKey: ["resource", "/api/leave-requests"],
-    queryFn: () => list("/api/leave-requests"),
+    queryKey: ["nav-badge", "leave-requests", userId],
+    queryFn: () => list(LEAVE_BADGE_URL),
     enabled,
-    refetchInterval: 60_000,
+    refetchInterval: BADGE_POLL_MS,
     refetchOnWindowFocus: true,
   });
 
   const payslip = useQuery({
-    queryKey: ["resource", "/api/payslip-requests"],
-    queryFn: () => list("/api/payslip-requests"),
+    queryKey: ["nav-badge", "payslip-requests", userId],
+    queryFn: () => list(PAYSLIP_BADGE_URL),
     enabled,
-    refetchInterval: 60_000,
+    refetchInterval: BADGE_POLL_MS,
     refetchOnWindowFocus: true,
   });
 
@@ -74,16 +101,12 @@ export function useNavBadges(): Record<string, number> {
    * the server's `total` for pending tasks instead, which was cheaper but could
    * never clear — opening the Tasks page left the same number on the icon,
    * because a pending task is still pending after you have read it.
-   *
-   * `limit` bounds the payload. The badge caps its display at 9+ anyway, so a
-   * window of the most recent rows answers "is there something new" without
-   * pulling an entire task history for a sidebar hint.
    */
   const myTasks = useQuery({
     queryKey: ["nav-badge", "tasks", userId],
     queryFn: () => list(`/api/tasks/${userId}?page=1&limit=${TASK_WINDOW}`),
     enabled: enabled && !isAdmin,
-    refetchInterval: 60_000,
+    refetchInterval: BADGE_POLL_MS,
     refetchOnWindowFocus: true,
   });
 

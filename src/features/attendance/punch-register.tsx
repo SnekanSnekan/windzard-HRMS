@@ -82,6 +82,10 @@ function WorkedTime({ record, now }: { record: Attendance; now: Date | null }) {
     officeOut: record.officeOut,
     lunchIn: record.lunchIn,
     lunchOut: record.lunchOut,
+    // break pauses the clock exactly as lunch does; omitting it here is what
+    // made Break In leave the timer running
+    breakIn: record.breakIn,
+    breakOut: record.breakOut,
   };
 
   // before mount `now` is null, so nothing time-dependent is rendered on the server
@@ -197,8 +201,23 @@ export function PunchRegister({ userId }: { userId?: string }) {
               {
                 _id: closing._id,
                 officeOut: out.toISOString(),
-                // lunch is not counted as work time
-                totalWorkingHours: formatDuration(workedMs({ _id: closing._id, createdAt: "", officeIn: closing.officeIn, lunchIn: closing.lunchIn, lunchOut: closing.lunchOut }, out)),
+                /*
+                 * Neither lunch nor break is counted as work time, and the
+                 * same fields the live display used are passed here — so the
+                 * stored total matches the figure the employee last saw.
+                 */
+                totalWorkingHours: formatDuration(
+                  workedMs(
+                    {
+                      officeIn: closing.officeIn,
+                      lunchIn: closing.lunchIn,
+                      lunchOut: closing.lunchOut,
+                      breakIn: closing.breakIn,
+                      breakOut: closing.breakOut,
+                    },
+                    out
+                  )
+                ),
                 buttonDisabledOfficeOut: true,
                 ...(extra.workSummary ? { workSummary: extra.workSummary } : {}),
                 dayStatus: extra.dayStatus,

@@ -10,6 +10,8 @@ import { HttpError, requireAdmin, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import { TASK_POPULATE, buildTaskQuery, taskPaging } from "@/server/services/tasks";
 import { addTasksSchema } from "@/features/tasks/schemas";
+import { classifyFileRef } from "@/lib/file-ref";
+import { StorageError, verifyStoredObject } from "@/server/storage/service";
 
 /*
  * The recruitment pipeline list and its writes.
@@ -120,6 +122,29 @@ export async function POST(request: NextRequest) {
       // the description, as typed — absent stays absent rather than becoming "false"
       ...(body.manualTask ? { manualTask: body.manualTask } : {}),
     };
+
+    /*
+     * Requirement 12: a storage key is only stored once the object behind it is
+     * confirmed. A signed upload token is permission to write, not evidence the
+     * bytes arrived, and the size declared when the token was issued was never
+     * compared with what was actually sent — so each key is read back from
+     * Supabase and re-judged on its real size and content type against the
+     * attachment ceiling.
+     *
+     * Legacy Firebase URLs and demo blob:/data: values are not keys and pass
+     * through untouched; the hybrid read path still handles them.
+     */
+    for (const file of files) {
+      if (classifyFileRef(file) !== "supabase") continue;
+      try {
+        await verifyStoredObject(file, { expectedModule: "tasks" });
+      } catch (error) {
+        if (error instanceof StorageError) {
+          return NextResponse.json({ message: error.message }, { status: error.status });
+        }
+        throw error;
+      }
+    }
 
     const documents = files.map((file) => ({ files: file, ...ownership }));
 
