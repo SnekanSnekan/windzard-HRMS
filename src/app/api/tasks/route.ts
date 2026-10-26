@@ -9,6 +9,7 @@ import Experience from "@/models/Experience";
 import { HttpError, requireAdmin, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import { TASK_POPULATE, buildTaskQuery, taskPaging } from "@/server/services/tasks";
+import { addTasksSchema } from "@/features/tasks/schemas";
 
 /*
  * The recruitment pipeline list and its writes.
@@ -82,29 +83,69 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/** One task per uploaded file, as the legacy bulk upload did. */
+/**
+ * One task per résumé.
+ *
+ * Two body shapes:
+ *
+ *  - `candidates`: the Add Task review step's output — the details the admin
+ *    confirmed for each résumé, saved as the task's own fields. This is what
+ *    stops a new row from being all "Nil": the model still defaults unset
+ *    string fields to "Nil" (unchanged, and legacy rows depend on it), but the
+ *    fields the admin reviewed are now written instead of omitted.
+ *
+ *  - `files`: the legacy shape, one placeholder task per file. Kept so the old
+ *    contract still holds and an extraction that found nothing can still be
+ *    saved as a stub to fill in later.
+ *
+ * `manualTask` is stored as the TEXT the admin typed. It used to be
+ * `Boolean(body.manualTask)`, which Mongoose cast to the string "true"/"false"
+ * on this String field — discarding the description, and making every
+ * admin-created row draw the manual-task icon because a non-empty string is
+ * truthy.
+ */
 export async function POST(request: NextRequest) {
   try {
     await connectDB();
     const session = await requireUser(request);
 
-    const body = await request.json().catch(() => ({}));
-    const files = Array.isArray(body.files) ? body.files : [];
-    if (files.length === 0) {
+    const parsed = addTasksSchema.safeParse(await request.json().catch(() => ({})));
+    if (!parsed.success) {
+      return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+    }
+    const body = parsed.data;
+
+    const candidates = body.candidates ?? [];
+    const files = body.files ?? [];
+    if (candidates.length === 0 && files.length === 0) {
       return NextResponse.json({ message: messages.errors.noFiles }, { status: 400 });
     }
 
     // an employee can only assign to themselves; the creator is always the signed-in user
-    const assignedTo = session.userType === "employer" ? body.assignedTo : session._id;
-    const newlyCreatedTasks = await Task.insertMany(
-      files.map((file: string) => ({
-        files: file,
-        createdBy: session._id,
-        manualTask: Boolean(body.manualTask),
-        assignedTo,
-        assignedBy: session._id,
-      }))
-    );
+    const assignedTo = session.userType === "employer" ? (body.assignedTo ?? null) : session._id;
+    const ownership = {
+      createdBy: session._id,
+      assignedTo,
+      assignedBy: session._id,
+      // the description, as typed — absent stays absent rather than becoming "false"
+      ...(body.manualTask ? { manualTask: body.manualTask } : {}),
+    };
+
+    const documents =
+      candidates.length > 0
+        ? candidates.map((candidate) => {
+            // assignedTo is the form's single assignee, never a per-row value
+            const { assignedTo: _ignored, ...fields } = candidate;
+            // only keys the admin actually left a value in; the rest keep the
+            // model's defaults, exactly as before
+            const filled = Object.fromEntries(
+              Object.entries(fields).filter(([, value]) => value !== undefined && value !== "")
+            );
+            return { ...filled, ...ownership };
+          })
+        : files.map((file) => ({ files: file, ...ownership }));
+
+    const newlyCreatedTasks = await Task.insertMany(documents);
 
     return NextResponse.json({ message: "Task added successfully", newlyCreatedTasks });
   } catch (error) {

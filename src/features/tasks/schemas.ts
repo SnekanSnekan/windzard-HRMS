@@ -25,11 +25,18 @@ const text = (max = 500) => legacyNumber(z.string().trim().max(max).optional());
 
 export const taskSchema = z.object({
   files: z.union([z.array(z.string().trim().max(2048)), z.string().trim().max(2048)]).optional(),
-  manualTask: z.boolean().optional(),
+  /*
+   * The manual-task DESCRIPTION, as typed. It was `z.boolean()`, which is the
+   * same mistake as the `Boolean(body.manualTask)` in the admin create route:
+   * the field is a String on the model and holds the admin's text, not a flag.
+   * Legacy rows that already store "true"/"false" are left exactly as they are.
+   */
+  manualTask: text(5000),
 
   candidateName: text(200),
   candidateEmail: text(254),
   candidatePhone: text(32),
+  candidateAlternatePhone: text(32),
   candidateLocation: text(200),
   candidateState: text(120),
   sourcedFrom: text(120),
@@ -54,6 +61,34 @@ export const taskSchema = z.object({
   client: ref,
   experienceIn: ref,
   assignedTo: ref,
+});
+
+/**
+ * One reviewed candidate from the Add Task review step: the résumé's storage
+ * key plus whatever the admin left in the fields.
+ *
+ * Built from `taskSchema`, so the allow-list is shared and unknown keys are
+ * stripped — a candidate row cannot smuggle in a field of its own. `assignedTo`
+ * is accepted by the parent schema but overwritten by the route from the
+ * session / the form's single assignee, never taken per row.
+ */
+export const reviewedCandidateSchema = taskSchema.extend({
+  /** the Supabase key this candidate's résumé is stored under (never a URL) */
+  files: z.string().trim().max(2048).optional(),
+});
+
+/**
+ * POST /api/tasks.
+ *
+ * Two shapes, both supported on purpose:
+ *  - `candidates`: the review step's output, one task per reviewed résumé;
+ *  - `files`: the legacy shape, one placeholder task per uploaded file.
+ */
+export const addTasksSchema = z.object({
+  assignedTo: z.union([objectId, z.literal(""), z.null()]).optional(),
+  manualTask: z.string().trim().max(5000).optional(),
+  files: z.array(z.string().trim().max(2048)).max(20).optional(),
+  candidates: z.array(reviewedCandidateSchema).max(20).optional(),
 });
 
 export const statusTrackerSchema = z.object({

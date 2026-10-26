@@ -42,7 +42,41 @@ const features = tableFeatures({
 const helper = createColumnHelper<typeof features, Task>();
 const EMPTY: Task[] = [];
 
-const show = (value: unknown) => (typeof value === "string" && value !== "" ? value : "-");
+/*
+ * "Nil" is a placeholder, not a value.
+ *
+ * models/Task.ts defaults around twenty-five string fields to the literal
+ * "Nil", so every field a create never set is stored as that word and used to
+ * be printed verbatim — a row of "Nil" across the table. The stored data is
+ * deliberately left alone (legacy rows depend on those defaults), so the
+ * substitution happens here, at the display boundary, which also cleans up
+ * every historical row rather than only new ones.
+ *
+ * Matched case-insensitively and trimmed: the column has collected "Nil",
+ * "nil" and " Nil " over the years, and `files` is written as lower-case "nil"
+ * by the employee create route.
+ */
+const PLACEHOLDERS = new Set(["nil", "n/a", "na", "none", "null", "undefined"]);
+
+const isPlaceholder = (value: string) => PLACEHOLDERS.has(value.trim().toLowerCase());
+
+const show = (value: unknown) => (typeof value === "string" && value.trim() !== "" && !isPlaceholder(value) ? value : "-");
+
+/**
+ * Does this task actually carry a manual-task description?
+ *
+ * `manualTask` is a String on the model, but the admin create route used to
+ * store `Boolean(...)` into it, which Mongoose cast to "true"/"false". Those
+ * strings are non-empty and therefore truthy, so every such row drew the
+ * manual-task icon whether or not anything had been typed. The route now stores
+ * the text, and this check ignores the historical flag values so legacy rows
+ * show the icon that matches their file instead.
+ *
+ * "true"/"false" are only treated as junk HERE: for a candidate column they
+ * could be a real value, so `show` does not filter them.
+ */
+const hasManualTask = (value: unknown) =>
+  typeof value === "string" && value.trim() !== "" && !isPlaceholder(value) && !["true", "false"].includes(value.trim().toLowerCase());
 const time = (value: string | null | undefined) => {
   const parsed = value ? Date.parse(value) : NaN;
   return Number.isNaN(parsed) ? undefined : parsed;
@@ -50,9 +84,11 @@ const time = (value: string | null | undefined) => {
 
 /**
  * tasks/page.js "File" column: one icon by file type, a manual-task icon, or a
- * folder. Which icon is drawn is unchanged, legacy truthiness included: most
- * rows store `manualTask` as the *string* "false", so they draw the manual
- * icon.
+ * folder.
+ *
+ * The manual-task icon now requires an actual description (see hasManualTask).
+ * It previously keyed off plain truthiness, so the many rows storing the
+ * *string* "false" drew the manual icon instead of the one matching their file.
  *
  * The icon now opens the file in a preview dialog (with Download) instead of
  * sending the tab to the storage URL. Whether it is clickable depends only on
@@ -64,7 +100,7 @@ function FileIcon({ task }: { task: Task }) {
   const preview = useFilePreview();
   const files = task.files ?? "";
   const extension = files.split("?")[0].split(".").pop() ?? "";
-  const src = task.manualTask
+  const src = hasManualTask(task.manualTask)
     ? "/uploads/manual.png"
     : extension === "pdf"
       ? "/uploads/pdf.png"

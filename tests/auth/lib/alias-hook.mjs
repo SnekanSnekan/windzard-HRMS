@@ -56,8 +56,19 @@ registerHooks({
       return { url: pathToFileURL(withExtension(resolvePath(ROOT, "src", specifier.slice(2)))).href, shortCircuit: true };
     }
 
-    // extensionless relative import from inside a .ts module
-    if (specifier.startsWith(".") && context.parentURL?.startsWith("file:")) {
+    /*
+     * Extensionless relative import from inside a .ts module.
+     *
+     * Deliberately NOT applied inside node_modules. Packages there are already
+     * valid CJS/ESM and rely on Node's own directory/index resolution; rewriting
+     * their `./x` to a path this helper guessed resolved a directory and broke
+     * the load with EISDIR (mammoth, reached from src/server/resume/extract.ts).
+     */
+    if (
+      specifier.startsWith(".") &&
+      context.parentURL?.startsWith("file:") &&
+      !context.parentURL.includes("/node_modules/")
+    ) {
       // fileURLToPath, not `.pathname`: this repo's path contains a space, and
       // a raw pathname keeps it percent-encoded, so every existsSync missed
       const parentDir = dirname(fileURLToPath(context.parentURL));

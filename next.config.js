@@ -1,5 +1,20 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  /*
+   * Kept out of the server bundle and loaded with Node's own require.
+   *
+   * `pdf-parse` wraps pdfjs, which resolves its worker by importing
+   * `pdf.worker.mjs` relative to its own module. Bundled, that path becomes a
+   * .next/server/chunks file that does not exist, and every PDF failed with
+   * "Setting up fake worker failed" — DOCX was unaffected, which is what made
+   * it look like a parser bug rather than a bundling one.
+   *
+   * `mammoth` does work bundled; it is listed alongside because it is the same
+   * kind of dependency (a Node-only document reader) and externalising it
+   * avoids the same class of surprise on a future upgrade.
+   */
+  serverExternalPackages: ["pdf-parse", "mammoth"],
+
   experimental: {
     /*
      * Raised from Next's 10MB default because proxy.ts matches /api/:path*, so

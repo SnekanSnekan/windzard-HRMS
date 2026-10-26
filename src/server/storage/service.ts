@@ -131,6 +131,25 @@ export async function signObjects(keys: string[], ttlSeconds = SIGNED_URL_TTL): 
   return out;
 }
 
+/**
+ * The object's bytes, for server-side processing (résumé text extraction).
+ *
+ * Deliberately not exposed as a route: a caller that may read a file gets a
+ * short-lived signed URL instead (/api/files/sign). This exists so the server
+ * can read a file it has already authorized without going out through a URL and
+ * back, and it performs no authorization of its own — the caller must have
+ * checked canReadObject first.
+ */
+export async function downloadObject(key: string): Promise<Buffer> {
+  const parsed = parseObjectKey(key);
+  if (!parsed) throw new StorageError("That file reference is not valid", 400);
+
+  const { data, error } = await storageClient().storage.from(parsed.bucket).download(key);
+  if (error || !data) throw new StorageError("That file could not be read", 502);
+
+  return Buffer.from(await data.arrayBuffer());
+}
+
 /** Does the object exist? Used by verification, never by a hot path. */
 export async function objectExists(key: string): Promise<boolean> {
   const parsed = parseObjectKey(key);
