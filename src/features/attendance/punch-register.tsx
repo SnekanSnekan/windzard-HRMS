@@ -38,6 +38,74 @@ function useNow() {
   return now;
 }
 
+/**
+ * Working time for the day, live until Office Out.
+ *
+ * Always derived from the PERSISTED `officeIn` timestamp and the current clock —
+ * never an incrementing counter — so it is correct immediately after Office In
+ * and still correct after a refresh, a navigation or a re-login, because the
+ * start time comes back from the record rather than from component state. The
+ * stored stamps are ISO instants, so the arithmetic is timezone-independent;
+ * only the rendered wall clock is localised.
+ *
+ * Once Office Out is punched, `workedMs` ends the span at `officeOut`, so the
+ * figure freezes. The stored `totalWorkingHours` is preferred then, since that
+ * is the value the record was closed with.
+ *
+ * The single interval that drives this lives in `useNow` at the top of the
+ * register, so adding this display adds no second timer.
+ */
+function WorkedTime({ record, now }: { record: Attendance; now: Date | null }) {
+  if (!record.officeIn) return null;
+
+  /*
+   * Every stamp this app writes is an ISO instant, and all of today's records
+   * parse. A legacy row holding something else would make the arithmetic NaN
+   * and render "NaN:NaN:NaN", so an unparseable start time falls back to the
+   * stored total (or a placeholder) instead. Guarded here rather than in the
+   * shared `workedMs`, whose callers depend on its current behaviour.
+   */
+  const startedAt = new Date(record.officeIn).getTime();
+  if (Number.isNaN(startedAt)) {
+    return (
+      <p className="text-center text-xs text-muted">
+        {record.totalWorkingHours ? `Worked today ${record.totalWorkingHours}` : "Working time unavailable for this record"}
+      </p>
+    );
+  }
+
+  const closed = Boolean(record.officeOut);
+  const span = {
+    _id: record._id,
+    createdAt: record.createdAt ?? "",
+    officeIn: record.officeIn,
+    officeOut: record.officeOut,
+    lunchIn: record.lunchIn,
+    lunchOut: record.lunchOut,
+  };
+
+  // before mount `now` is null, so nothing time-dependent is rendered on the server
+  const value = closed
+    ? (record.totalWorkingHours ?? formatDuration(workedMs(span, new Date())))
+    : now
+      ? formatDuration(workedMs(span, now))
+      : null;
+
+  return (
+    <p className="flex flex-wrap items-baseline justify-center gap-2 text-center">
+      <span className="text-xs text-muted">{closed ? "Worked today" : "Working time"}</span>
+      <span
+        aria-live={closed ? "off" : "polite"}
+        aria-label={closed ? "Total worked today" : "Working time so far"}
+        className="text-lg font-semibold tabular-nums text-ink"
+      >
+        {value ?? "--:--:--"}
+      </span>
+      {!closed && <span className="text-xs text-muted">since {formatTime(record.officeIn)}</span>}
+    </p>
+  );
+}
+
 export function PunchRegister({ userId }: { userId?: string }) {
   const now = useNow();
   const { data: records = [], isLoading } = useAttendanceList(attendanceEndpoints.todayFor(userId ?? ""), Boolean(userId));
@@ -87,7 +155,9 @@ export function PunchRegister({ userId }: { userId?: string }) {
       )}
 
       {records.map((record) => (
-        <div key={record._id} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <div key={record._id} className="flex flex-col gap-3">
+          <WorkedTime record={record} now={now} />
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {punches.map(({ field, label, flag, dot }) => {
             const done = Boolean(record[flag]);
             const time = record[field];
@@ -105,6 +175,7 @@ export function PunchRegister({ userId }: { userId?: string }) {
               </div>
             );
           })}
+          </div>
         </div>
       ))}
 

@@ -11,17 +11,7 @@ import { Button } from "@/ui/button";
 import { FieldShell, FileField, Select, TextArea } from "@/ui/form-controls";
 import { useTaskMutation } from "../api";
 import { ResumeReview, type CandidateDraft } from "./resume-review";
-
-/** POST /api/tasks/resume-extract, one entry per résumé. */
-type ApiDraft = {
-  key: string;
-  filename: string;
-  extracted: boolean;
-  fields?: Record<string, string>;
-  skills?: string[];
-  filled?: string[];
-  error?: string;
-};
+import { fetchResumeDrafts, isResume } from "../resume-drafts";
 
 /* The two small admin forms: "Add Task" (TaskFormAdmin.js) and "Bulk Assign Tasks To" (TaskBulkAssigForm.js). */
 
@@ -54,11 +44,6 @@ function Actions({ submitting, onCancel }: { submitting: boolean; onCancel: () =
     </div>
   );
 }
-
-/** Résumé formats the extractor can read; anything else is uploaded without a draft. */
-const RESUME_EXTENSIONS = ["pdf", "doc", "docx"];
-
-const isResume = (key: string) => RESUME_EXTENSIONS.includes((key.split("?")[0].split(".").pop() ?? "").toLowerCase());
 
 /**
  * Admin "Add Task".
@@ -106,33 +91,11 @@ export function AddTaskForm({ onClose }: { onClose: () => void }) {
 
     setReading(true);
     try {
-      const response = await http.post<{ drafts?: ApiDraft[] }>("/api/tasks/resume-extract", { keys: missing });
-      const fresh = (response.data?.drafts ?? []).map((draft) => ({
-        files: draft.key,
-        filename: draft.filename,
-        extracted: draft.extracted,
-        error: draft.error,
-        filled: draft.filled ?? [],
-        fields: draft.fields ?? {},
-      }));
+      // shared with TaskForm (../resume-drafts): one request shape, one fallback
+      const fresh = await fetchResumeDrafts(missing);
       // original upload order
       const byKey = new Map([...kept, ...fresh].map((draft) => [draft.files, draft]));
       setDrafts(resumes.map((key) => byKey.get(key)).filter((draft): draft is CandidateDraft => Boolean(draft)));
-    } catch {
-      /*
-       * Extraction is an assist, not a gate. If the endpoint fails the admin
-       * still gets a card per résumé with empty fields and can type them, so
-       * the upload is never wasted.
-       */
-      const blank = missing.map((key) => ({
-        files: key,
-        filename: key.split("/").pop()?.slice(37) ?? "",
-        extracted: false,
-        error: "Could not read this résumé automatically. Please enter the details.",
-        filled: [],
-        fields: {},
-      }));
-      setDrafts([...kept, ...blank]);
     } finally {
       setReading(false);
     }

@@ -4,7 +4,7 @@ import type { NextRequest } from "next/server";
 import { HttpError, requireUser } from "@/server/auth/session";
 import { canReadObject } from "@/server/storage/authorize";
 import { parseObjectKey } from "@/server/storage/paths";
-import { StorageError, downloadObject } from "@/server/storage/service";
+import { StorageError, downloadStoredFile, isLegacyStorageUrl, storedFilename } from "@/server/storage/service";
 import { extractResumeText } from "@/server/resume/extract";
 import { parseResume } from "@/server/resume/parse";
 
@@ -55,19 +55,27 @@ export async function POST(request: NextRequest) {
     for (const raw of keys) {
       if (typeof raw !== "string") continue;
 
-      const parsed = parseObjectKey(raw);
-      // a malformed key and a forbidden one are answered identically, exactly
-      // as the signing route does, so this cannot be used to probe for files
-      if (!parsed || !canReadObject(parsed, session)) {
+      /*
+       * Supabase key or legacy Firebase URL — both are real attachments and
+       * both must be readable. A key is authorized by the access matrix; a
+       * legacy URL carries its own Firebase token and is already behind this
+       * route's session check, and downloadStoredFile only fetches it from a
+       * Firebase Storage host.
+       *
+       * Anything else is answered exactly as a forbidden key is, so this
+       * cannot be used to probe for files.
+       */
+      const legacy = isLegacyStorageUrl(raw);
+      const parsed = legacy ? null : parseObjectKey(raw);
+      if (!legacy && (!parsed || !canReadObject(parsed, session))) {
         drafts.push({ key: raw, filename: "", extracted: false, fields: {}, skills: [], filled: [], error: "That file could not be read" });
         continue;
       }
 
-      // {uuid}-{name}: the name the uploader chose starts after the uuid and dash
-      const filename = (raw.split("/").pop() ?? "").slice(37);
+      const filename = storedFilename(raw);
 
       try {
-        const bytes = await downloadObject(raw);
+        const bytes = await downloadStoredFile(raw);
         const { text, extracted, error } = await extractResumeText(bytes, filename);
         const { fields, skills, filled } = extracted ? parseResume(text, { filename }) : { fields: {}, skills: [], filled: [] };
 
@@ -87,7 +95,24 @@ export async function POST(request: NextRequest) {
          * gets a row for it and types the details in. The reason is reported,
          * never the driver's text.
          */
-        console.error("resume draft failed:", error instanceof Error ? error.message : error);
+        /*
+         * Diagnosable without being revealing.
+         *
+         * The extension, byte size and error identity are what tell a
+         * production failure apart — a missing native binding, a storage 502,
+         * a timeout. The résumé's name, its bytes and anything parsed out of
+         * it are deliberately absent: this line must be safe in a shared log.
+         */
+        console.error(
+          JSON.stringify({
+            at: "resume-extract",
+            ext: (filename.split(".").pop() ?? "").toLowerCase(),
+            bytes: typeof (error as { bytes?: number })?.bytes === "number" ? (error as { bytes?: number }).bytes : undefined,
+            name: error instanceof Error ? error.name : typeof error,
+            code: (error as { code?: string })?.code,
+            message: error instanceof Error ? error.message : String(error),
+          })
+        );
         drafts.push({
           key: raw,
           filename,

@@ -23,6 +23,7 @@ import { useUIStore } from "@/stores/ui-store";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
+import { useMarkSectionSeen, useNavBadges } from "@/features/notifications/use-nav-badges";
 import { accountLinks, adminNavigation, employeeNavigation, utilityNavigation, type NavGroup } from "./navigation";
 
 const isAccountPath = (pathname: string) => pathname === "/settings" || pathname === "/profile";
@@ -99,9 +100,36 @@ const isNavActive = (href: string, pathname: string) =>
 const isGroupActive = (group: NavGroup, pathname: string) =>
   group.links.some((link) => isNavActive(link.href, pathname));
 
+/**
+ * Unread/pending count on a section icon.
+ *
+ * Positioned on the icon rather than beside the label, because the rail is
+ * icon-only — the count is the only hint there is at that width. Capped at
+ * "9+" so a long queue cannot widen the dot and shift the rail.
+ *
+ * `aria-hidden` on the number with the real meaning in the button's
+ * `aria-label` (see below): a screen reader should hear "Users, 3 waiting",
+ * not "Users" followed by a stray "3".
+ */
+function NavBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold leading-4 text-white ring-2 ring-canvas"
+    >
+      {count > 9 ? "9+" : count}
+    </span>
+  );
+}
+
+/** What a badge means, spoken. Admin counts are a queue; employee counts are news. */
+const badgeLabel = (count: number, isAdmin: boolean) =>
+  count <= 0 ? "" : isAdmin ? `, ${count} waiting` : `, ${count} new`;
+
 /* ---------- icon rail (reference: round icon buttons, active = filled brand) ---------- */
 
-function IconRail({ groups, onLogout }: { groups: NavGroup[]; onLogout: () => void }) {
+function IconRail({ groups, onLogout, badges, isAdmin }: { groups: NavGroup[]; onLogout: () => void; badges: Record<string, number>; isAdmin: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const isPanelOpen = useUIStore((state) => state.isPanelOpen);
@@ -125,17 +153,18 @@ function IconRail({ groups, onLogout }: { groups: NavGroup[]; onLogout: () => vo
           const isCurrent = isGroupActive(group, pathname);
           const isOpen = isPanelOpen && activeGroup === group.id;
           const single = group.links.length === 1;
+          const count = badges[group.id] ?? 0;
 
           return (
             <button
               key={group.id}
               type="button"
-              title={group.label}
-              aria-label={group.label}
+              title={count > 0 ? `${group.label}${badgeLabel(count, isAdmin)}` : group.label}
+              aria-label={`${group.label}${badgeLabel(count, isAdmin)}`}
               aria-current={isCurrent ? "page" : undefined}
               aria-expanded={single ? undefined : isOpen}
               onClick={() => (single ? router.push(group.links[0].href) : toggleGroup(group.id))}
-              className={`flex size-11 items-center justify-center rounded-full transition-colors ${
+              className={`relative flex size-11 items-center justify-center rounded-full transition-colors ${
                 isCurrent
                   ? "bg-brand text-white shadow-[0_8px_18px_-8px_var(--color-brand)]"
                   : isOpen
@@ -144,6 +173,7 @@ function IconRail({ groups, onLogout }: { groups: NavGroup[]; onLogout: () => vo
               }`}
             >
               <Icon size={18} strokeWidth={1.7} />
+              <NavBadge count={count} />
             </button>
           );
         })}
@@ -404,12 +434,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   useApplyProfileOverrides();
   const groups = isAdmin ? adminNavigation : employeeNavigation;
 
+  // sidebar intimation counts, and clearing them once the section is opened
+  const badges = useNavBadges();
+  useMarkSectionSeen(groups);
+
   return (
     <div className="wz-app min-h-screen bg-canvas text-sm">
       <div className="flex">
         {/* Tablet and desktop: rail always, panel on demand */}
         <aside className="sticky top-0 z-30 hidden h-screen shrink-0 md:flex">
-          <IconRail groups={groups} onLogout={askLogout} />
+          <IconRail groups={groups} onLogout={askLogout} badges={badges} isAdmin={isAdmin} />
           {isPanelOpen && (
             <>
               {/* Tablet: the panel floats over the content */}
@@ -436,7 +470,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               className="absolute inset-0 bg-ink/30"
             />
             <aside className="wz-slide-in relative flex h-full w-fit bg-canvas shadow-xl">
-              <IconRail groups={groups} onLogout={askLogout} />
+              <IconRail groups={groups} onLogout={askLogout} badges={badges} isAdmin={isAdmin} />
               <NavPanel groups={groups} onNavigate={closeMobileNav} />
               <button
                 type="button"

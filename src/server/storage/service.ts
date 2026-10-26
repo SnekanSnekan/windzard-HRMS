@@ -1,6 +1,6 @@
 import "server-only";
 
-import { SIGNED_URL_TTL, UPLOAD_LIMITS, type UploadKind } from "./config";
+import { MAX_UPLOAD_BYTES, SIGNED_URL_TTL, UPLOAD_LIMITS, type UploadKind } from "./config";
 import { buildObjectKey, bucketFor, parseObjectKey, sanitizeFilename, uploadKindFor, type StorageModule } from "./paths";
 import { StorageError, storageClient } from "./supabase";
 
@@ -149,6 +149,79 @@ export async function downloadObject(key: string): Promise<Buffer> {
 
   return Buffer.from(await data.arrayBuffer());
 }
+
+/*
+ * Legacy reads.
+ *
+ * Uploads made before the migration — and any made while STORAGE_DRIVER is
+ * still `firebase` — are stored as Firebase download URLs, not keys. Reading
+ * those has to keep working (the hybrid rule), so a read path that only
+ * understands keys is incomplete: the résumé reader refused every Firebase
+ * attachment with "That file could not be read".
+ *
+ * Fetching a URL server-side is an SSRF risk, so this is deliberately narrow:
+ * https only, and only the hosts Firebase Storage actually serves from. A URL
+ * that is not one of those is refused without being fetched.
+ */
+const LEGACY_HOSTS = new Set(["firebasestorage.googleapis.com", "storage.googleapis.com"]);
+
+const isLegacyStorageUrl = (value: string) => {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:") return false;
+  return LEGACY_HOSTS.has(url.hostname) || url.hostname.endsWith(".appspot.com");
+};
+
+/** The bytes behind a legacy Firebase URL. */
+async function downloadLegacyUrl(value: string): Promise<Buffer> {
+  if (!isLegacyStorageUrl(value)) throw new StorageError("That file reference is not valid", 400);
+
+  const response = await fetch(value, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  if (!response || !response.ok) throw new StorageError("That file could not be read", 502);
+
+  // refuse anything larger than the biggest upload any module allows
+  const declared = Number(response.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > MAX_UPLOAD_BYTES) {
+    throw new StorageError("That file is too large to read", 413);
+  }
+
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.byteLength > MAX_UPLOAD_BYTES) throw new StorageError("That file is too large to read", 413);
+  return bytes;
+}
+
+/**
+ * The bytes behind a stored reference, whichever backend holds it.
+ *
+ * A Supabase key goes through the authorized download; a legacy Firebase URL
+ * is fetched from its own host. Callers authorize the reference first — a key
+ * via canReadObject, a legacy URL by the route's own session check.
+ */
+export async function downloadStoredFile(ref: string): Promise<Buffer> {
+  if (isLegacyStorageUrl(ref)) return downloadLegacyUrl(ref);
+  return downloadObject(ref);
+}
+
+/** The name to show for a stored reference, for either backend. */
+export function storedFilename(ref: string): string {
+  if (isLegacyStorageUrl(ref)) {
+    try {
+      const last = decodeURIComponent(new URL(ref).pathname.split("/").pop() ?? "");
+      // Firebase encodes the folder into the object name: products%2Fcv.pdf
+      return last.split("/").pop() || "";
+    } catch {
+      return "";
+    }
+  }
+  // {uuid}-{name}: the name the uploader chose starts after the uuid and dash
+  return (ref.split("/").pop() ?? "").slice(37);
+}
+
+export { isLegacyStorageUrl };
 
 /** Does the object exist? Used by verification, never by a hot path. */
 export async function objectExists(key: string): Promise<boolean> {
