@@ -10,8 +10,6 @@ import { useSession } from "@/features/resources/use-session";
 import { Button } from "@/ui/button";
 import { FieldShell, FileField, Select, TextArea } from "@/ui/form-controls";
 import { useTaskMutation } from "../api";
-import { ResumeReview, type CandidateDraft } from "./resume-review";
-import { fetchResumeDrafts, isResume } from "../resume-drafts";
 
 /* The two small admin forms: "Add Task" (TaskFormAdmin.js) and "Bulk Assign Tasks To" (TaskBulkAssigForm.js). */
 
@@ -48,18 +46,12 @@ function Actions({ submitting, onCancel }: { submitting: boolean; onCancel: () =
 /**
  * Admin "Add Task".
  *
- * Résumés are uploaded to Supabase first (FileField returns storage keys), then
- * read by POST /api/tasks/resume-extract, which answers with the candidate
- * details found in each one. Those appear in an editable review step; what the
- * admin leaves in the fields is what POST /api/tasks saves, one task per
- * résumé. Nothing is saved until Submit.
+ * Files are uploaded first (FileField returns a storage key per file, Supabase
+ * or legacy Firebase), then POST /api/tasks saves one task per file. Candidate
+ * details are entered afterwards, by editing the task.
  *
- * The storage keys are carried through untouched, so each task keeps pointing at
- * its own uploaded file.
- *
- * A résumé the parser could not read still gets a row, so the admin can type the
- * details rather than losing the upload — and a non-résumé attachment (an image,
- * say) is saved the legacy way, as a task with just the file.
+ * The storage keys are carried through untouched, so each task keeps pointing
+ * at its own uploaded file. Nothing is saved until Submit.
  */
 export function AddTaskForm({ onClose }: { onClose: () => void }) {
   const { user } = useSession();
@@ -67,49 +59,7 @@ export function AddTaskForm({ onClose }: { onClose: () => void }) {
   const [manualTask, setManualTask] = useState("");
   const [assignedTo, setAssignedTo] = useState("");
   const [error, setError] = useState<string>();
-  const [drafts, setDrafts] = useState<CandidateDraft[]>([]);
-  const [reading, setReading] = useState(false);
   const create = useTaskMutation((body: Record<string, unknown>) => http.post("/api/tasks", body));
-
-  /*
-   * Reads any newly added résumé and keeps the drafts in step with the file
-   * list. Drafts already on screen are preserved by key, so re-reading never
-   * discards a correction the admin has already typed, and removing a file
-   * removes its card.
-   */
-  const syncDrafts = async (keys: string[]) => {
-    const resumes = keys.filter(isResume);
-    const known = new Map(drafts.map((draft) => [draft.files, draft]));
-    const missing = resumes.filter((key) => !known.has(key));
-
-    // drop cards whose file was removed, keeping the admin's edits on the rest
-    const kept = resumes.filter((key) => known.has(key)).map((key) => known.get(key) as CandidateDraft);
-    if (missing.length === 0) {
-      setDrafts(kept);
-      return;
-    }
-
-    setReading(true);
-    try {
-      // shared with TaskForm (../resume-drafts): one request shape, one fallback
-      const fresh = await fetchResumeDrafts(missing);
-      // original upload order
-      const byKey = new Map([...kept, ...fresh].map((draft) => [draft.files, draft]));
-      setDrafts(resumes.map((key) => byKey.get(key)).filter((draft): draft is CandidateDraft => Boolean(draft)));
-    } finally {
-      setReading(false);
-    }
-  };
-
-  const onFilesChange = (next: string[]) => {
-    setFiles(next);
-    void syncDrafts(next);
-  };
-
-  const editDraft = (index: number, key: string, value: string) =>
-    setDrafts((current) =>
-      current.map((draft, position) => (position === index ? { ...draft, fields: { ...draft.fields, [key]: value } } : draft))
-    );
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -118,22 +68,11 @@ export function AddTaskForm({ onClose }: { onClose: () => void }) {
       return setError("Please select an assignee!");
     }
     try {
-      /*
-       * Reviewed résumés are sent as `candidates` so their details are saved on
-       * the task. Anything else (a non-résumé attachment) keeps the legacy
-       * `files` shape — one task per file — so no upload is dropped.
-       */
-      const reviewed = drafts.map((draft) => ({
-        files: draft.files,
-        ...Object.fromEntries(Object.entries(draft.fields).filter(([, value]) => value.trim() !== "")),
-      }));
-      const others = files.filter((key) => !drafts.some((draft) => draft.files === key));
-
+      // one task per uploaded file; details are filled in by editing the task
       await create.mutateAsync({
         assignedTo,
         manualTask: manualTask || undefined,
-        ...(reviewed.length > 0 ? { candidates: reviewed } : {}),
-        ...(others.length > 0 ? { files: others } : {}),
+        ...(files.length > 0 ? { files } : {}),
       });
       onClose();
     } catch {
@@ -143,12 +82,10 @@ export function AddTaskForm({ onClose }: { onClose: () => void }) {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-5">
-      <FileField id="task-admin-files" value={files} onValueChange={onFilesChange} prompt="Click To Upload or Your Files Here" module="tasks" />
-
-      <ResumeReview drafts={drafts} onChange={editDraft} loading={reading} />
+      <FileField id="task-admin-files" value={files} onValueChange={setFiles} prompt="Click To Upload or Your Files Here" module="tasks" />
 
       <FieldShell id="task-manual" label="Manual Task Addition">
-        <TextArea id="task-manual" value={manualTask} onValueChange={setManualTask} rows={drafts.length > 0 ? 5 : 15} placeholder="Enter a description" />
+        <TextArea id="task-manual" value={manualTask} onValueChange={setManualTask} rows={15} placeholder="Enter a description" />
       </FieldShell>
       <AssigneeSelect
         value={assignedTo}
@@ -158,7 +95,7 @@ export function AddTaskForm({ onClose }: { onClose: () => void }) {
         }}
         error={error}
       />
-      <Actions submitting={create.isPending || reading} onCancel={onClose} />
+      <Actions submitting={create.isPending} onCancel={onClose} />
     </form>
   );
 }

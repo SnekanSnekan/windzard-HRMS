@@ -4,9 +4,9 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 
-import { http, type Envelope } from "@/lib/http";
+import { http } from "@/lib/http";
 import { useSessionUser } from "@/queries/dashboard";
-import { countUnseen, useSeenStore } from "./seen-store";
+import { computeBadges, sectionForPath, useSeenStore } from "./seen-store";
 
 /*
  * Counts for the sidebar badges.
@@ -26,20 +26,14 @@ import { countUnseen, useSeenStore } from "./seen-store";
  * cache instead of fetching twice.
  */
 
-/** nav group ids from src/ui/layout/navigation.ts */
-export const BADGE_GROUPS = { people: "people", payroll: "payroll", tasks: "tasks", requests: "requests" } as const;
+export { BADGE_GROUPS } from "./seen-store";
 
 type Row = { _id: string; updatedAt?: string | null; approvalStatus?: string | null; status?: string | null };
 
-const PENDING = "inprocessing";
+/** How many of an employee's most recent tasks the badge looks at. */
+const TASK_WINDOW = 25;
 
 const list = async (url: string) => (await http.get<Row[]>(url)).data ?? [];
-
-/** The paged task routes answer with a `total` alongside `data`. */
-const total = async (url: string) => {
-  const payload = (await http.get<Row[]>(url)) as Envelope<Row[]> & { total?: number };
-  return typeof payload.total === "number" ? payload.total : (payload.data ?? []).length;
-};
 
 /**
  * Badge count per nav group id. Absent or 0 means no badge.
@@ -73,44 +67,34 @@ export function useNavBadges(): Record<string, number> {
   });
 
   /*
-   * Employees only: their own pending tasks, counted by the server.
-   * `limit=1` because only the total is wanted — the rows are never rendered.
+   * Employees only: their own recent tasks, with timestamps.
+   *
+   * The rows are needed, not just a count: the badge has to mean "changed since
+   * you last looked", and that comparison is per row. An earlier version read
+   * the server's `total` for pending tasks instead, which was cheaper but could
+   * never clear — opening the Tasks page left the same number on the icon,
+   * because a pending task is still pending after you have read it.
+   *
+   * `limit` bounds the payload. The badge caps its display at 9+ anyway, so a
+   * window of the most recent rows answers "is there something new" without
+   * pulling an entire task history for a sidebar hint.
    */
-  const myPendingTasks = useQuery({
+  const myTasks = useQuery({
     queryKey: ["nav-badge", "tasks", userId],
-    queryFn: () => total(`/api/tasks/${userId}?searchStatus=pending&page=1&limit=1`),
+    queryFn: () => list(`/api/tasks/${userId}?page=1&limit=${TASK_WINDOW}`),
     enabled: enabled && !isAdmin,
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
   });
 
-  const leaveRows = leave.data ?? [];
-  const payslipRows = payslip.data ?? [];
-
-  if (isAdmin) {
-    const awaitingLeave = leaveRows.filter((row) => (row.approvalStatus ?? PENDING) === PENDING).length;
-    const awaitingPayslip = payslipRows.filter((row) => (row.status ?? PENDING) === PENDING).length;
-    return {
-      ...(awaitingLeave ? { [BADGE_GROUPS.people]: awaitingLeave } : {}),
-      ...(awaitingPayslip ? { [BADGE_GROUPS.payroll]: awaitingPayslip } : {}),
-    };
-  }
-
-  // an employee cares about the ones that have been DECIDED since their last look
-  const decided = (row: Row) => {
-    const state = row.approvalStatus ?? row.status ?? PENDING;
-    return state !== PENDING;
-  };
-  const requestUpdates =
-    countUnseen(leaveRows.filter(decided), seen[BADGE_GROUPS.requests]) +
-    countUnseen(payslipRows.filter(decided), seen[BADGE_GROUPS.requests]);
-
-  const tasksWaiting = myPendingTasks.data ?? 0;
-
-  return {
-    ...(tasksWaiting ? { [BADGE_GROUPS.tasks]: tasksWaiting } : {}),
-    ...(requestUpdates ? { [BADGE_GROUPS.requests]: requestUpdates } : {}),
-  };
+  // the rules themselves live in ./seen-store.ts, as a pure function
+  return computeBadges({
+    isAdmin,
+    leave: leave.data ?? [],
+    payslip: payslip.data ?? [],
+    tasks: myTasks.data ?? [],
+    seen,
+  });
 }
 
 /**
@@ -126,10 +110,8 @@ export function useMarkSectionSeen(groups: Array<{ id: string; links: Array<{ hr
 
   useEffect(() => {
     if (isAdmin) return;
-    const current = groups.find((group) =>
-      group.links.some((link) => pathname === link.href || pathname.startsWith(`${link.href}/`))
-    );
-    if (current) markSeen(current.id);
+    const section = sectionForPath(groups, pathname);
+    if (section) markSeen(section);
     // `groups` is a module-level constant array; pathname is what changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, isAdmin, markSeen]);

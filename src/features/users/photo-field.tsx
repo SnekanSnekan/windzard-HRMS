@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { notify } from "@/lib/toast";
 import { uploadFiles } from "@/lib/uploads";
 import { useResolvedFileUrl } from "@/lib/file-url";
+import { formatMb, maxBytesForModule } from "@/lib/upload-limits";
 
 type PhotoFieldProps = {
   id: string;
@@ -36,6 +37,11 @@ export function PhotoField({ id, value, onValueChange, ownerId }: PhotoFieldProp
     }
     if (value.length >= 1 || (list?.length ?? 0) > 1) {
       notify.error(new Error("You can only upload 1 file."));
+      return;
+    }
+    const maxBytes = maxBytesForModule("user-photos");
+    if (file.size > maxBytes) {
+      notify.error(new Error(`${file.name} (${formatMb(file.size)}) — larger than the ${formatMb(maxBytes)} limit`));
       return;
     }
     setUploading(true);

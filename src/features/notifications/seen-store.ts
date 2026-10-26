@@ -51,3 +51,83 @@ export function countUnseen(rows: Array<{ updatedAt?: string | null }>, lastSeen
     return !Number.isNaN(at) && at > lastSeen;
   }).length;
 }
+
+/** nav group ids from src/ui/layout/navigation.ts */
+export const BADGE_GROUPS = { people: "people", payroll: "payroll", tasks: "tasks", requests: "requests" } as const;
+
+/**
+ * Which nav section the current path belongs to, or null.
+ *
+ * This is what decides that a section has been "opened", so it has to match the
+ * nested routes too: landing on /tasks/<id>/edit is still being in Tasks, and
+ * leaving the badge up there would make it look like the visit did not count.
+ */
+export function sectionForPath(
+  groups: Array<{ id: string; links: Array<{ href: string }> }>,
+  pathname: string
+): string | null {
+  const group = groups.find((candidate) =>
+    candidate.links.some((link) => pathname === link.href || pathname.startsWith(`${link.href}/`))
+  );
+  return group?.id ?? null;
+}
+
+/** Nothing has been decided yet — the default both request models carry. */
+const PENDING = "inprocessing";
+
+export type BadgeRow = {
+  updatedAt?: string | null;
+  /** leave requests */
+  approvalStatus?: string | null;
+  /** payslip requests */
+  status?: string | null;
+};
+
+/**
+ * The badge counts, as a pure function of the rows and the seen markers.
+ *
+ * Split out of the hook so the behaviour can be tested directly: the rules
+ * below are the whole feature, and they are easier to get wrong than to read.
+ *
+ *   ADMIN     a queue — how many requests are still `inprocessing`. The seen
+ *             markers are ignored on purpose: opening the page must NOT hide
+ *             work that is still waiting, and the count drops only when a
+ *             request is actually processed.
+ *
+ *   EMPLOYEE  news — rows that changed since that section was last opened.
+ *             Each section keeps its own marker, so reading Tasks cannot
+ *             silence Requests. Opening a section sets its marker to now,
+ *             which takes its count to zero and keeps it there across
+ *             refreshes (the marker is persisted) until something changes
+ *             again.
+ */
+export function computeBadges(input: {
+  isAdmin: boolean;
+  leave: BadgeRow[];
+  payslip: BadgeRow[];
+  tasks: BadgeRow[];
+  seen: Record<string, number>;
+}): Record<string, number> {
+  const { isAdmin, leave, payslip, tasks, seen } = input;
+
+  if (isAdmin) {
+    const awaitingLeave = leave.filter((row) => (row.approvalStatus ?? PENDING) === PENDING).length;
+    const awaitingPayslip = payslip.filter((row) => (row.status ?? PENDING) === PENDING).length;
+    return {
+      ...(awaitingLeave ? { [BADGE_GROUPS.people]: awaitingLeave } : {}),
+      ...(awaitingPayslip ? { [BADGE_GROUPS.payroll]: awaitingPayslip } : {}),
+    };
+  }
+
+  const decided = (row: BadgeRow) => (row.approvalStatus ?? row.status ?? PENDING) !== PENDING;
+
+  const taskUpdates = countUnseen(tasks, seen[BADGE_GROUPS.tasks]);
+  const requestUpdates =
+    countUnseen(leave.filter(decided), seen[BADGE_GROUPS.requests]) +
+    countUnseen(payslip.filter(decided), seen[BADGE_GROUPS.requests]);
+
+  return {
+    ...(taskUpdates ? { [BADGE_GROUPS.tasks]: taskUpdates } : {}),
+    ...(requestUpdates ? { [BADGE_GROUPS.requests]: requestUpdates } : {}),
+  };
+}

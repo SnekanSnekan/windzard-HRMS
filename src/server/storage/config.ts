@@ -65,56 +65,20 @@ export const SIGNED_URL_TTL = (() => {
   return Math.min(raw, 3600);
 })();
 
-/**
- * Upload limits, enforced SERVER-SIDE for every module (requirements 1 and 3).
- * The résumé numbers mirror RESUME_EXTENSIONS / RESUME_MAX_BYTES in
- * src/features/jobs/schemas.ts, which until now were only ever checked in the
- * browser.
- */
-export const UPLOAD_LIMITS = {
-  resume: {
-    maxBytes: 5 * 1024 * 1024,
-    extensions: ["pdf", "doc", "docx"],
-    mimeTypes: [
-      "application/pdf",
-      "application/msword",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ],
-  },
-  photo: {
-    maxBytes: 5 * 1024 * 1024,
-    extensions: ["jpg", "jpeg", "png", "webp", "avif"],
-    mimeTypes: ["image/jpeg", "image/png", "image/webp", "image/avif"],
-  },
-  document: {
-    maxBytes: 10 * 1024 * 1024,
-    extensions: ["pdf", "doc", "docx", "xls", "xlsx", "jpg", "jpeg", "png", "webp"],
-    mimeTypes: [
-      "application/pdf",
-      "application/msword",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "application/vnd.ms-excel",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-    ],
-  },
-} as const;
-
-export type UploadKind = keyof typeof UPLOAD_LIMITS;
-
-/**
- * The largest upload any module permits, and the slack a multipart envelope
- * adds on top of it (boundaries, part headers, field names).
+/*
+ * Upload limits live in src/lib/upload-limits.ts so the browser can refuse an
+ * oversized file with the same numbers the server enforces. Re-exported here
+ * because this module is the storage layer's configuration surface.
  *
- * Used to answer an over-large request with a 413 BEFORE parsing the body. The
- * per-kind limit in validateUpload is still the real gate — a `photo` sent at
- * 9MB passes this check and is then correctly refused there. This exists only
- * so that a body too big to parse at all produces the right status instead of
- * a 400 that reads as "no file was supplied".
+ * Enforced server-side for every module in service.ts (requirements 1 and 3).
  */
-export const MAX_UPLOAD_BYTES = Math.max(...Object.values(UPLOAD_LIMITS).map((limit) => limit.maxBytes));
+export { UPLOAD_LIMITS, MAX_UPLOAD_BYTES, type UploadKind } from "@/lib/upload-limits";
+
+/**
+ * Slack a multipart envelope adds on top of the payload (boundaries, part
+ * headers, field names), so the pre-parse 413 check does not reject a
+ * legitimate file of exactly the maximum size.
+ */
 export const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 
 /**

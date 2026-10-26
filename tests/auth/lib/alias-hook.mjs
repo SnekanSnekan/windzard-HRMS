@@ -62,7 +62,7 @@ registerHooks({
      * Deliberately NOT applied inside node_modules. Packages there are already
      * valid CJS/ESM and rely on Node's own directory/index resolution; rewriting
      * their `./x` to a path this helper guessed resolved a directory and broke
-     * the load with EISDIR (mammoth, reached from src/server/resume/extract.ts).
+     * the load with EISDIR for packages that rely on index resolution.
      */
     if (
       specifier.startsWith(".") &&

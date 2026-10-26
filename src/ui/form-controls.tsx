@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { notify } from "@/lib/toast";
 import { fileLabel, uploadFiles, type StorageModule } from "@/lib/uploads";
 import { useResolvedFileUrls } from "@/lib/file-url";
+import { formatMb, maxBytesForModule } from "@/lib/upload-limits";
 import { isRealFile, useFilePreview } from "@/ui/file-dialog";
 import { kinds, type FieldKind } from "@/fields/kinds";
 import { DatePicker } from "@/ui/date-picker";
@@ -269,9 +270,26 @@ export function FileField({ id, value, onValueChange, prompt = "Click To Upload 
   const add = async (list: FileList | null) => {
     const picked = Array.from(list ?? []);
     if (picked.length === 0) return;
+
+    /*
+     * Refuse an oversized file here rather than after sending it. The server
+     * re-checks the same ceiling (src/server/storage/service.ts) and is still
+     * the authority; this only saves the upload and gives a message that names
+     * the file and the limit.
+     */
+    const maxBytes = maxBytesForModule(module);
+    const chosen = multiple ? picked : picked.slice(0, 1);
+    const tooBig = chosen.filter((file) => file.size > maxBytes);
+    if (tooBig.length > 0) {
+      const names = tooBig.map((file) => `${file.name} (${formatMb(file.size)})`).join(", ");
+      notify.error(new Error(`${names} — larger than the ${formatMb(maxBytes)} limit`));
+      if (tooBig.length === chosen.length) return;
+    }
+    const allowed = chosen.filter((file) => file.size <= maxBytes);
+
     setUploading(true);
     try {
-      const urls = await uploadFiles(multiple ? picked : picked.slice(0, 1), { module });
+      const urls = await uploadFiles(allowed, { module });
       onValueChange(multiple ? [...value, ...urls] : urls);
     } catch (error) {
       notify.error(error);

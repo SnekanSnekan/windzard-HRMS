@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { classifyFileRef } from "@/lib/file-ref";
 import { objectId } from "@/features/master-data/schemas";
 import { legacyNumber } from "@/lib/zod-legacy";
 
@@ -63,14 +64,47 @@ export const resumeExtension = (value: string) => {
   return (name.includes(".") ? name.split(".").pop() : "")?.toLowerCase() ?? "";
 };
 
+/**
+ * A résumé reference the application may carry.
+ *
+ * Four shapes are legitimate, and `classifyFileRef` is the single place that
+ * knows them (src/lib/file-ref.ts):
+ *
+ *   supabase    a storage key written by /api/files/application-upload — what
+ *               every NEW upload produces;
+ *   legacy      an http(s) Firebase download URL, from before the migration;
+ *   ephemeral   blob: / data:, the demo build's local preview;
+ *   none        anything else — not a file.
+ *
+ * The old test was `/^(https?:|blob:|data:)/`, which predates storage keys and
+ * therefore rejected every new upload: the file reached Supabase, the form held
+ * its key, and both the client AND this schema on the server then answered
+ * "Resume upload did not complete". `isRealFile` in file-ref.ts had already been
+ * corrected for exactly this; this validator had not.
+ *
+ * A storage key is additionally pinned to the `job-applications` module. The key
+ * arrives from the browser, and while a candidate cannot create one anywhere
+ * else (the upload route derives it from the job), nothing should let the résumé
+ * field point at another module's object.
+ */
+const RESUME_MODULE_PREFIX = "job-applications/";
+
 const resumeUrl = z
   .string({ error: "Resume is required" })
   .trim()
   .min(1, "Resume is required")
   .max(2048)
-  .refine((value) => /^(https?:|blob:|data:)/i.test(value), "Resume upload did not complete")
+  .refine((value) => {
+    const kind = classifyFileRef(value);
+    if (kind === "none") return false;
+    // a key must be one of ours, from the résumé module
+    return kind !== "supabase" || value.startsWith(RESUME_MODULE_PREFIX);
+  }, "Resume upload did not complete")
   .refine(
-    (value) => value.startsWith("blob:") || value.startsWith("data:") || (RESUME_EXTENSIONS as readonly string[]).includes(resumeExtension(value)),
+    // blob: and data: carry no filename; a key or a URL must name an allowed type
+    (value) =>
+      classifyFileRef(value) === "ephemeral" ||
+      (RESUME_EXTENSIONS as readonly string[]).includes(resumeExtension(value)),
     "Resume must be a PDF, DOC or DOCX file"
   );
 

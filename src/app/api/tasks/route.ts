@@ -84,19 +84,10 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * One task per résumé.
+ * One task per uploaded file.
  *
- * Two body shapes:
- *
- *  - `candidates`: the Add Task review step's output — the details the admin
- *    confirmed for each résumé, saved as the task's own fields. This is what
- *    stops a new row from being all "Nil": the model still defaults unset
- *    string fields to "Nil" (unchanged, and legacy rows depend on it), but the
- *    fields the admin reviewed are now written instead of omitted.
- *
- *  - `files`: the legacy shape, one placeholder task per file. Kept so the old
- *    contract still holds and an extraction that found nothing can still be
- *    saved as a stub to fill in later.
+ * `files` is the only body shape: one placeholder task per file, whose
+ * candidate details are filled in afterwards by editing the task.
  *
  * `manualTask` is stored as the TEXT the admin typed. It used to be
  * `Boolean(body.manualTask)`, which Mongoose cast to the string "true"/"false"
@@ -115,9 +106,8 @@ export async function POST(request: NextRequest) {
     }
     const body = parsed.data;
 
-    const candidates = body.candidates ?? [];
     const files = body.files ?? [];
-    if (candidates.length === 0 && files.length === 0) {
+    if (files.length === 0) {
       return NextResponse.json({ message: messages.errors.noFiles }, { status: 400 });
     }
 
@@ -131,19 +121,7 @@ export async function POST(request: NextRequest) {
       ...(body.manualTask ? { manualTask: body.manualTask } : {}),
     };
 
-    const documents =
-      candidates.length > 0
-        ? candidates.map((candidate) => {
-            // assignedTo is the form's single assignee, never a per-row value
-            const { assignedTo: _ignored, ...fields } = candidate;
-            // only keys the admin actually left a value in; the rest keep the
-            // model's defaults, exactly as before
-            const filled = Object.fromEntries(
-              Object.entries(fields).filter(([, value]) => value !== undefined && value !== "")
-            );
-            return { ...filled, ...ownership };
-          })
-        : files.map((file) => ({ files: file, ...ownership }));
+    const documents = files.map((file) => ({ files: file, ...ownership }));
 
     const newlyCreatedTasks = await Task.insertMany(documents);
 

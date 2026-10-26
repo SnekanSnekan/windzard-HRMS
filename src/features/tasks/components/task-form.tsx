@@ -14,7 +14,6 @@ import { ReviewList, useStepper, type StepDef } from "@/ui/stepper";
 import { FormGrid, FormSection, StepperForm } from "@/ui/stepper-form";
 import { FieldShell, FileField, Select, TextArea, TextInput, type SelectOption } from "@/ui/form-controls";
 import { useTaskMutation } from "../api";
-import { fetchResumeDrafts, isResume } from "../resume-drafts";
 import {
   ADMIN_STATUSES,
   CREATE_SOURCES,
@@ -95,74 +94,6 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
   const [initial] = useState(() => initialValues(task));
   const [values, setValues] = useState<Values>(initial);
   const [files, setFiles] = useState<string[]>([]);
-  const [reading, setReading] = useState(false);
-  const [resumeNote, setResumeNote] = useState<string>();
-  /** résumés already read, so re-rendering or removing a file never re-reads one */
-  const [readKeys] = useState(() => new Set<string>());
-
-  /*
-   * Résumé auto-fill.
-   *
-   * This form has the candidate fields on screen already, so an extracted
-   * résumé fills them in place rather than opening the review cards that
-   * AddTaskForm uses — the editing IS the review, and Submit saves what is in
-   * the fields. The extraction request itself is the shared one
-   * (../resume-drafts), so both screens read résumés the same way.
-   *
-   * Only EMPTY fields are filled: a value already typed is never overwritten,
-   * so a correction survives a second upload. This form saves one task, so the
-   * first résumé that yields anything is the one that fills it; any further
-   * files are kept as attachments.
-   */
-  const onFilesChange = async (next: string[]) => {
-    const capped = next.slice(0, 5);
-    setFiles(capped);
-
-    const fresh = capped.filter((key) => isResume(key) && !readKeys.has(key));
-    if (fresh.length === 0) return;
-    for (const key of fresh) readKeys.add(key);
-
-    setReading(true);
-    setResumeNote(undefined);
-    try {
-      const drafts = await fetchResumeDrafts(fresh);
-      const useful = drafts.find((draft) => draft.extracted && Object.keys(draft.fields).length > 0);
-
-      if (!useful) {
-        setResumeNote(drafts[0]?.error ?? "Could not read that résumé. Please enter the details.");
-        return;
-      }
-
-      /*
-       * Only fields this form actually shows are filled. The parser also
-       * returns `candidateState`, which TaskForm does not render — writing it
-       * would save a value nobody could see or correct, so it is skipped here
-       * rather than filled invisibly.
-       */
-      const fillable = new Set(visible.map((spec) => spec.name));
-
-      let filledCount = 0;
-      setValues((current) => {
-        const updated = { ...current };
-        for (const [name, value] of Object.entries(useful.fields)) {
-          if (!fillable.has(name)) continue;
-          if (typeof value !== "string" || value.trim() === "") continue;
-          if ((updated[name] ?? "").trim() !== "") continue; // never overwrite a typed value
-          updated[name] = value;
-          filledCount += 1;
-        }
-        return updated;
-      });
-
-      setResumeNote(
-        filledCount > 0
-          ? `Filled ${filledCount} field${filledCount === 1 ? "" : "s"} from ${useful.filename}. Please check them before saving.`
-          : "Nothing new was found in that résumé. Please enter the details."
-      );
-    } finally {
-      setReading(false);
-    }
-  };
 
   const { data: users = [] } = useResourceList("/api/users/allusers");
   const { data: clients = [] } = useResourceList("/api/clients");
@@ -476,20 +407,13 @@ return (
       {stepper.index === 0 && (
         <FormSection id="task-details">
           {!edit && (
-            <>
-              <FileField
-                id="task-files"
-                value={files}
-                onValueChange={(next) => void onFilesChange(next)}
-                prompt="Click To Upload or Your Files Here"
-                module="tasks"
-              />
-              {(reading || resumeNote) && (
-                <p className="text-[13px] text-ink-2" role="status" aria-live="polite">
-                  {reading ? "Reading the résumé…" : resumeNote}
-                </p>
-              )}
-            </>
+            <FileField
+              id="task-files"
+              value={files}
+              onValueChange={(next) => setFiles(next.slice(0, 5))}
+              prompt="Click To Upload or Your Files Here"
+              module="tasks"
+            />
           )}
           <FormGrid>{main.map(control)}</FormGrid>
         </FormSection>

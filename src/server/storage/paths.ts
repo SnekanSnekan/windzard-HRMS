@@ -1,6 +1,7 @@
 import "server-only";
 
-import { ATTACHMENTS_BUCKET, DOCUMENTS_BUCKET, type UploadKind } from "./config";
+import { ATTACHMENTS_BUCKET, DOCUMENTS_BUCKET } from "./config";
+import { MODULE_UPLOAD_KIND, type UploadKind } from "@/lib/upload-limits";
 
 /*
  * Object keys, and the rules that keep them safe.
@@ -38,20 +39,22 @@ export const isStorageModule = (value: unknown): value is StorageModule =>
   typeof value === "string" && (STORAGE_MODULES as readonly string[]).includes(value);
 
 /** Which bucket a module writes to, and which limit set applies to it. */
-const MODULE_CONFIG: Record<StorageModule, { bucket: string; kind: UploadKind }> = {
-  "job-applications": { bucket: DOCUMENTS_BUCKET, kind: "resume" },
-  "user-documents": { bucket: DOCUMENTS_BUCKET, kind: "document" },
-  "employee-letters": { bucket: DOCUMENTS_BUCKET, kind: "document" },
-  payslips: { bucket: DOCUMENTS_BUCKET, kind: "document" },
-  "user-photos": { bucket: ATTACHMENTS_BUCKET, kind: "photo" },
-  tasks: { bucket: ATTACHMENTS_BUCKET, kind: "document" },
-  notices: { bucket: ATTACHMENTS_BUCKET, kind: "document" },
-  events: { bucket: ATTACHMENTS_BUCKET, kind: "document" },
-  "sales-tasks": { bucket: ATTACHMENTS_BUCKET, kind: "document" },
+/** Which bucket a module writes to. The size/type rules come from the shared
+ *  limits map, so the browser and the server hold a module to the same ceiling. */
+const MODULE_BUCKET: Record<StorageModule, string> = {
+  "job-applications": DOCUMENTS_BUCKET,
+  "user-documents": DOCUMENTS_BUCKET,
+  "employee-letters": DOCUMENTS_BUCKET,
+  payslips: DOCUMENTS_BUCKET,
+  "user-photos": ATTACHMENTS_BUCKET,
+  tasks: ATTACHMENTS_BUCKET,
+  notices: ATTACHMENTS_BUCKET,
+  events: ATTACHMENTS_BUCKET,
+  "sales-tasks": ATTACHMENTS_BUCKET,
 };
 
-export const bucketFor = (module: StorageModule) => MODULE_CONFIG[module].bucket;
-export const uploadKindFor = (module: StorageModule) => MODULE_CONFIG[module].kind;
+export const bucketFor = (module: StorageModule) => MODULE_BUCKET[module];
+export const uploadKindFor = (module: StorageModule): UploadKind => MODULE_UPLOAD_KIND[module];
 
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
