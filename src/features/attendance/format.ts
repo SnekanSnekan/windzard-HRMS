@@ -29,12 +29,12 @@ export const formatDateAlphabetic = (value: unknown) => {
   return date ? date.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) : "-";
 };
 
-/** AttendanceRegister.js: HH:MM:SS between office in and office out (lunch and breaks are not deducted) */
-export function workingHours(officeIn: string | null | undefined, officeOut: Date) {
-  const ms = officeOut.getTime() - new Date(officeIn ?? "").getTime();
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  const hours = Math.floor(ms / (1000 * 60 * 60));
-  const minutes = Math.floor((ms % (1000 * 60 * 60)) / (1000 * 60));
-  const seconds = Math.floor((ms % (1000 * 60)) / 1000);
-  return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
-}
+/*
+ * `workingHours(officeIn, officeOut)` lived here: a straight officeOut −
+ * officeIn that deducted neither lunch nor breaks. It had no callers, and
+ * keeping it invited one — it is exactly the raw elapsed figure the working
+ * time must never be. Net worked time has a single home now:
+ * src/features/attendance/worked-time.ts (`workedMs` / `formatDuration`),
+ * used by the punch register, the dashboard card, the Office Out close and
+ * the tests alike.
+ */

@@ -12,6 +12,7 @@ import {
   type AttendanceRecord,
   type PunchAction,
 } from "@/queries/dashboard";
+import { pauseState } from "@/features/attendance/punch-state";
 
 import { OfficeOutDrawer } from "./office-out-drawer";
 
@@ -62,28 +63,13 @@ export function PunchCard({ userId }: { userId?: string }) {
 
   const record = records.at(-1);
 
-  const isOut = Boolean(record?.buttonDisabledOfficeOut);
-
-  const lunchInDone = Boolean(
-    record?.buttonDisabledLunchIn || record?.lunchIn
-  );
-
-  const lunchOutDone = Boolean(
-    record?.buttonDisabledLunchOut || record?.lunchOut
-  );
-
-  const breakInTime = record?.breakIn
-    ? new Date(record.breakIn).getTime()
-    : 0;
-
-  const breakOutTime = record?.breakOut
-    ? new Date(record.breakOut).getTime()
-    : 0;
-
-  const isOnBreak = Boolean(
-    record?.breakIn &&
-    (!record?.breakOut || breakInTime > breakOutTime)
-  );
+  /*
+   * One rule for "which pause is open", shared with the arithmetic — see
+   * punch-state.ts. The card used to call an inverted pause (breakIn later
+   * than breakOut) open while `workedMs` deducted nothing for it, so it
+   * showed "On break" with the clock still running.
+   */
+  const { closed: isOut, onLunch, onBreak, lunchInDone, lunchOutDone, breakInDone, breakOutDone } = pauseState(record);
 
   const pending: PendingAction[] = [];
 
@@ -101,17 +87,25 @@ if (record && !isOut) {
     });
   }
 
-  pending.push(
-    isOnBreak
-      ? {
-          action: "breakOut",
-          label: "Break Out",
-        }
-      : {
-          action: "breakIn",
-          label: "Break In",
-        }
-  );
+  /*
+   * Break is offered the same way lunch is: once each. It used to flip back
+   * to "Break In" after Break Out, and an admin — who bypasses the server's
+   * punch-sequence guard — could punch it again, overwriting `breakIn` with a
+   * later stamp and leaving `breakOut` behind it. The schema holds one pause
+   * per kind, so that second punch corrupted the day rather than adding a
+   * second break.
+   */
+  if (!breakInDone) {
+    pending.push({
+      action: "breakIn",
+      label: "Break In",
+    });
+  } else if (!breakOutDone) {
+    pending.push({
+      action: "breakOut",
+      label: "Break Out",
+    });
+  }
 
   pending.push({
     action: "officeOut",
@@ -134,11 +128,11 @@ if (record && !isOut) {
         ? // the total is the headline figure now, so this says WHEN the day
           // closed rather than repeating the same number twice in one card
           `Out at ${record.officeOut ? shortTime.format(new Date(record.officeOut)) : "-"}`
-        : isOnBreak
+        : onBreak
           ? "On break"
-          : record.lunchIn && !record.lunchOut
+          : onLunch
             ? `On lunch since ${shortTime.format(
-                new Date(record.lunchIn)
+                new Date(record.lunchIn!)
               )}`
             : `In since ${
                 record.officeIn
