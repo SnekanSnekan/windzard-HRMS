@@ -8,6 +8,7 @@ import Client from "@/models/Client";
 import Experience from "@/models/Experience";
 import { HttpError, isAdminType, requireAdmin, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
+import { isObjectId } from "@/server/http/object-id";
 import { TASK_POPULATE, buildTaskQuery, taskPaging } from "@/server/services/tasks";
 
 /*
@@ -26,6 +27,16 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/tasks/[t
     const session = await requireUser(request);
     if (!isAdminType(session.userType) && taskId !== session._id) {
       return NextResponse.json({ data: null, message: messages.errors.forbidden }, { status: 403 });
+    }
+
+    /*
+     * After the ownership check: an employee sending an id that is not their
+     * own keeps getting 403, well formed or not. For an admin the raw segment
+     * went into `assignedTo` and came back as a CastError, which the catch
+     * below reported as 500.
+     */
+    if (!isObjectId(taskId)) {
+      return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
     }
 
     const { searchParams } = request.nextUrl;

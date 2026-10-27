@@ -1,0 +1,19 @@
+{
+  /*
+   * The tests run under Node's own test runner (`node --test`), which strips
+   * types and therefore requires the explicit `.ts` extension on an import.
+   * The app's tsconfig rejects that extension, and the tests do not belong in
+   * the Next build graph in any case, so `tests` is excluded there and
+   * type-checked here instead:
+   *
+   *   npx tsc --noEmit -p tests
+   */
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["**/*.ts"],
+  "exclude": []
+}

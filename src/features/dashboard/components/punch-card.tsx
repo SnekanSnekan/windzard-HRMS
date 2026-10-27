@@ -12,16 +12,27 @@ import {
   type AttendanceRecord,
   type PunchAction,
 } from "@/queries/dashboard";
-import { pauseState } from "@/features/attendance/punch-state";
+import { pauseState, punchAvailability, type PunchActionName } from "@/features/attendance/punch-state";
 
 import { OfficeOutDrawer } from "./office-out-drawer";
 
-type Action = Exclude<PunchAction, "officeIn">;
-
-type PendingAction = {
-  action: Action;
-  label: string;
-};
+/**
+ * Every punch after Office In, always offered in this order.
+ *
+ * The card used to build this list from what was still PENDING, so Lunch In
+ * disappeared the moment it was taken, both lunch buttons disappeared once
+ * lunch was over, and after Office Out the list was empty and no button
+ * rendered at all. An employee could not see what the card thought the state
+ * of their day was. The list is fixed now and `punchAvailability` only decides
+ * which entries are disabled — see requirement: never hide, always disable.
+ */
+const ACTIONS: { action: PunchActionName; label: string }[] = [
+  { action: "lunchIn", label: "Lunch In" },
+  { action: "lunchOut", label: "Lunch Out" },
+  { action: "breakIn", label: "Break In" },
+  { action: "breakOut", label: "Break Out" },
+  { action: "officeOut", label: "Office Out" },
+];
 
 const clock = new Intl.DateTimeFormat("en-IN", {
   hour: "2-digit",
@@ -69,56 +80,19 @@ export function PunchCard({ userId }: { userId?: string }) {
    * than breakOut) open while `workedMs` deducted nothing for it, so it
    * showed "On break" with the clock still running.
    */
-  const { closed: isOut, onLunch, onBreak, lunchInDone, lunchOutDone, breakInDone, breakOutDone } = pauseState(record);
-
-  const pending: PendingAction[] = [];
-
-
-if (record && !isOut) {
-  if (!lunchInDone) {
-    pending.push({
-      action: "lunchIn",
-      label: "Lunch In",
-    });
-  } else if (!lunchOutDone) {
-    pending.push({
-      action: "lunchOut",
-      label: "Lunch Out",
-    });
-  }
+  const { closed: isOut, onLunch, onBreak } = pauseState(record);
 
   /*
-   * Break is offered the same way lunch is: once each. It used to flip back
-   * to "Break In" after Break Out, and an admin — who bypasses the server's
-   * punch-sequence guard — could punch it again, overwriting `breakIn` with a
-   * later stamp and leaving `breakOut` behind it. The schema holds one pause
-   * per kind, so that second punch corrupted the day rather than adding a
-   * second break.
+   * One rule for which punch may be taken, shared with the register and with
+   * the server's own 409 (punch-state.ts). Break is still offered once per
+   * day: `breakIn` is refused once a break exists, which is what stops an
+   * admin — who bypasses the server's sequence guard — punching Break In twice
+   * and overwriting `breakIn` with a later stamp than `breakOut`.
    */
-  if (!breakInDone) {
-    pending.push({
-      action: "breakIn",
-      label: "Break In",
-    });
-  } else if (!breakOutDone) {
-    pending.push({
-      action: "breakOut",
-      label: "Break Out",
-    });
-  }
+  const availability = punchAvailability(record);
+  const next = record ? (ACTIONS.find(({ action }) => availability[action].allowed) ?? null) : null;
 
-  pending.push({
-    action: "officeOut",
-    label: "Office Out",
-  });
-}
-  const next = pending[0];
-
-  const nextLabel = !record
-    ? "Office In"
-    : isOut
-      ? null
-      : next?.label;
+  const nextLabel = !record ? "Office In" : (next?.label ?? "Done for today");
 
   const status = isLoading
     ? "Loading…"
@@ -143,7 +117,10 @@ if (record && !isOut) {
   const run = (action: PunchAction) => {
     setMenuOpen(false);
 
-    if (punch.isPending || isOut) return;
+    if (punch.isPending) return;
+    // the button is disabled for the same reason, so this only catches a
+    // keyboard or race path: the rule is enforced here as well as rendered
+    if (action !== "officeIn" && !availability[action].allowed) return;
 
     if (action === "officeOut") {
       setDrawerOpen(true);
@@ -209,10 +186,13 @@ if (record && !isOut) {
       ) : (
         <div className="flex items-center gap-2">
           <p className="min-w-0 flex-1 truncate text-[13px] font-semibold">
-            {nextLabel ?? "Done for today"}
+            {nextLabel}
           </p>
 
-          {record && !isOut && pending.length > 1 && (
+          {/* always reachable while a record exists — the punch list is where
+              Lunch In and Break In live, and a closed day still has to show
+              them (disabled) rather than render nothing */}
+          {record && (
             <button
               type="button"
               aria-label="All punch actions"
@@ -226,37 +206,43 @@ if (record && !isOut) {
             </button>
           )}
 
-          {nextLabel && (
-            <button
-              type="button"
-              title={nextLabel}
-              aria-label={nextLabel}
-              disabled={isLoading || punch.isPending}
-              onClick={() =>
-                run(record ? next!.action : "officeIn")
-              }
-              className="flex size-7 items-center justify-center rounded-lg bg-white text-neutral-900 hover:bg-brand hover:text-white disabled:opacity-50"
-            >
-              <ArrowRight size={14} />
-            </button>
-          )}
+          <button
+            type="button"
+            title={next ? next.label : nextLabel}
+            aria-label={next ? next.label : nextLabel}
+            // disabled, not removed, when there is nothing left to punch
+            disabled={isLoading || punch.isPending || (record ? !next : false)}
+            onClick={() =>
+              run(record ? next!.action : "officeIn")
+            }
+            className="flex size-7 items-center justify-center rounded-lg bg-white text-neutral-900 hover:bg-brand hover:text-white disabled:opacity-50"
+          >
+            <ArrowRight size={14} />
+          </button>
         </div>
       )}
 
-      {menuOpen && record && !isOut && (
+      {menuOpen && record && (
         <ul className="absolute inset-x-2 top-full z-20 mt-1 rounded-xl bg-inverse p-1 text-[13px] shadow-xl ring-1 ring-white/10">
-          {pending.map((step) => (
-            <li key={step.action}>
-              <button
-                type="button"
-                disabled={punch.isPending}
-                onClick={() => run(step.action)}
-                className="w-full rounded-lg px-3 py-1.5 text-left hover:bg-white/10 disabled:opacity-50"
-              >
-                {step.label}
-              </button>
-            </li>
-          ))}
+          {ACTIONS.map((step) => {
+            const { allowed, reason } = availability[step.action];
+            return (
+              <li key={step.action}>
+                <button
+                  type="button"
+                  disabled={punch.isPending || !allowed}
+                  // the refusal the server would have given, as the tooltip
+                  title={reason ?? step.label}
+                  aria-disabled={!allowed}
+                  onClick={() => run(step.action)}
+                  className="flex w-full items-baseline justify-between gap-2 rounded-lg px-3 py-1.5 text-left hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                >
+                  <span>{step.label}</span>
+                  {reason && <span className="truncate text-[11px] text-white/50">{reason}</span>}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
 

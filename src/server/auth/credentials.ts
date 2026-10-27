@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 
 import { connectDB } from "@/config/dbConfig";
 import User from "@/models/User";
+import { escapeRegex } from "@/server/auth/email";
 import { LOGIN_LIMITS, check, clientIp, fail, reset } from "@/server/http/rate-limit";
 import { loginSchema } from "@/features/auth/schemas";
 
@@ -65,8 +66,12 @@ export class RateLimitedError extends CredentialsSignin {
   }
 }
 
-/** Mongo regex metacharacters are data, never pattern syntax. */
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/*
+ * `escapeRegex` now lives in ./email.ts, which is also what the registration
+ * routes use for their duplicate check. Two copies of a regex escape in the
+ * same auth folder — one of them guarding sign-in — is a drift hazard, so
+ * there is one definition. The behaviour here is unchanged.
+ */
 
 /**
  * The Credentials provider's `authorize`.

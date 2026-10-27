@@ -6,6 +6,7 @@ import JobApplication from "@/models/JobApplication";
 import "@/models/Job";
 import { applicationStatusSchema } from "@/features/jobs/schemas";
 import { HttpError, requireAdmin } from "@/server/auth/session";
+import { isObjectId } from "@/server/http/object-id";
 import { messages } from "@/server/http/messages";
 import { jobApplicationsResource } from "@/server/crud/recruitment";
 import { resourceItemRoute } from "@/server/crud/resource-route";
@@ -17,19 +18,20 @@ import { resourceItemRoute } from "@/server/crud/resource-route";
  * The shared by-id GET is not reused here because it admits any signed-in
  * user; applicant data is admin-only.
  */
-const ID = /^[0-9a-fA-F]{24}$/;
-
 export const { DELETE } = resourceItemRoute(jobApplicationsResource);
 
 export async function GET(request: NextRequest, ctx: { params: Promise<{ applicationId: string }> }) {
   try {
     const { applicationId } = await ctx.params;
-    if (!ID.test(applicationId ?? "")) {
-      return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
-    }
 
     await connectDB();
+    // admin-only: applicant data is not an employee's to read, so the refusal
+    // comes before the id is judged
     await requireAdmin(request);
+
+    if (!isObjectId(applicationId)) {
+      return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
+    }
 
     const record = await JobApplication.findById(applicationId).populate("job", "role status publicId");
     if (!record) return NextResponse.json({ data: null, message: messages.errors.notFound }, { status: 404 });
@@ -46,7 +48,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ applica
 export async function PUT(request: NextRequest, ctx: { params: Promise<{ applicationId: string }> }) {
   try {
     const { applicationId } = await ctx.params;
-    if (!ID.test(applicationId ?? "")) {
+    if (!isObjectId(applicationId)) {
       return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
     }
 

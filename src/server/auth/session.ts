@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 
 import { authConfig } from "@/auth.config";
+import { isAccountLive } from "@/server/auth/account-state";
 import { messages } from "@/server/http/messages";
 
 /*
@@ -110,12 +111,22 @@ async function verifyAccountLive(id: string): Promise<Freshness> {
     ]);
     await connectDB();
 
-    const account = await User.findById(id).select("isActive userType").lean<{ isActive?: boolean; userType?: string } | null>();
+    const account = await User.findById(id).select("isActive userType").lean<{ isActive?: unknown; userType?: string } | null>();
 
-    // a deleted account and a deactivated one are both "not allowed in"
+    /*
+     * A deleted account and a deactivated one are both "not allowed in".
+     *
+     * This was `Boolean(account?.isActive)`, which also refused an account
+     * whose document simply has no `isActive` key — a legacy row written
+     * before the field existed. `.lean()` applies no schema default, so such a
+     * user signed in (the sign-in read is hydrated, so the default DID apply
+     * there) and was then refused on every subsequent request.
+     * isAccountLive() makes the two reads agree. An explicit false, in any of
+     * the forms Mongoose casts to false, is still refused.
+     */
     const entry: Freshness = {
       checkedAt: now,
-      live: Boolean(account?.isActive),
+      live: isAccountLive(account),
       userType: account?.userType,
     };
     remember(id, entry);

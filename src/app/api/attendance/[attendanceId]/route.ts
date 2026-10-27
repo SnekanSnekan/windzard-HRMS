@@ -9,6 +9,7 @@ import Attendance from "@/models/Attendance";
 import "@/models/User";
 import { HttpError, requireAdmin, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
+import { isObjectId } from "@/server/http/object-id";
 import { ATTENDANCE_USER_FIELDS, attendanceFilter, monthWindow, visibleUserId } from "@/server/services/attendance";
 
 /**
@@ -24,7 +25,15 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendan
 
     await connectDB();
     const session = await requireUser(request);
+    // throws 403 for an employee asking for somebody else, so authorisation
+    // still answers before the id is judged
     const filter = attendanceFilter(session, attendanceId, monthWindow());
+
+    // a malformed user id reached the driver here and came back as a
+    // CastError, which the catch below reported as 500; it is a bad request
+    if (!isObjectId(attendanceId)) {
+      return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
+    }
 
     const records = await Attendance.find(filter)
       .populate("user", ATTENDANCE_USER_FIELDS)

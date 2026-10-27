@@ -5,6 +5,7 @@ import { connectDB } from "@/config/dbConfig";
 import User from "@/models/User";
 import { HttpError, forgetAccountFreshness, isAdminType, requireAdmin, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
+import { isObjectId } from "@/server/http/object-id";
 import { userListSelect } from "@/server/services/users";
 
 /**
@@ -14,14 +15,22 @@ import { userListSelect } from "@/server/services/users";
 export async function GET(request: NextRequest, ctx: RouteContext<"/api/users/[userId]">) {
   try {
     const { userId } = await ctx.params;
-    if (!/^[0-9a-fA-F]{24}$/.test(userId ?? "")) {
-      return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
-    }
 
     await connectDB();
     const session = await requireUser(request);
     if (!isAdminType(session.userType) && userId !== session._id) {
       return NextResponse.json({ data: null, message: messages.errors.forbidden }, { status: 403 });
+    }
+
+    /*
+     * The guard this route has always had, from the shared helper and after
+     * the two checks above, so the order is the same on every by-id route:
+     * authentication, then authorisation, then the id. The status an existing
+     * caller sees is unchanged — an admin still gets 400, and an anonymous
+     * caller is still refused by the proxy before the route runs.
+     */
+    if (!isObjectId(userId)) {
+      return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
     }
 
     const user = await User.findById(userId)

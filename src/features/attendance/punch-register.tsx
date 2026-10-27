@@ -8,6 +8,7 @@ import { formatTime } from "@/lib/dates";
 import { Button } from "@/ui/button";
 import { OfficeOutDrawer } from "@/features/dashboard/components/office-out-drawer";
 import { formatDuration, workedMs } from "@/queries/dashboard";
+import { PUNCH_REFUSALS, pauseState, punchAvailability } from "./punch-state";
 import type { Attendance, PunchField } from "./types";
 import { attendanceEndpoints, useAttendanceList, useAttendanceWrite, useClientIp } from "./use-attendance";
 
@@ -125,15 +126,22 @@ export function PunchRegister({ userId }: { userId?: string }) {
     create.mutate({ user: userId, date: stamp, officeIn: stamp, status: "Present", ipAddress });
   };
 
-  const punch = (record: Attendance, field: PunchField) => {
+  const punch = (record: Attendance | null, field: PunchField) => {
     if (field === "officeIn") return officeIn();
-    const punchedAt = new Date();
-    const stamp = punchedAt.toISOString();
+    // the same rule the button is disabled by, enforced on the handler too
+    if (!record || !punchAvailability(record)[field].allowed) return;
     if (field === "officeOut") {
       setClosing(record);
       return;
     }
+    const stamp = new Date().toISOString();
     const flag = `buttonDisabled${field[0].toUpperCase()}${field.slice(1)}`;
+    /*
+     * `update` patches the cached record before it sends, so the stamp is in
+     * place on the click: Lunch In / Break In freeze the working time
+     * immediately and Lunch Out / Break Out resume it from the frozen value,
+     * with no counter held in component state (use-attendance.ts).
+     */
     update.mutate({ _id: record._id, [field]: stamp, [flag]: true });
   };
 
@@ -149,39 +157,75 @@ export function PunchRegister({ userId }: { userId?: string }) {
 
       {isLoading && <p className="text-center text-xs text-muted">Loading…</p>}
 
-      {!isLoading && records.length === 0 && (
-        <div className="flex justify-center">
-          <Button variant="dark" onClick={officeIn} loading={create.isPending} disabled={!userId}>
-            <span className="size-2 rounded-full bg-[#52c41a]" aria-hidden="true" />
-            {" Office In"}
-          </Button>
-        </div>
-      )}
-
-      {records.map((record) => (
-        <div key={record._id} className="flex flex-col gap-3">
-          <WorkedTime record={record} now={now} />
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          {punches.map(({ field, label, flag, dot }) => {
-            const done = Boolean(record[flag]);
-            const time = record[field];
-            return (
-              <div key={field} className="flex flex-col items-center gap-1">
-                <Button
-                  className="w-full"
-                  disabled={done || busy}
-                  onClick={() => punch(record, field)}
-                >
-                  <span className={cn("size-2 rounded-full", dot)} aria-hidden="true" />
-                  {label}
-                </Button>
-                {time ? <span className="text-[11px] tabular-nums text-muted">{formatTime(time)}</span> : null}
+      {/*
+        * The same six-button grid in every state, including before the day is
+        * opened: `[null]` stands for "no record yet", where Office In is the
+        * one enabled button and the rest are disabled with the reason the
+        * server would give. It replaces a lone Office In button, which hid the
+        * punch layout until the day started — and the grid is what keeps Lunch
+        * In and Break In on screen at all times.
+        */}
+      {!isLoading &&
+        (records.length > 0 ? records : [null]).map((record) => {
+          /*
+           * All six buttons are rendered for every record, in every state. What
+           * changes is which are DISABLED, and why — never whether they are
+           * there: the register is the only place an employee can see their own
+           * punch state, so a button that vanishes once used (or once the day is
+           * closed) hides exactly the information it should be showing.
+           *
+           * `punchAvailability` is the same rule the server refuses by, so a
+           * greyed-out button and a 409 can no longer disagree.
+           */
+          const availability = punchAvailability(record);
+          const { closed } = pauseState(record);
+          return (
+            <div key={record?._id ?? "unopened"} className="flex flex-col gap-3">
+              {record && <WorkedTime record={record} now={now} />}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+              {punches.map(({ field, label, flag, dot }) => {
+                const time = record?.[field];
+                /*
+                 * Office In is the one punch this map does not take from
+                 * `punchAvailability`, which only answers for the punches that
+                 * follow it: it is open until the day exists, then spent. The
+                 * legacy flag is honoured for rows that carry it without a stamp.
+                 */
+                const state =
+                  field === "officeIn"
+                    ? record
+                      ? { allowed: false, reason: Boolean(record[flag]) || record.officeIn ? null : PUNCH_REFUSALS.officeInFirst }
+                      : { allowed: Boolean(userId), reason: userId ? null : "Sign in to punch" }
+                    : availability[field];
+                const blocked = !state.allowed;
+                return (
+                  <div key={field} className="flex flex-col items-center gap-1">
+                    <Button
+                      className="w-full"
+                      // the day-opening punch keeps the legacy dark button
+                      variant={field === "officeIn" && !record ? "dark" : undefined}
+                      disabled={blocked || busy}
+                      aria-disabled={blocked}
+                      loading={field === "officeIn" && !record ? create.isPending : undefined}
+                      // the refusal the server would answer with, so the reason
+                      // is readable instead of implied by a grey button
+                      title={state.reason ?? label.trim()}
+                      onClick={() => punch(record, field)}
+                    >
+                      <span className={cn("size-2 rounded-full", dot)} aria-hidden="true" />
+                      {label}
+                    </Button>
+                    {time ? <span className="text-[11px] tabular-nums text-muted">{formatTime(time)}</span> : null}
+                  </div>
+                );
+              })}
               </div>
-            );
-          })}
-          </div>
-        </div>
-      ))}
+              {closed && (
+                <p className="text-center text-[11px] text-muted">{PUNCH_REFUSALS.dayClosed} — the working time is final.</p>
+              )}
+            </div>
+          );
+        })}
 
       {closing && (
         <OfficeOutDrawer
@@ -193,6 +237,14 @@ export function PunchRegister({ userId }: { userId?: string }) {
             officeIn: closing.officeIn,
             lunchIn: closing.lunchIn,
             lunchOut: closing.lunchOut,
+            /*
+             * The drawer previews the day's hours with `workedMs`, so the
+             * break stamps have to travel with the record: without them the
+             * preview counted break time as work and showed a larger figure
+             * than the total this same component then stored on confirm.
+             */
+            breakIn: closing.breakIn,
+            breakOut: closing.breakOut,
           }}
           submitting={update.isPending}
           onConfirm={(extra) => {

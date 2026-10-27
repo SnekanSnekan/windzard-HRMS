@@ -1,0 +1,69 @@
+/* One stand-in for every @/models/* import.
+
+   Two jobs:
+
+     1. resolve without Mongoose or a connection, so a handler can be imported
+        and called;
+     2. RECORD every query it is asked for, in `globalThis.__MODEL_CALLS__`.
+
+   The recording is what makes "the malformed id never reached the driver" a
+   measurable claim rather than an inference from the status code: a 400 with a
+   recorded `find` would mean the guard ran too late to protect the query.
+
+   The query object is chainable and thenable, so it satisfies both shapes the
+   handlers use: `await Model.find(f).populate(p).sort(s)` and
+   `Model.find(f).sort(s).skip(n).limit(n).exec()`. */
+
+globalThis.__MODEL_CALLS__ ??= [];
+
+/** Rows the next `find` resolves to; a test sets it when it needs data back. */
+const rows = () => globalThis.__TEST_ROWS__ ?? [];
+
+function query(result) {
+  const chain = new Proxy(
+    {},
+    {
+      get(_target, property) {
+        if (property === "then") return (resolve, reject) => Promise.resolve(result()).then(resolve, reject);
+        if (property === "exec") return () => Promise.resolve(result());
+        if (property === "catch" || property === "finally") return undefined;
+        // populate / sort / select / skip / limit / lean / countDocuments…
+        return () => chain;
+      },
+    }
+  );
+  return chain;
+}
+
+const record = (op, argument) => {
+  globalThis.__MODEL_CALLS__.push({ op, argument });
+};
+
+const model = {
+  find(filter) {
+    record("find", filter);
+    return query(rows);
+  },
+  findOne(filter) {
+    record("findOne", filter);
+    return query(() => null);
+  },
+  findById(id) {
+    record("findById", id);
+    return query(() => (globalThis.__TEST_ROWS__ ?? [])[0] ?? null);
+  },
+  countDocuments(filter) {
+    record("countDocuments", filter);
+    return Promise.resolve(rows().length);
+  },
+  findByIdAndUpdate(id) {
+    record("findByIdAndUpdate", id);
+    return query(() => null);
+  },
+  findByIdAndDelete(id) {
+    record("findByIdAndDelete", id);
+    return query(() => null);
+  },
+};
+
+export default model;

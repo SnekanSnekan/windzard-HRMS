@@ -144,6 +144,8 @@ export const hrRecords = {
       field: "requestedBy",
       employeeCreate: true,
       employeeUpdate: true,
+      /* an employee may withdraw their own request; the stored requestedBy decides */
+      employeeDelete: true,
       // an employee must never approve their own leave (§8)
       adminFields: ["approvalStatus", "approvalRemarks", "approvedBy"],
     },
@@ -172,6 +174,8 @@ export const hrRecords = {
       field: "requestedBy",
       employeeCreate: true,
       employeeUpdate: true,
+      /* an employee may withdraw their own request; the stored requestedBy decides */
+      employeeDelete: true,
       adminFields: ["status", "approvedBy", "payslip"],
     },
     messages: {

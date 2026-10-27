@@ -4,6 +4,7 @@ import { addDays, endOfMonth, startOfDay, startOfMonth } from "date-fns";
 import User from "@/models/User";
 import { HttpError, isAdminType, type Session } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
+import { PUNCH_REFUSALS } from "@/features/attendance/punch-state";
 import { formatDuration, workedMs } from "@/features/attendance/worked-time";
 import { literal } from "@/features/resources/list-query";
 
@@ -281,27 +282,27 @@ export function punchSequenceError(record: PauseRecord, body: Record<string, unk
   const punching = (field: string) => field in body && stamped(body[field]);
 
   if (!stamped(record.officeIn) && (punching("lunchIn") || punching("breakIn") || punching("lunchOut") || punching("breakOut"))) {
-    return "Punch Office In first";
+    return PUNCH_REFUSALS.officeInFirst;
   }
 
   const onLunch = stamped(record.lunchIn) && !stamped(record.lunchOut);
   const onBreak = stamped(record.breakIn) && !stamped(record.breakOut);
 
   if (punching("lunchIn")) {
-    if (stamped(record.lunchIn)) return "Lunch has already been started today";
-    if (onBreak) return "End the break before starting lunch";
+    if (stamped(record.lunchIn)) return PUNCH_REFUSALS.lunchStarted;
+    if (onBreak) return PUNCH_REFUSALS.endBreakFirst;
   }
   if (punching("lunchOut")) {
-    if (!stamped(record.lunchIn)) return "Punch Lunch In first";
-    if (stamped(record.lunchOut)) return "Lunch has already been ended today";
+    if (!stamped(record.lunchIn)) return PUNCH_REFUSALS.lunchInFirst;
+    if (stamped(record.lunchOut)) return PUNCH_REFUSALS.lunchEnded;
   }
   if (punching("breakIn")) {
-    if (stamped(record.breakIn)) return "A break has already been taken today";
-    if (onLunch) return "End lunch before starting a break";
+    if (stamped(record.breakIn)) return PUNCH_REFUSALS.breakTaken;
+    if (onLunch) return PUNCH_REFUSALS.endLunchFirst;
   }
   if (punching("breakOut")) {
-    if (!stamped(record.breakIn)) return "Punch Break In first";
-    if (stamped(record.breakOut)) return "The break has already been ended today";
+    if (!stamped(record.breakIn)) return PUNCH_REFUSALS.breakInFirst;
+    if (stamped(record.breakOut)) return PUNCH_REFUSALS.breakEnded;
   }
 
   return null;

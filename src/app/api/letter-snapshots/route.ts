@@ -4,7 +4,7 @@ import type { NextRequest } from "next/server";
 import { connectDB } from "@/config/dbConfig";
 import LetterSnapshot from "@/models/LetterSnapshot";
 import User from "@/models/User";
-import { HttpError, requireUser } from "@/server/auth/session";
+import { HttpError, requireAdmin, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import { letterSnapshotSchema } from "@/features/letters/template-schemas";
 
@@ -42,7 +42,17 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     await connectDB();
-    const session = await requireUser(request);
+    /*
+     * Admin-only, matching the proxy.
+     *
+     * This was `requireUser`, which reads as "any signed-in user may issue a
+     * letter", but `/api/letter-snapshots` is not in EMPLOYEE_WRITE, so the
+     * proxy answered an employee 403 before the route ever ran. The route's
+     * apparent permission could not take effect; issuing a letter is an admin
+     * action, so the two layers now agree on that. GET is unchanged — an
+     * employee may still read the letters issued to them.
+     */
+    const session = await requireAdmin(request);
 
     const parsed = letterSnapshotSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) {

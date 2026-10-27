@@ -69,7 +69,29 @@ const PUBLIC: Array<{ method: string; path: string; prefix?: boolean }> = [
  * it stays admin-only via requireAdmin in the route itself.
  */
 const EMPLOYEE_WRITE = ["/api/tasks", "/api/leave-requests", "/api/payslip-requests", "/api/attendance", "/api/users/change-password", "/api/files"];
-/** Employees may delete only their own requests */
+
+/**
+ * Exact paths an employee may write to, where the prefix form would grant more
+ * than intended.
+ *
+ * `/api/sales-tasks` as a prefix would also open `/api/sales-tasks/status`,
+ * which is admin-only master data whose route answers `requireAdmin`. The
+ * proxy would then permit what the route refuses — the very disagreement this
+ * entry exists to remove — so the grant is pinned to the collection itself.
+ *
+ * The sales-task route already scopes an employee to rows where they are the
+ * `assignedTo`, and strips `assignedTo` / `assignedBy` from their update
+ * (src/server/crud/hr-records.ts), so this grants editing one's own task and
+ * nothing more. DELETE is unaffected: it is checked against EMPLOYEE_DELETE.
+ */
+const EMPLOYEE_WRITE_EXACT = ["/api/sales-tasks"];
+
+/**
+ * Employees may delete only their own requests.
+ *
+ * The row-level check is in `resourceItemRoute`, which reads the stored owner
+ * rather than anything in the request (src/server/crud/resource-route.ts).
+ */
 const EMPLOYEE_DELETE = ["/api/leave-requests", "/api/payslip-requests"];
 
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -86,6 +108,8 @@ export function authorize(method: string, pathname: string, session: Session | n
 
   // self-service profile edit: the route restricts an employee to their own record and safe fields
   if (method === "PUT" && pathname === "/api/users/register") return null;
+
+  if (method !== "DELETE" && EMPLOYEE_WRITE_EXACT.includes(pathname)) return null;
 
   const list = method === "DELETE" ? EMPLOYEE_DELETE : EMPLOYEE_WRITE;
   if (list.some((prefix) => under(pathname, prefix))) return null;

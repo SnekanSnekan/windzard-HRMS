@@ -3,6 +3,7 @@ import User from "../../../../models/User";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import bcrypt from "bcryptjs";
+import { emailMatchFilter } from "@/server/auth/email";
 import { forgetAccountFreshness, isAdminType, readSession } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import { StorageError, verifyPayloadKeys } from "@/server/storage/service";
@@ -89,7 +90,18 @@ export async function POST(request: NextRequest) {
       };
     }
 
-    if (await User.findOne({ email: data.email })) {
+    /*
+     * Case-insensitive, because the stored data is not all lower case.
+     *
+     * This app lower-cases what it writes, but the legacy application stored
+     * the address as typed, so an existing database holds `Admin@Demo.com`
+     * beside `admin@demo.com`. An exact match missed the legacy row, and the
+     * unique index could not catch it either — it is on the raw string, so the
+     * two cases are different keys. The result was a second account for the
+     * same person, which sign-in (already case-insensitive) then chose between
+     * arbitrarily.
+     */
+    if (await User.findOne(emailMatchFilter(String(data.email)))) {
       return NextResponse.json({ message: messages.auth.userExists }, { status: 400 });
     }
 
@@ -170,6 +182,24 @@ export async function PUT(request: NextRequest) {
     } else {
       update = Object.fromEntries(SELF_FIELDS.filter((field) => field in body).map((field) => [field, body[field]]));
       if ("email" in update) update.email = lower(update.email);
+    }
+
+    /*
+     * An email change must not land on an address another account already
+     * holds in a different case.
+     *
+     * The unique index is on the raw string, so changing someone to
+     * `admin@demo.com` while a legacy `Admin@Demo.com` exists would succeed
+     * and leave two accounts for one person. The index only catches an exact
+     * collision, which is the case the catch below already reports; this
+     * catches the one it cannot see. `_id` is excluded so re-saving a user
+     * without changing their address is not reported as a duplicate.
+     */
+    if (typeof update.email === "string") {
+      const clash = await User.findOne({ ...emailMatchFilter(update.email), _id: { $ne: body._id } })
+        .select("_id")
+        .lean();
+      if (clash) return NextResponse.json({ message: messages.errors.duplicateUser }, { status: 400 });
     }
 
     /*

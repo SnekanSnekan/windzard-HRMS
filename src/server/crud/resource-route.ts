@@ -5,6 +5,7 @@ import type { ZodType } from "zod";
 import { connectDB } from "@/config/dbConfig";
 import { HttpError, isAdminType, requireAdmin, requireUser, type Session } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
+import { isObjectId } from "@/server/http/object-id";
 import { StorageError, verifyPayloadKeys } from "@/server/storage/service";
 import type { StorageModule } from "@/server/storage/paths";
 import { listQuerySchema, literal, parseSort } from "@/features/resources/list-query";
@@ -113,6 +114,15 @@ export type ResourceRouteConfig = {
     employeeCreate?: boolean;
     /** an employee may edit their own row */
     employeeUpdate?: boolean;
+    /**
+     * An employee may delete their own row.
+     *
+     * Off by default, so every resource that does not opt in keeps the
+     * admin-only delete it has today. Where it IS set, the row's stored owner
+     * decides — never an id from the request — so an employee can remove their
+     * own request and nobody else's.
+     */
+    employeeDelete?: boolean;
     /** fields only an admin may set (approvals, assignment) */
     adminFields?: string[];
   };
@@ -294,7 +304,8 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
       if (!parsed.success) {
         return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
       }
-      if (typeof body._id !== "string" || !/^[0-9a-fA-F]{24}$/.test(body._id)) {
+      // the same rule as the path-segment guards, from the same helper
+      if (!isObjectId(body._id)) {
         return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
       }
 
@@ -344,6 +355,25 @@ export function resourceOwnerListRoute(config: ResourceRouteConfig & { owner: No
         return NextResponse.json({ data: null, message: messages.errors.forbidden }, { status: 403 });
       }
 
+      /*
+       * AFTER the ownership check, deliberately. An employee sending an id
+       * that is not their own is refused 403 whether or not it is well formed,
+       * so a malformed id cannot be used to learn anything about the id space
+       * — and 403 is what that caller already received.
+       *
+       * An admin reaching here with a malformed id used to put the raw segment
+       * into `model.find()`, where it became a CastError and surfaced as 500.
+       * It is a bad request, so it is answered as one, with the same message
+       * and the same envelope `resourceItemGetRoute` below has always used.
+       *
+       * A well-formed id that matches nobody still returns 200 with an empty
+       * array: this is a by-OWNER list, so an unknown owner legitimately has
+       * no rows. That behaviour is unchanged and is not a defect.
+       */
+      if (!isObjectId(userId)) {
+        return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
+      }
+
       const find = withPopulate(model.find({ [owner.field]: userId }).sort(defaultSort), populate);
 
       return NextResponse.json({ message: ownerMessage, data: await find.exec() });
@@ -369,12 +399,22 @@ export function resourceItemGetRoute(config: ResourceRouteConfig) {
     try {
       const params = await ctx.params;
       const id = Object.values(params)[0];
-      if (!/^[0-9a-fA-F]{24}$/.test(id ?? "")) {
-        return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
-      }
 
       await connectDB();
       const session = await requireUser(request);
+
+      /*
+       * The same guard this route has always had, now from the shared helper
+       * and moved after `requireUser`: authentication answers first, so a
+       * caller with no session is told to sign in rather than told about the
+       * shape of their id. An anonymous request is already refused by the
+       * proxy, so this changes nothing observable — it keeps the order the
+       * same as the by-owner list above for any route that is ever added to
+       * the public allowlist.
+       */
+      if (!isObjectId(id)) {
+        return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
+      }
 
       const find = withPopulate(model.findById(id), populate);
       const record = await find.exec();
@@ -393,9 +433,24 @@ export function resourceItemGetRoute(config: ResourceRouteConfig) {
   return { GET };
 }
 
-/** Builds the DELETE handler for `/api/<resource>/[id]`. */
-export function resourceItemRoute(config: Pick<ResourceRouteConfig, "model" | "messages" | "label">) {
-  const { model, messages: text, label } = config;
+/**
+ * Builds the DELETE handler for `/api/<resource>/[id]`.
+ *
+ * Admin-only unless the resource sets `owner.employeeDelete`, in which case an
+ * employee may delete a row that is theirs. `access.ts` listed
+ * `/api/leave-requests` and `/api/payslip-requests` under `EMPLOYEE_DELETE`,
+ * so the proxy let an employee's DELETE through and this handler then refused
+ * every one of them with `requireAdmin` — the allowlist entries could never
+ * take effect.
+ *
+ * Ownership is read from the STORED row, never from the request: the id in the
+ * URL names the record, and the session names the person. The check is the
+ * same shape, order and messages as the owner check in
+ * `resourceCollectionRoute`'s PUT — 404 before 403, so a missing row is not
+ * reported differently depending on who asks.
+ */
+export function resourceItemRoute(config: Pick<ResourceRouteConfig, "model" | "messages" | "label" | "owner">) {
+  const { model, messages: text, label, owner } = config;
 
   async function DELETE(request: any, ctx: { params: Promise<Record<string, string>> }) {
     try {
@@ -405,7 +460,15 @@ export function resourceItemRoute(config: Pick<ResourceRouteConfig, "model" | "m
       const id = Object.values(params)[0];
 
       await connectDB();
-      await requireAdmin(request);
+      const session = owner?.employeeDelete ? await requireUser(request) : await requireAdmin(request);
+
+      if (owner?.employeeDelete && !isAdminType(session.userType)) {
+        const existing = await model.findById(id).select(owner.field);
+        if (!existing) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
+        if (String((existing as Record<string, unknown>)[owner.field]) !== session._id) {
+          return NextResponse.json({ message: messages.errors.forbidden }, { status: 403 });
+        }
+      }
 
       const deleted = await model.findByIdAndDelete(id);
       if (!deleted) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });

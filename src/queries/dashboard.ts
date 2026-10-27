@@ -3,7 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSessionStore } from "@/features/session/session-store";
 import { http } from "@/lib/http";
-import { attendanceEndpoints } from "@/features/attendance/use-attendance";
+import {
+  attendanceEndpoints,
+  isAttendanceQuery,
+  patchCachedPunch,
+  rollbackCachedPunch,
+  type AttendanceSnapshot,
+} from "@/features/attendance/use-attendance";
 
 /*
  * The dashboard reads the real API through `http`, which in demo mode is
@@ -177,7 +183,20 @@ export function usePunch(userId?: string) {
         return http.post(attendanceEndpoints.all, { user: userId, date: now, officeIn: now, status: "Present" });
       }
 
-      const [record] = await list<AttendanceRecord>(attendanceEndpoints.todayFor(userId ?? ""));
+      /*
+       * `.at(-1)`, not `[0]`: the same record the card shows and `onMutate`
+       * patches.
+       *
+       * The card renders `records.at(-1)` and the optimistic patch targets
+       * that id, while this read took the FIRST row. Today's list is
+       * `Attendance.find(...)` with no sort, and nothing stops a user having
+       * two rows for one day — a legacy database holds them freely, because
+       * the old create had no duplicate check, and the current upsert's own
+       * comment concedes it leaves the last of a race open. Where a second
+       * row existed, the timer paused on the row the employee was looking at
+       * and the punch landed on a different one.
+       */
+      const record = (await list<AttendanceRecord>(attendanceEndpoints.todayFor(userId ?? ""))).at(-1);
       if (!record) throw new Error("No attendance record for today");
 
       const flag = `buttonDisabled${action[0].toUpperCase()}${action.slice(1)}`;
@@ -192,6 +211,29 @@ export function usePunch(userId?: string) {
           : {};
 
       return http.put(attendanceEndpoints.all, { _id: record._id, [action]: now, [flag]: true, ...extra });
+    },
+    /*
+     * The pause has to bite on the click, not on the response: `workedMs`
+     * reads the stamps, so the stamp goes into the cache first and the timer
+     * freezes (Lunch In / Break In) or stops (Office Out) immediately. The
+     * mutation above re-reads the record from the server and sends the
+     * server's own view, so this patch only ever front-runs the same write.
+     */
+    onMutate: async ({ action }: { action: PunchAction }) => {
+      if (action === "officeIn") return undefined;
+
+      const cached = queryClient.getQueryData<AttendanceRecord[]>(["attendance", "today", userId]);
+      const record = cached?.at(-1);
+      if (!record) return undefined;
+
+      await queryClient.cancelQueries({ predicate: isAttendanceQuery });
+      const flag = `buttonDisabled${action[0].toUpperCase()}${action.slice(1)}`;
+      return patchCachedPunch(queryClient, record._id, { [action]: new Date().toISOString(), [flag]: true });
+    },
+    onError: (_error: unknown, _variables, snapshot?: AttendanceSnapshot) => {
+      // a refused punch must not leave the timer paused
+      rollbackCachedPunch(queryClient, snapshot);
+      return queryClient.invalidateQueries({ queryKey: ["attendance"] });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["attendance"] }),
   });

@@ -7,6 +7,7 @@ import Task from "@/models/Task";
 import User from "@/models/User";
 import { HttpError, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
+import { isObjectId } from "@/server/http/object-id";
 
 void Task;
 void User;
@@ -18,6 +19,13 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/tasks/tr
 
     await connectDB();
     await requireUser(request);
+
+    // authentication first, then the id: a malformed task id reached the
+    // driver and surfaced as 500. Row visibility on this route is unchanged —
+    // any signed-in user may read a task's history, as today.
+    if (!isObjectId(taskId)) {
+      return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
+    }
 
     const entries = await StatusTracker.find({ task: taskId })
       .populate("updatedBy", "firstName lastName email userCode")

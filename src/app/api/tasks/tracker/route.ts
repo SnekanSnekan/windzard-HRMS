@@ -8,6 +8,7 @@ import User from "@/models/User";
 import { HttpError, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import { statusTrackerSchema } from "@/features/tasks/schemas";
+import { parseTrackerUpdate } from "@/features/tasks/tracker-update";
 
 void Task;
 void User;
@@ -64,15 +65,18 @@ export async function PUT(request: NextRequest) {
     await requireUser(request);
 
     const body = await request.json().catch(() => ({}));
-    const parsed = statusTrackerSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
-    }
-    if (typeof body._id !== "string") {
-      return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
+    /*
+     * D-partial: a PUT validates only the fields the body actually carries,
+     * as the shared CRUD factory already does for every other update in this
+     * codebase. See src/features/tasks/tracker-update.ts for why this route
+     * used to reject a partial body the legacy route accepted.
+     */
+    const parsed = parseTrackerUpdate(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ message: parsed.message }, { status: parsed.status });
     }
 
-    const updatedstatus = await StatusTracker.findByIdAndUpdate(body._id, parsed.data, { new: true });
+    const updatedstatus = await StatusTracker.findByIdAndUpdate(parsed.id, parsed.update, { new: true });
     if (!updatedstatus) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
 
     return NextResponse.json({ message: "Status Update Successfully", data: updatedstatus });

@@ -7,6 +7,7 @@ import User from "@/models/User";
 import Client from "@/models/Client";
 import { HttpError, isAdminType, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
+import { isObjectId } from "@/server/http/object-id";
 
 void User;
 void Client;
@@ -20,6 +21,12 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/tasks/ta
     const session = await requireUser(request);
     if (!isAdminType(session.userType) && taskId !== session._id) {
       return NextResponse.json({ message: messages.errors.forbidden }, { status: 403 });
+    }
+
+    // after the ownership check, so an employee still gets 403; a malformed
+    // id used to reach `assignedTo` and surface as a 500 CastError
+    if (!isObjectId(taskId)) {
+      return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
     }
 
     const stats = await Task.find({ assignedTo: taskId })
