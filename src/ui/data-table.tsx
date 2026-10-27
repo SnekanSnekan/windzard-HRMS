@@ -213,9 +213,14 @@ export function DataTable<T>({
         </p>
       </div>
 
-      <div className= "tasks-table-scroll overflow-x-auto rounded-2xl ring-1 ring-line">
+      {/* The table scrolls inside this box so the column headers can stay put:
+          sticky needs a scroll container, and without a height cap the page
+          itself is the one that scrolls and the header leaves with it. Same
+          shape as the Status History panel, which already works this way. A
+          table shorter than the cap is unaffected. */}
+      <div className= "tasks-table-scroll max-h-[70vh] overflow-auto rounded-2xl ring-1 ring-line">
         <table data-wz className="w-full min-w-[40rem] border-separate border-spacing-0 text-left text-[13px]">
-          <thead className="bg-well text-xs text-muted">
+          <thead className="sticky top-0 z-20 bg-well text-xs text-muted">
             <tr>
               {serialNumber && <th className="w-16 px-4 py-3 font-medium">S.No</th>}
               {headerGroup.headers.map((header, index) => {

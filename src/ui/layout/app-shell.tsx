@@ -24,6 +24,7 @@ import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { useDismissOnOutside } from "@/ui/use-dismiss";
+import { iconPressOpensPage } from "@/features/notifications/seen-store";
 import { useMarkSectionSeen, useMarkSeenOnOpen, useNavBadges } from "@/features/notifications/use-nav-badges";
 import { accountLinks, adminNavigation, employeeNavigation, utilityNavigation, type NavGroup } from "./navigation";
 
@@ -166,10 +167,23 @@ function IconRail({ groups, onLogout, badges, isAdmin }: { groups: NavGroup[]; o
               aria-current={isCurrent ? "page" : undefined}
               aria-expanded={single ? undefined : isOpen}
               onClick={() => {
-                // before navigating, so the count goes the instant it is pressed
-                markSeenOnOpen(group.id);
-                if (single) router.push(group.links[0].href);
-                else toggleGroup(group.id);
+                /*
+                 * Only opening a PAGE clears the badge.
+                 *
+                 * A group with several links does not navigate on an icon
+                 * press — it just opens the flyout panel — and a glance at the
+                 * menu must not silence work that is still waiting. The links
+                 * inside the panel mark their own group when followed, and
+                 * useMarkSectionSeen is the backstop for arriving any other
+                 * way (typed URL, bookmark, back/forward).
+                 */
+                if (iconPressOpensPage(group)) {
+                  // marked before navigating, so the count goes the instant it is pressed
+                  markSeenOnOpen(group.id);
+                  router.push(group.links[0].href);
+                } else {
+                  toggleGroup(group.id);
+                }
               }}
               className={`relative flex size-11 items-center justify-center rounded-full transition-colors ${
                 isCurrent
@@ -239,8 +253,11 @@ function NavPanel({ groups, onNavigate }: { groups: NavGroup[]; onNavigate: () =
 
   return (
     <div className="flex h-full w-56 shrink-0 flex-col bg-canvas pb-6 pr-3">
-      <Link href="/dashboard" onClick={onNavigate} className="flex h-18 items-center pl-2">
-        <Image src="/brand/windzard-logo.webp" alt="Windzard" width={104} height={54} priority className="h-auto w-26" />
+      {/* same height as the top bar, so the logo and the search row line up */}
+      <Link href="/dashboard" onClick={onNavigate} className="flex h-14 items-center pl-2">
+        {/* 104×54 at w-26 left barely a pixel inside the shorter bar, so it is
+            scaled to sit in it with a little room */}
+        <Image src="/brand/windzard-logo.webp" alt="Windzard" width={104} height={54} priority className="h-auto w-22" />
       </Link>
 
       <nav aria-label="Pages" className="flex flex-1 flex-col gap-0.5 overflow-y-auto text-[13px]">
@@ -346,7 +363,12 @@ function TopBar({ groups }: { groups: NavGroup[] }) {
   };
 
   return (
-    <header className="flex h-18 items-center gap-3">
+    /* Stays put while the page scrolls, as the icon rail beside it already did.
+       Opaque, or the content would show through it; z-20 keeps it above the
+       page but below the rail and the floating nav panel (z-30), so opening the
+       panel still covers it. globals.css already clears the legacy
+       `overflow-x` on body that would otherwise break sticky. */
+    <header className="sticky top-0 z-20 flex h-14 items-center gap-3 bg-canvas">
       <button
         type="button"
         onClick={openMobileNav}

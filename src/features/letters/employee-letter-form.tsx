@@ -17,6 +17,7 @@ import {
   roleChoices,
   titleChoices,
   useLetterForm,
+  submitFromReview,
   validateStep,
   useUserDetails,
   userField,
@@ -132,7 +133,7 @@ export function EmployeeLetterForm({ record, submitting, onSubmit, onCancel }: P
       onSubmit={(event) => {
         event.preventDefault();
         // Enter or Next moves on; only the review step submits
-        if (stepper.isLast) void form.handleSubmit();
+        if (stepper.isLast) void submitFromReview(form, editable, STEP_FIELDS, stepper.go);
         else void next();
       }}
     >

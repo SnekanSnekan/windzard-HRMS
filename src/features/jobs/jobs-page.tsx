@@ -1,21 +1,34 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Link2, Lock, LockOpen, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { cn } from "@/lib/cn";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateTime, toDateInput } from "@/lib/dates";
 import { notify } from "@/lib/toast";
-import { legacyDeleteConfirm } from "@/features/resources/types";
+import { ResourceForm } from "@/features/resources/resource-form";
+import { legacyDeleteConfirm, type FormValues } from "@/features/resources/types";
 import { useResourceMutations, useServerList } from "@/features/resources/use-resource";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
 import { DataTable, type TableColumn } from "@/ui/data-table";
+import { Dialog } from "@/ui/dialog";
 import { Page } from "@/ui/page";
-import { applyUrl, refName, type Job } from "./lib";
+import { jobFields } from "./fields";
+import { applyUrl, refId, refName, type Job } from "./lib";
 
 /*
  * Admin: every job posting.
+ *
+ * Add and Update Job open in a dialog on this screen, as every other CRUD
+ * screen in the app does (src/features/resources/resource-page.tsx). The form
+ * itself is the shared ResourceForm built from `jobFields`, so the rules and
+ * the controls are the same ones everywhere else.
+ *
+ * The row carries the whole job document — GET /api/jobs applies no projection
+ * — so Edit fills the form from the row it was opened on and needs no second
+ * request. (That also means no field can arrive empty and be saved back blank.)
  *
  * The Application Count is a link into that job's applicants, and it comes
  * from the list response itself (GET /api/jobs counts them), so the same
@@ -35,10 +48,36 @@ function StatusBadge({ value }: { value?: string }) {
   );
 }
 
+/** Job → form values. A populated department ref reads as its id. */
+function formValues(record: Job | null): FormValues {
+  return {
+    role: record?.role ?? "",
+    department: refId(record?.department),
+    employmentType: record?.employmentType ?? "Full Time",
+    experience: record?.experience ?? "",
+    location: record?.location ?? "",
+    deadline: toDateInput(record?.deadline ?? null),
+    status: record?.status ?? "open",
+    description: record?.description ?? "",
+    requirements: record?.requirements ?? "",
+  };
+}
+
 export function JobsPage() {
   const router = useRouter();
   const { rows, total, isLoading } = useServerList<Job>(ENDPOINT);
-  const { update, remove } = useResourceMutations(ENDPOINT);
+  const { create, update, remove } = useResourceMutations(ENDPOINT);
+  // reset on every Add, so Add after Edit always creates (ledger #37)
+  const [modal, setModal] = useState<{ open: boolean; record: Job | null }>({ open: false, record: null });
+
+  const close = () => setModal((state) => ({ ...state, open: false }));
+
+  const submit = async (values: FormValues) => {
+    const record = modal.record;
+    if (record) await update.mutateAsync({ ...values, _id: record._id });
+    else await create.mutateAsync(values);
+    close();
+  };
 
   const copyLink = async (job: Job) => {
     if (!job.publicId) return;
@@ -82,7 +121,7 @@ export function JobsPage() {
       title="Job Postings"
       description="Recruitment"
       actions={
-        <Button variant="primary" onClick={() => router.push("/jobs/new")}>
+        <Button variant="primary" onClick={() => setModal({ open: true, record: null })}>
           <Plus size={15} />
           Add Job
         </Button>
@@ -96,7 +135,7 @@ export function JobsPage() {
         server={{ total }}
         actions={(row) => (
           <>
-            <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => router.push(`/jobs/${row._id}/edit`)}>
+            <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => setModal({ open: true, record: row })}>
               <Pencil size={14} />
             </Button>
             <Button
@@ -140,6 +179,26 @@ export function JobsPage() {
           </>
         )}
       />
+
+      <Dialog
+        open={modal.open}
+        onOpenChange={(open) => (open ? null : close())}
+        title={modal.record ? "Update Job" : "Add Job"}
+        size="xl"
+      >
+        {modal.open && (
+          <ResourceForm
+            // remount per record so the form never keeps the previous values
+            key={modal.record?._id ?? "new"}
+            fields={jobFields}
+            initialValues={formValues(modal.record)}
+            submitting={create.isPending || update.isPending}
+            onSubmit={submit}
+            onCancel={close}
+            submitLabel={modal.record ? "Update Job" : "Create Job"}
+          />
+        )}
+      </Dialog>
     </Page>
   );
 }

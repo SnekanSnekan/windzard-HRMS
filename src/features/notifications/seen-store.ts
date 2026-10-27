@@ -12,9 +12,11 @@ import { persist } from "zustand/middleware";
  * lives here instead. That keeps the feature to the frontend: no schema change,
  * no migration, no new API.
  *
- * The admin badges deliberately do NOT use this. Theirs count work waiting in a
- * queue (leave requests still to approve), which stays true until the queue is
- * actually cleared — hiding it after a glance would hide the work.
+ * The admin badges use it too, by TL decision: a count that never went away
+ * until the queue was cleared read as stuck. What an admin's badge still shows
+ * is the REAL size of the queue — not "how many are new" — so the number stays
+ * useful; opening the section only silences it until something arrives or
+ * changes. A queue with nothing new in it is work the admin has already seen.
  *
  * Per-browser, like any localStorage value: a different device starts with
  * everything unseen. For an in-app hint that is the right trade against adding
@@ -51,6 +53,45 @@ export function countUnseen(rows: Array<{ updatedAt?: string | null }>, lastSeen
     return !Number.isNaN(at) && at > lastSeen;
   }).length;
 }
+
+/** Still undecided — work the admin has to do something about. */
+const isPending = (row: BadgeRow) => (row.approvalStatus ?? row.status ?? PENDING) === PENDING;
+
+/**
+ * An admin's badge: the size of the queue, shown only while something in it is
+ * new since that section was last opened.
+ *
+ * The count is the whole queue rather than just the new rows, so "6" means six
+ * requests really are waiting — the number an admin acts on. The seen marker
+ * decides only whether to SHOW it, which is what makes it go away on a visit.
+ *
+ * A section never opened shows the queue, the opposite of the employee default
+ * in `countUnseen`. The reason they differ is the reason the badges differ: an
+ * employee's unmarked section would otherwise greet them with news they never
+ * asked about, while an admin's unmarked section is unreviewed work, and
+ * hiding that on a fresh browser would hide the job.
+ */
+function queue(rows: BadgeRow[], lastSeen: number | undefined) {
+  const waiting = rows.filter(isPending);
+  if (waiting.length === 0) return 0;
+  if (!lastSeen) return waiting.length;
+  return countUnseen(waiting, lastSeen) > 0 ? waiting.length : 0;
+}
+
+/**
+ * Does pressing this group's icon actually open a page?
+ *
+ * A group with one link navigates straight there; a group with several only
+ * opens the flyout panel beside the rail. Only the first is "opening the
+ * section", so only the first may clear the badge — a glance at a menu must
+ * not silence work that is still waiting (TL decision). The links inside the
+ * panel mark their own group when they are followed.
+ *
+ * Worth pinning in a test rather than inlining `links.length === 1`: if the
+ * admin's Users group were ever reduced to a single link, an icon press would
+ * silently start clearing the Leave Requests badge again.
+ */
+export const iconPressOpensPage = (group: { links: unknown[] }) => group.links.length === 1;
 
 /** nav group ids from src/ui/layout/navigation.ts */
 export const BADGE_GROUPS = { people: "people", payroll: "payroll", tasks: "tasks", requests: "requests" } as const;
@@ -89,10 +130,12 @@ export type BadgeRow = {
  * Split out of the hook so the behaviour can be tested directly: the rules
  * below are the whole feature, and they are easier to get wrong than to read.
  *
- *   ADMIN     a queue — how many requests are still `inprocessing`. The seen
- *             markers are ignored on purpose: opening the page must NOT hide
- *             work that is still waiting, and the count drops only when a
- *             request is actually processed.
+ *   ADMIN     a queue — how many requests are still `inprocessing`, shown
+ *             while any of them is new since the section was last opened.
+ *             Opening it silences the badge; a request arriving or changing
+ *             brings the queue count back, and processing them all clears it
+ *             for good. On a browser that has never opened the section the
+ *             queue always shows (see `queue` above).
  *
  *   EMPLOYEE  news — rows that changed since that section was last opened.
  *             Each section keeps its own marker, so reading Tasks cannot
@@ -111,8 +154,8 @@ export function computeBadges(input: {
   const { isAdmin, leave, payslip, tasks, seen } = input;
 
   if (isAdmin) {
-    const awaitingLeave = leave.filter((row) => (row.approvalStatus ?? PENDING) === PENDING).length;
-    const awaitingPayslip = payslip.filter((row) => (row.status ?? PENDING) === PENDING).length;
+    const awaitingLeave = queue(leave, seen[BADGE_GROUPS.people]);
+    const awaitingPayslip = queue(payslip, seen[BADGE_GROUPS.payroll]);
     return {
       ...(awaitingLeave ? { [BADGE_GROUPS.people]: awaitingLeave } : {}),
       ...(awaitingPayslip ? { [BADGE_GROUPS.payroll]: awaitingPayslip } : {}),

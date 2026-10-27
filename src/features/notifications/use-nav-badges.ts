@@ -14,7 +14,9 @@ import { computeBadges, sectionForPath, useSeenStore } from "./seen-store";
  * Two different meanings, because the two roles need different things:
  *
  *   ADMIN     work waiting on them — leave and payslip requests still
- *             "inprocessing". Stays until the queue is cleared.
+ *             "inprocessing". The count is the size of that queue, and opening
+ *             the section silences it until something arrives or changes
+ *             (TL decision; it used to stay until the queue was cleared).
  *   EMPLOYEE  what changed since they last opened the section — a task newly
  *             assigned, a leave request that has been decided. Clears on the
  *             visit (see ./seen-store.ts).
@@ -125,45 +127,43 @@ export function useNavBadges(): Record<string, number> {
  *
  * `useMarkSectionSeen` below reacts to `pathname`, which is correct but late:
  * App Router has to fetch the route before the path changes, so the number sat
- * on the icon for as long as that took and the tap looked ignored. Worse, a
- * group with several links does not navigate at all on an icon press — it just
- * opens the panel — so its badge stayed until a link inside was chosen.
+ * on the icon for as long as that took and the tap looked ignored. This is
+ * called on the click instead, so the count goes the instant it is pressed.
  *
- * Pressing the icon IS opening the section, which is the event the marker is
- * meant to record, so it is recorded there. The pathname effect stays as the
- * backstop for arriving any other way: a typed URL, a bookmark, back/forward.
+ * Only where a page is actually being opened, though. A group with several
+ * links does not navigate on an icon press — it just opens the flyout panel —
+ * and the badge has to survive that, because a glance at a menu must not
+ * silence work still waiting (TL decision; `iconPressOpensPage` in
+ * ./seen-store.ts is the rule, applied by the icon rail). The links inside the
+ * panel call this themselves, and the pathname effect stays as the backstop
+ * for arriving any other way: a typed URL, a bookmark, back/forward.
  *
- * Admins are exempt, as everywhere else: their counts are work still waiting,
- * and a glance must not hide it.
+ * Both roles, now. An admin's badge used to be exempt, so it stayed on the icon
+ * until the queue itself was cleared; it is marked like any other section, and
+ * what the admin badge shows is the queue SIZE rather than a count of new rows,
+ * so silencing it loses no information (see `queue` in ./seen-store.ts).
  */
 export function useMarkSeenOnOpen() {
-  const { isAdmin } = useSessionUser();
   const markSeen = useSeenStore((state) => state.markSeen);
 
-  return useCallback(
-    (groupId: string) => {
-      if (!isAdmin) markSeen(groupId);
-    },
-    [isAdmin, markSeen]
-  );
+  return useCallback((groupId: string) => markSeen(groupId), [markSeen]);
 }
 
 /**
  * Marks a section seen once the person is actually on one of its pages.
  *
- * Only the employee badges are event-style, so only they are cleared; the
- * admin queue counts are left alone on purpose (see the note at the top).
+ * The backstop for arriving any other way than pressing the icon: a typed URL,
+ * a bookmark, back/forward. Applies to both roles for the same reason as
+ * `useMarkSeenOnOpen` above.
  */
 export function useMarkSectionSeen(groups: Array<{ id: string; links: Array<{ href: string }> }>) {
   const pathname = usePathname();
-  const { isAdmin } = useSessionUser();
   const markSeen = useSeenStore((state) => state.markSeen);
 
   useEffect(() => {
-    if (isAdmin) return;
     const section = sectionForPath(groups, pathname);
     if (section) markSeen(section);
     // `groups` is a module-level constant array; pathname is what changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, isAdmin, markSeen]);
+  }, [pathname, markSeen]);
 }

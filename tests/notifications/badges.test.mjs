@@ -7,7 +7,7 @@
  * set, and they are pure, so the behaviours below are checked without rendering
  * the shell: page open clears, refresh keeps it cleared, a later change brings
  * it back, the two employee sections are independent, and the admin queue is
- * never silenced by a visit.
+ * silenced by a visit but comes back — at its real size — when work arrives.
  */
 
 import { test } from "node:test";
@@ -17,6 +17,7 @@ import {
   BADGE_GROUPS,
   computeBadges,
   countUnseen,
+  iconPressOpensPage,
   sectionForPath,
   useSeenStore,
 } from "../../src/features/notifications/seen-store.ts";
@@ -131,13 +132,48 @@ test("admin: pending requests are counted as a queue", () => {
   assert.equal(badges[BADGE_GROUPS.payroll], 1);
 });
 
-test("admin: opening the page does NOT hide the queue", () => {
-  const rows = { leave: [leavePending(1), leavePending(2)], payslip: [payslipPending(1)] };
-  const unvisited = computeBadges(admin(rows));
+/*
+ * TL decision: an admin's badge used to ignore the seen markers entirely, so it
+ * stayed on the icon until the queue itself was cleared and read as stuck.
+ * It is silenced by a visit now — but the number it shows is still the SIZE of
+ * the queue, not a count of new rows, so nothing an admin acts on is misstated.
+ */
+test("admin: opening the section hides the queue badge", () => {
+  const rows = { leave: [leavePending(1_000), leavePending(2_000)], payslip: [payslipPending(1_000)] };
+  const before = computeBadges(admin(rows));
+  assert.equal(before[BADGE_GROUPS.people], 2);
+  assert.equal(before[BADGE_GROUPS.payroll], 1);
+
   // every marker set to now — as if the admin had just opened both sections
-  const visited = computeBadges(admin({ ...rows, seen: { people: now, payroll: now, tasks: now, requests: now } }));
-  assert.deepEqual(visited, unvisited, "admin counts must ignore the seen markers entirely");
-  assert.equal(visited[BADGE_GROUPS.people], 2);
+  const after = computeBadges(admin({ ...rows, seen: { people: now, payroll: now } }));
+  assert.equal(after[BADGE_GROUPS.people], undefined, "badge must be gone, not merely smaller");
+  assert.equal(after[BADGE_GROUPS.payroll], undefined);
+});
+
+test("admin: a never-opened section still shows the queue, so work is not hidden", () => {
+  // the opposite of the employee default: unreviewed work must announce itself
+  const badges = computeBadges(admin({ leave: [leavePending(60_000), leavePending(90_000)], seen: {} }));
+  assert.equal(badges[BADGE_GROUPS.people], 2);
+});
+
+test("admin: a new request after the visit brings the WHOLE queue back", () => {
+  const seen = { people: now - 60_000 };
+  // two were already there and seen; one arrived a second ago
+  const badges = computeBadges(admin({ leave: [leavePending(120_000), leavePending(90_000), leavePending(1_000)], seen }));
+  assert.equal(badges[BADGE_GROUPS.people], 3, "the count is the queue size, not the number of new rows");
+});
+
+test("admin: a queue with nothing new in it stays silent across refreshes", () => {
+  const seen = { people: now - 60_000 };
+  const rows = [leavePending(120_000), leavePending(90_000)];
+  for (const _ of [1, 2, 3]) {
+    assert.equal(computeBadges(admin({ leave: rows, seen }))[BADGE_GROUPS.people], undefined);
+  }
+});
+
+test("admin: processing the queue clears the badge even on a never-opened section", () => {
+  const badges = computeBadges(admin({ leave: [leaveDecided(1_000), leaveDecided(2_000)], seen: {} }));
+  assert.equal(badges[BADGE_GROUPS.people], undefined);
 });
 
 test("admin: the count drops only once a request is processed", () => {
@@ -177,9 +213,56 @@ test("role switching: the same rows give queue counts to an admin and news to an
   assert.deepEqual(Object.keys(asEmployee).sort(), ["requests", "tasks"]);
 });
 
-test("role switching: an employee's markers cannot suppress an admin badge", () => {
-  const badges = computeBadges(admin({ leave: [leavePending(5_000)], seen: { people: now, requests: now, tasks: now } }));
-  assert.equal(badges[BADGE_GROUPS.people], 1);
+test("role switching: each group keeps its own marker", () => {
+  // the employee groups are `requests` and `tasks`; an admin's leave badge
+  // hangs off `people`, so only that marker can silence it
+  const employeeMarkers = computeBadges(admin({ leave: [leavePending(5_000)], seen: { requests: now, tasks: now } }));
+  assert.equal(employeeMarkers[BADGE_GROUPS.people], 1, "another section's visit must not silence this one");
+
+  const ownMarker = computeBadges(admin({ leave: [leavePending(5_000)], seen: { people: now } }));
+  assert.equal(ownMarker[BADGE_GROUPS.people], undefined);
+});
+
+test("admin: the payslip queue is not silenced by opening the leave section", () => {
+  const badges = computeBadges(admin({ leave: [leavePending(5_000)], payslip: [payslipPending(5_000)], seen: { people: now } }));
+  assert.equal(badges[BADGE_GROUPS.people], undefined);
+  assert.equal(badges[BADGE_GROUPS.payroll], 1);
+});
+
+/* ---------------- what counts as "opening" a section ---------------- */
+
+/*
+ * TL decision: the badge clears when a PAGE is opened, not when the flyout
+ * panel is merely opened. Only a single-link group navigates on an icon press,
+ * so only that one may mark itself seen.
+ */
+test("icon press: a multi-link group only opens the panel, so it must not clear", () => {
+  const multi = adminNavigation.filter((group) => group.links.length > 1).map((group) => group.id);
+  assert.ok(multi.includes("people"), "the Users group holds Leave Requests");
+  assert.ok(multi.includes("payroll"), "the Payslips group holds Payslip Requests");
+
+  for (const group of adminNavigation.concat(employeeNavigation)) {
+    if (group.links.length > 1) {
+      assert.equal(iconPressOpensPage(group), false, `${group.id}: an icon press only opens the panel`);
+    }
+  }
+});
+
+test("icon press: a single-link group navigates, so it may clear", () => {
+  for (const group of adminNavigation.concat(employeeNavigation)) {
+    if (group.links.length === 1) {
+      assert.equal(iconPressOpensPage(group), true, `${group.id}: an icon press opens its page`);
+    }
+  }
+});
+
+test("icon press: both admin badge groups survive an icon press", () => {
+  // the two groups an admin's queue badges hang off
+  for (const id of ["people", "payroll"]) {
+    const group = adminNavigation.find((candidate) => candidate.id === id);
+    assert.ok(group, `${id} must exist in the admin navigation`);
+    assert.equal(iconPressOpensPage(group), false, `${id}: pressing the icon must not silence the queue`);
+  }
 });
 
 /* ---------------- countUnseen edges ---------------- */

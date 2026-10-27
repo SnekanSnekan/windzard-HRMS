@@ -114,13 +114,10 @@ describe("clearing happens on the press itself", () => {
   });
 });
 
-describe("an admin's queue is not cleared by a press", () => {
-  test("marking seen cannot hide work that is still waiting", () => {
-    const pending = { _id: "l", updatedAt: new Date(now - 5_000).toISOString(), approvalStatus: "inprocessing" };
-
-    useSeenStore.getState().markSeen(BADGE_GROUPS.people);
-
-    const badges = computeBadges({
+describe("an admin's queue", () => {
+  const pending = { _id: "l", updatedAt: new Date(now - 5_000).toISOString(), approvalStatus: "inprocessing" };
+  const adminBadges = () =>
+    computeBadges({
       isAdmin: true,
       leave: [pending],
       payslip: [],
@@ -128,6 +125,26 @@ describe("an admin's queue is not cleared by a press", () => {
       seen: useSeenStore.getState().seen,
     });
 
-    assert.equal(badges[BADGE_GROUPS.people], 1, "an admin's count is a queue, and a glance must not empty it");
+  test("with no marker, the whole queue shows", () => {
+    assert.equal(adminBadges()[BADGE_GROUPS.people], 1, "unreviewed work must be visible on a fresh browser");
+  });
+
+  /*
+   * The admin rule changed deliberately in seen-store.ts: a marker now
+   * SILENCES the queue until something arrives or changes
+   * ("Opening it silences the badge"). This asserts that rule rather than the
+   * earlier one, which ignored markers for admins entirely.
+   *
+   * Both marker writers — `useMarkSectionSeen` and `useMarkSeenOnOpen` — apply
+   * to admins as well, so this path is the one an admin actually takes.
+   */
+  test("a marker silences it until something changes", () => {
+    useSeenStore.getState().markSeen(BADGE_GROUPS.people);
+    assert.equal(adminBadges()[BADGE_GROUPS.people], undefined, "a visit silences the badge");
+  });
+
+  test("a newer request brings the count back", () => {
+    useSeenStore.setState({ seen: { [BADGE_GROUPS.people]: now - 60_000 } });
+    assert.equal(adminBadges()[BADGE_GROUPS.people], 1, "the row changed after the visit");
   });
 });

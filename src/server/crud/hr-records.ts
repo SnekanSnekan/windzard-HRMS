@@ -44,8 +44,18 @@ const ref = z
 
 /* §7.2: a number on a String path is cast with String(n), as Mongoose did */
 const str = (max = 500) => legacyNumber(z.string().trim().max(max).optional());
-/** Dates are stored as strings or Dates in mixed formats; they are kept as sent. */
-const dateish = legacyNumber(z.string().trim().max(64).optional());
+/**
+ * Dates are stored as strings or Dates in mixed formats; they are kept as sent.
+ *
+ * `null` is accepted because that is what the forms post for an empty date box:
+ * `dateOrNull` in letters/form-parts.ts turns "" into null deliberately, so a
+ * cleared date clears the stored one (these are Date paths defaulting to null).
+ * Without it, saving an internship with no Completion Date — or ANY employee
+ * letter with no Relieved Date, which is every Offer letter — was refused with
+ * "Invalid input: expected string, received null". The form was posting a shape
+ * its own schema rejected.
+ */
+const dateish = legacyNumber(z.string().trim().max(64).nullable().optional());
 
 /*
  * The required counterparts.
@@ -89,9 +99,19 @@ export const payslipRequestSchema = z.object({
   payslip: ref,
 });
 
+/*
+ * A payslip carries the employee's details as a SNAPSHOT (src/models/Payslip.ts).
+ *
+ * The amounts keep the 32-character cap the typed boxes have always had. The
+ * detail fields take the caps their kinds declare in src/fields/kinds.ts, so a
+ * value the form would accept is not then refused by the server, and one it
+ * would refuse cannot be slipped past it by calling the API directly.
+ */
 export const payslipSchema = z.object({
   user: ref,
   payslipDateAndTime: dateish,
+
+  /* typed deductions and the computed totals */
   lossOfPay: str(32),
   lossOfPayDays: str(32),
   pf: str(32),
@@ -102,6 +122,42 @@ export const payslipSchema = z.object({
   totalDeductions: str(32),
   netEarnings: str(32),
   status: str(32),
+
+  /* basic details */
+  titles: str(30),
+  firstName: str(120),
+  lastName: str(120),
+  email: str(254),
+  mobileNumber: str(10),
+  altMobileNumber: str(10),
+  location: str(250),
+  role: str(30),
+  joinedDate: str(250),
+  relievedDate: str(250),
+  relievedReason: str(250),
+  shift: str(30),
+
+  /* bank and professional details */
+  bankName: str(120),
+  accountHolderName: str(120),
+  accountNumber: str(18),
+  ifscCode: str(11),
+  esiNumber: str(30),
+  pfNumber: str(30),
+  aadhar: str(12),
+  panNumber: str(10),
+  esiPercentage: str(6),
+  pfPercentage: str(6),
+  tdsPercentage: str(6),
+  lopPerDay: str(32),
+
+  /* earnings — the fields the print template reads (ledger #12) */
+  basicSalary: str(32),
+  hra: str(32),
+  conveyance: str(32),
+  telephoneAllowance: str(32),
+  otherAllowance: str(32),
+  stipend: str(32),
 });
 
 export const employeeLetterSchema = z.object({
@@ -118,6 +174,7 @@ export const internshipSchema = z.object({
   user: requiredRef("User"),
   workingFor: str(200),
   internshipLetterType: required("Letter type", 120),
+  /* see the cross-field rule below: a completion letter needs this date */
   institutionName: str(200),
   registerNumber: str(64),
   completionDate: dateish,
@@ -126,6 +183,18 @@ export const internshipSchema = z.object({
   stipend: str(32),
   remarks: str(2000),
   signedBy: ref,
+}).refine((value) => value.internshipLetterType !== "completion" || Boolean(value.completionDate), {
+  /*
+   * A completion letter prints "completed his internship from {joinedDate} to
+   * {completionDate}", so without the date the letter reads "… to -". The form
+   * marks the field required as soon as Completion Letter is chosen; this is
+   * the same rule on the server.
+   *
+   * POST only: `partialOf` drops the refinement for PUT, because a partial body
+   * carrying one of the two fields cannot be judged against the other.
+   */
+  error: "Completion date is required for a completion letter",
+  path: ["completionDate"],
 });
 
 export const salesTaskSchema = z.object({

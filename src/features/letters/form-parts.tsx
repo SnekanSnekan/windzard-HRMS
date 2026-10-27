@@ -78,6 +78,39 @@ export async function validateStep(form: LetterForm, stepFields: string[]) {
   return ok;
 }
 
+/**
+ * Submit from the review step.
+ *
+ * `form.handleSubmit()` on its own validates and toasts, but leaves the stepper
+ * where it is — and the review step shows no inputs, so the message has nowhere
+ * to appear. Choosing "Completion Letter" on step 2 and leaving the Completion
+ * Date on step 1 blank therefore produced a toast and nothing else: no red
+ * field, no way to see which box was wrong.
+ *
+ * So the step is changed FIRST and the errors painted after, because a field
+ * that is not mounted cannot show an outline.
+ */
+export async function submitFromReview(
+  form: LetterForm,
+  fields: (values: FormValues) => FieldConfig[],
+  stepFields: string[][],
+  go: (step: number) => void
+) {
+  const values = form.state.values;
+  const failed = validate(fields(values), values);
+  if (!failed) {
+    await form.handleSubmit();
+    return;
+  }
+
+  const wrong = Object.keys(failed.fields);
+  const step = stepFields.findIndex((group) => group.some((name) => wrong.includes(name)));
+  if (step >= 0) go(step);
+  // now that the step is on screen, mark its fields
+  await form.validate("submit");
+  toast.error("Please fix the highlighted fields");
+}
+
 function errorText(errors: unknown[]) {
   const first = errors.find(Boolean);
   if (!first) return undefined;

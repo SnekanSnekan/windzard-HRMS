@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useStore } from "@tanstack/react-form";
 
 import { toDateInput } from "@/lib/dates";
-import type { FieldConfig } from "@/features/resources/types";
+import type { FieldConfig, FormValues } from "@/features/resources/types";
 import { ReviewList, useStepper, type StepDef } from "@/ui/stepper";
 import { FormGrid, FormSection, StepperForm } from "@/ui/stepper-form";
 import { ReviewValue } from "@/features/resources/review-value";
@@ -18,6 +18,7 @@ import {
   titleChoices,
   useLetterForm,
   validateStep,
+  submitFromReview,
   useUserDetails,
   userField,
 } from "./form-parts";
@@ -98,9 +99,24 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
   const mode = record ? "edit" : "create";
   const stepper = useStepper(STEPS.length);
 
-  const editable = [
+  /*
+   * A completion letter prints "… from {joinedDate} to {completionDate}", so
+   * the date is required as soon as that letter type is chosen — the same rule
+   * the Relieved Date has on the employee letter form (ledger #50), and the
+   * same rule the API enforces (internshipSchema).
+   *
+   * Letter Type is on step 2 and Completion Date on step 1, so the submit
+   * handler below sends the person back to the field rather than leaving them
+   * on the review step with a toast.
+   */
+  const completionDate = (values: FormValues): FieldConfig => ({
+    ...fields.completionDate,
+    required: values.internshipLetterType === "completion",
+  });
+
+  const editable = (values: FormValues): FieldConfig[] => [
     fields.user,
-    fields.completionDate,
+    completionDate(values),
     fields.remarks,
     workingFor(mode),
     fields.department,
@@ -124,7 +140,7 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
       internshipLetterType: record?.internshipLetterType ?? "",
       signedBy: refId(record?.signedBy),
     },
-    () => editable,
+    editable,
     (values) => {
       const user = details(String(values.user));
       // request body as the legacy form posted it: the antd fields (read-only user copies included) + the picked ids
@@ -191,7 +207,7 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
       onSubmit={(event) => {
         event.preventDefault();
         // Enter or Next moves on; only the review step submits
-        if (stepper.isLast) void form.handleSubmit();
+        if (stepper.isLast) void submitFromReview(form, editable, STEP_FIELDS, stepper.go);
         else void next();
       }}
     >
@@ -210,7 +226,7 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
             <MirrorInput name="email" label="Email" value={user?.email ?? ""} />
             <MirrorInput name="mobileNumber" label="Mobile" value={user?.mobileNumber ?? ""} />
             <MirrorInput name="joinedDate" label="Joined Date " kind="date" value={toDateInput(user?.joinedDate)} />
-            <LetterField form={form} field={fields.completionDate} />
+            <LetterField form={form} field={completionDate(values)} />
             <LetterField form={form} field={fields.remarks} />
           </>
         )}

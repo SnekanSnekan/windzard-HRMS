@@ -316,7 +316,8 @@ describe("letters and internships: the user and the letter type", () => {
   test("internship requires both", () => {
     assert.equal(refusal(internshipSchema, {}), "User is required");
     assert.equal(refusal(internshipSchema, { user: ID }), "Letter type is required");
-    accepts(internshipSchema, { user: ID, internshipLetterType: "completion" });
+    // a joining letter: a completion letter additionally needs its date (below)
+    accepts(internshipSchema, { user: ID, internshipLetterType: "joining" });
   });
 
   test("an empty string is not a user, it is a cleared reference", () => {
@@ -326,6 +327,85 @@ describe("letters and internships: the user and the letter type", () => {
   test("an update may still touch one field", () => {
     accepts(partialOf(employeeLetterSchema), { reason: "Resigned" });
     accepts(partialOf(internshipSchema), { stipend: "15000" });
+  });
+});
+
+/*
+ * An empty date box.
+ *
+ * `dateOrNull` (letters/form-parts.ts) posts null for a blank date on purpose,
+ * so that clearing the box clears the stored Date. The schema only accepted a
+ * string, so the form was posting a shape its own schema refused: saving an
+ * internship with no Completion Date, or ANY employee letter with no Relieved
+ * Date — which is every Offer letter — came back
+ * "Invalid input: expected string, received null".
+ */
+describe("letters: a blank date posts null, and null is a cleared date", () => {
+  test("an internship with no completion date is accepted", () => {
+    accepts(internshipSchema, { user: ID, internshipLetterType: "joining", completionDate: null });
+  });
+
+  test("an Offer letter with no relieved date is accepted", () => {
+    accepts(employeeLetterSchema, { user: ID, letterType: "Offer", relievedDate: null });
+  });
+
+  test("a cleared date on an update is still accepted", () => {
+    accepts(partialOf(internshipSchema), { completionDate: null });
+    accepts(partialOf(employeeLetterSchema), { relievedDate: null });
+  });
+
+  test("a real date is unaffected", () => {
+    accepts(internshipSchema, { user: ID, internshipLetterType: "joining", completionDate: "2026-11-02" });
+  });
+
+  test("the other nullable fields these forms post keep working", () => {
+    accepts(internshipSchema, { user: ID, internshipLetterType: "joining", department: null, signedBy: null });
+  });
+});
+
+/*
+ * The rule the user asked for: a completion letter needs its completion date.
+ * The form marks the field required as soon as Completion Letter is chosen; the
+ * API enforces the same thing on create.
+ */
+describe("internship: a completion letter needs a completion date", () => {
+  test("completion + no date is refused, naming the field", () => {
+    const result = internshipSchema.safeParse({ user: ID, internshipLetterType: "completion", completionDate: null });
+    assert.equal(result.success, false);
+    assert.equal(result.error.issues[0]?.message, "Completion date is required for a completion letter");
+    assert.deepEqual(result.error.issues[0]?.path, ["completionDate"], "the message must point at the box to outline");
+  });
+
+  test("an absent key and a blank string are refused too", () => {
+    assert.equal(
+      refusal(internshipSchema, { user: ID, internshipLetterType: "completion" }),
+      "Completion date is required for a completion letter"
+    );
+    assert.equal(
+      refusal(internshipSchema, { user: ID, internshipLetterType: "completion", completionDate: "" }),
+      "Completion date is required for a completion letter"
+    );
+  });
+
+  test("completion + a date is accepted", () => {
+    accepts(internshipSchema, { user: ID, internshipLetterType: "completion", completionDate: "2026-11-02" });
+  });
+
+  test("a joining letter does NOT need one", () => {
+    accepts(internshipSchema, { user: ID, internshipLetterType: "joining", completionDate: null });
+  });
+
+  /*
+   * The schema now carries a cross-field rule, which is exactly what Zod 4
+   * refuses to `.partial()`. If the hardened partialOf (V-08) ever regressed,
+   * importing the internships route would throw at module load instead of
+   * failing one request — so this asserts the partial still works.
+   */
+  test("the route's PUT partial still builds and takes a one-field update", () => {
+    const partial = partialOf(internshipSchema);
+    accepts(partial, { stipend: "15000" });
+    accepts(partial, { completionDate: null });
+    accepts(partial, { internshipLetterType: "completion" });
   });
 });
 

@@ -256,9 +256,14 @@ export function TasksTable({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="tasks-table-scroll overflow-x-auto rounded-2xl ring-1 ring-line">
+      {/* Capped and internally scrolled, so the column headers below can stick
+          (see the same note in src/ui/data-table.tsx). */}
+      <div className="tasks-table-scroll max-h-[70vh] overflow-auto rounded-2xl ring-1 ring-line">
         <table data-wz className={cn("w-full min-w-max border-separate border-spacing-0 text-left text-[13px]", isFetching && !isLoading && "opacity-70")}>
-          <thead className="bg-well text-xs text-muted">
+          {/* z-20 on the group, so the checkbox column's own sticky-left cell
+              (z-10 below) stays inside this header's stacking context and the
+              corner cell pins in both directions. */}
+          <thead className="sticky top-0 z-20 bg-well text-xs text-muted">
             <tr>
               <th className="sticky left-0 z-10 w-10 bg-well px-3 py-3">
                 <Checkbox
