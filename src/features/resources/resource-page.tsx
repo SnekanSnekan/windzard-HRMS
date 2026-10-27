@@ -402,7 +402,7 @@ const activeSalesFilters = Object.values(salesFilters).filter(
                 <Pencil size={14} />
               </Button>
             )}
-            {can.delete && (
+            {can.delete && (config.canDeleteRow?.(row, session) ?? true) && (
             <Confirm
               title={confirm.title}
               okText={confirm.okText}

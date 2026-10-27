@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { notify } from "@/lib/toast";
 import { fileLabel, uploadFiles, type StorageModule } from "@/lib/uploads";
 import { useResolvedFileUrls } from "@/lib/file-url";
-import { formatMb, maxBytesForModule } from "@/lib/upload-limits";
+import { acceptForModule, uploadRejection } from "@/lib/upload-limits";
 import { isRealFile, useFilePreview } from "@/ui/file-dialog";
 import { kinds, type FieldKind } from "@/fields/kinds";
 import { DatePicker } from "@/ui/date-picker";
@@ -272,20 +272,23 @@ export function FileField({ id, value, onValueChange, prompt = "Click To Upload 
     if (picked.length === 0) return;
 
     /*
-     * Refuse an oversized file here rather than after sending it. The server
-     * re-checks the same ceiling (src/server/storage/service.ts) and is still
-     * the authority; this only saves the upload and gives a message that names
-     * the file and the limit.
+     * Refuse a file this module will not take rather than sending it first.
+     * The server re-checks size, extension AND media type
+     * (src/server/storage/service.ts) and is still the authority; this only
+     * saves the upload and gives a message that names the file and the reason.
+     *
+     * Type was not checked here before, only size, so picking a .zip or an
+     * .mp4 uploaded the whole thing and came back with the API's 415 — after
+     * the wait, with no indication of which file was wrong.
      */
-    const maxBytes = maxBytesForModule(module);
     const chosen = multiple ? picked : picked.slice(0, 1);
-    const tooBig = chosen.filter((file) => file.size > maxBytes);
-    if (tooBig.length > 0) {
-      const names = tooBig.map((file) => `${file.name} (${formatMb(file.size)})`).join(", ");
-      notify.error(new Error(`${names} — larger than the ${formatMb(maxBytes)} limit`));
-      if (tooBig.length === chosen.length) return;
+    const refused = chosen.map((file) => [file, uploadRejection(file, module)] as const).filter(([, reason]) => reason);
+    if (refused.length > 0) {
+      notify.error(new Error(refused.map(([, reason]) => reason).join("; ")));
+      if (refused.length === chosen.length) return;
     }
-    const allowed = chosen.filter((file) => file.size <= maxBytes);
+    const rejected = new Set(refused.map(([file]) => file));
+    const allowed = chosen.filter((file) => !rejected.has(file));
 
     setUploading(true);
     try {
@@ -324,6 +327,7 @@ export function FileField({ id, value, onValueChange, prompt = "Click To Upload 
           id={id}
           type="file"
           multiple={multiple}
+          accept={acceptForModule(module)}
           className="sr-only"
           onChange={(event) => {
             void add(event.target.files);

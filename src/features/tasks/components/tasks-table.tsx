@@ -22,6 +22,7 @@ import { Checkbox } from "@/ui/checkbox";
 import { isRealFile, useFilePreview } from "@/ui/file-dialog";
 import { cn } from "@/lib/cn";
 import { formatDateTime } from "@/lib/dates";
+import { displayValue, EMPTY_DISPLAY } from "@/lib/display";
 import { formatDayMonthYear } from "../api";
 import type { Task } from "../types";
 import { PageSizeSelect } from "@/components/table/page-size-select";
@@ -60,7 +61,17 @@ const PLACEHOLDERS = new Set(["nil", "n/a", "na", "none", "null", "undefined"]);
 
 const isPlaceholder = (value: string) => PLACEHOLDERS.has(value.trim().toLowerCase());
 
-const show = (value: unknown) => (typeof value === "string" && value.trim() !== "" && !isPlaceholder(value) ? value : "-");
+/*
+ * The recruitment list's own rule, on top of the shared one.
+ *
+ * Legacy rows carry literal "nil" / "n/a" / "none" text where the field was
+ * never filled in, so those count as empty here even though they are real
+ * strings. Everything else defers to `displayValue`, which is what gives a
+ * numeric field — `currentCtc` is typed as text but legacy records sometimes
+ * hold a number — a chance to render instead of collapsing to a dash.
+ */
+const show = (value: unknown) =>
+  typeof value === "string" && isPlaceholder(value) ? EMPTY_DISPLAY : displayValue(value);
 
 /**
  * Does this task actually carry a manual-task description?
@@ -161,7 +172,14 @@ const COLUMNS: Column[] = [
   {
     id: "taskStatus",
     header: "Status",
-    cell: (task) => (task.taskStatus ? <span className="block max-w-40 truncate" title={task.taskStatus}>{task.taskStatus}</span> : "-"),
+    cell: (task) =>
+      task.taskStatus?.trim() ? (
+        <span className="block max-w-40 truncate" title={task.taskStatus}>
+          {task.taskStatus}
+        </span>
+      ) : (
+        EMPTY_DISPLAY
+      ),
   },
   { id: "assignedByEmail", header: "Assigned By", cell: (task) => show(task.assignedBy?.email) },
   { id: "assignedToEmail", header: "Assigned To", cell: (task) => show(task.assignedTo?.email) },

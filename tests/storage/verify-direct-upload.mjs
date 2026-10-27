@@ -16,6 +16,7 @@
 
 import { Client, anonymous } from "../auth/lib/http.mjs";
 import { assertSafeForTiers } from "../auth/lib/preflight.mjs";
+import { assertStorageSafe } from "./lib/storage-preflight.mjs";
 import { FIXTURE_ACCOUNTS } from "../auth/cases.mjs";
 
 function arg(name, fallback) {
@@ -25,7 +26,21 @@ function arg(name, fallback) {
 
 const baseUrl = arg("base-url", "http://127.0.0.1:3100");
 const serverDb = arg("server-db", process.env.BASELINE_SERVER_MONGO_URL);
+
+/*
+ * Database guard and storage guard, before any socket is opened. See the
+ * matching note in verify-hybrid.mjs: `assertSafeForTiers` covers the database
+ * only, and because this harness uploads through the SERVER rather than
+ * importing the storage service, a pass here states intent about this process,
+ * not about the one writing the bytes. Launch both through
+ * `tests/storage/lib/with-qa-env.mjs` so they share one validated environment.
+ */
+const storageSafety = assertStorageSafe();
 assertSafeForTiers({ tiers: ["write"], ...(serverDb ? { mongoUrl: serverDb } : {}) });
+console.log(
+  `storage preflight passed: project ${storageSafety.projectRef}, ` +
+    `buckets ${storageSafety.buckets.join(", ")}, prefix ${storageSafety.keyPrefix}`
+);
 
 const results = [];
 let ip = 0;

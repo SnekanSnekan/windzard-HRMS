@@ -9,6 +9,7 @@ import { messages } from "@/server/http/messages";
 import { StorageError, verifyPayloadKeys } from "@/server/storage/service";
 import type { StorageModule } from "@/server/storage/paths";
 import { firstIssue, registerSchema } from "../../../../features/auth/schemas";
+import { userWriteSchema } from "@/features/users/schemas";
 
 /** Account fields an employee may change on their own record */
 const SELF_FIELDS = ["firstName", "lastName", "email", "mobileNumber", "address"];
@@ -50,6 +51,21 @@ export async function POST(request: NextRequest) {
     let data;
     if (byAdmin) {
       const { _id, ...rest } = body;
+      /*
+       * §7: the browser is never the only check.
+       *
+       * This branch writes whatever the body carries, and the model has no
+       * format validators of its own, so an email, mobile number, PAN, Aadhaar,
+       * IFSC or UPI id that never went through the form was stored as sent.
+       * The schema is the form's own rules (src/features/users/schemas.ts) and
+       * only REFUSES — the payload below is untouched, so nothing a working
+       * client sends today can be dropped by validating it.
+       */
+      const checked = userWriteSchema.safeParse(rest);
+      if (!checked.success) {
+        return NextResponse.json({ message: firstIssue(checked.error) }, { status: 400 });
+      }
+
       data = { ...rest, email: lower(rest.email) };
       if (!data.email || !data.password) {
         return NextResponse.json({ message: "Email and password are required" }, { status: 400 });
@@ -161,6 +177,16 @@ export async function PUT(request: NextRequest) {
      */
     if (typeof body._id !== "string" || !/^[0-9a-fA-F]{24}$/.test(body._id)) {
       return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
+    }
+
+    /*
+     * The same rules on the way in, for both branches: an admin's full edit and
+     * an employee's own profile fields. Refusal only — the update built below
+     * is exactly what it was before.
+     */
+    const checked = userWriteSchema.safeParse(body);
+    if (!checked.success) {
+      return NextResponse.json({ message: firstIssue(checked.error) }, { status: 400 });
     }
 
     let update;

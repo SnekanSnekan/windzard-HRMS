@@ -9,7 +9,7 @@ import Experience from "@/models/Experience";
 import { HttpError, requireAdmin, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import { TASK_POPULATE, buildTaskQuery, taskPaging } from "@/server/services/tasks";
-import { addTasksSchema } from "@/features/tasks/schemas";
+import { addTasksSchema, taskUpdateSchema } from "@/features/tasks/schemas";
 import { classifyFileRef } from "@/lib/file-ref";
 import { StorageError, verifyStoredObject } from "@/server/storage/service";
 
@@ -166,8 +166,23 @@ export async function PUT(request: NextRequest) {
 
     const reqBody = await request.json().catch(() => ({}));
     const { _id, taskIds, ...rest } = reqBody;
+
+    /*
+     * §7: the same rules the create path applies. This route validated nothing
+     * — `rest` went straight into findByIdAndUpdate / updateMany — so an edit
+     * could store an email or a phone number the form would have refused, and
+     * `interviewDate` could be set to any string on a Date path.
+     *
+     * Partial, because an edit sends only the fields that changed.
+     */
+    const parsed = taskUpdateSchema.safeParse(rest);
+    if (!parsed.success) {
+      return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+    }
+
     // reassigning is an admin action (§8: derived from what the UI hides)
-    const update = session.userType === "employer" ? rest : omit(rest, ["assignedTo", "assignedBy", "createdBy"]);
+    const update =
+      session.userType === "employer" ? parsed.data : omit(parsed.data, ["assignedTo", "assignedBy", "createdBy"]);
 
     if (_id) {
       const task = await Task.findById(_id).select("assignedTo");

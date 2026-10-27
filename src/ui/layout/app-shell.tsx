@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -23,7 +23,8 @@ import { useUIStore } from "@/stores/ui-store";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { useMarkSectionSeen, useNavBadges } from "@/features/notifications/use-nav-badges";
+import { useDismissOnOutside } from "@/ui/use-dismiss";
+import { useMarkSectionSeen, useMarkSeenOnOpen, useNavBadges } from "@/features/notifications/use-nav-badges";
 import { accountLinks, adminNavigation, employeeNavigation, utilityNavigation, type NavGroup } from "./navigation";
 
 const isAccountPath = (pathname: string) => pathname === "/settings" || pathname === "/profile";
@@ -136,6 +137,7 @@ function IconRail({ groups, onLogout, badges, isAdmin }: { groups: NavGroup[]; o
   const activeGroup = useUIStore((state) => state.activeGroup);
   const toggleGroup = useUIStore((state) => state.toggleGroup);
   const togglePanel = useUIStore((state) => state.togglePanel);
+  const markSeenOnOpen = useMarkSeenOnOpen();
 
   return (
     <div className="flex h-full w-20 shrink-0 flex-col items-center gap-3 py-4">
@@ -163,7 +165,12 @@ function IconRail({ groups, onLogout, badges, isAdmin }: { groups: NavGroup[]; o
               aria-label={`${group.label}${badgeLabel(count, isAdmin)}`}
               aria-current={isCurrent ? "page" : undefined}
               aria-expanded={single ? undefined : isOpen}
-              onClick={() => (single ? router.push(group.links[0].href) : toggleGroup(group.id))}
+              onClick={() => {
+                // before navigating, so the count goes the instant it is pressed
+                markSeenOnOpen(group.id);
+                if (single) router.push(group.links[0].href);
+                else toggleGroup(group.id);
+              }}
               className={`relative flex size-11 items-center justify-center rounded-full transition-colors ${
                 isCurrent
                   ? "bg-brand text-white shadow-[0_8px_18px_-8px_var(--color-brand)]"
@@ -226,6 +233,9 @@ function NavPanel({ groups, onNavigate }: { groups: NavGroup[]; onNavigate: () =
   const pathname = usePathname();
   const activeGroup = useUIStore((state) => state.activeGroup);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  /* the panel can be reached without pressing a rail icon — from the phone
+     menu button — so a link here clears its own section's badge too */
+  const markSeenOnOpen = useMarkSeenOnOpen();
 
   return (
     <div className="flex h-full w-56 shrink-0 flex-col bg-canvas pb-6 pr-3">
@@ -242,7 +252,10 @@ function NavPanel({ groups, onNavigate }: { groups: NavGroup[]; onNavigate: () =
               <Link
                 key={group.id}
                 href={link.href}
-                onClick={onNavigate}
+                onClick={() => {
+                  markSeenOnOpen(group.id);
+                  onNavigate();
+                }}
                 aria-current={active ? "page" : undefined}
                 className={`rounded-lg px-2 py-1.5 font-semibold ${active ? "text-brand" : "text-ink hover:text-brand"}`}
               >
@@ -276,7 +289,10 @@ function NavPanel({ groups, onNavigate }: { groups: NavGroup[]; onNavigate: () =
                         <span aria-hidden="true" className="absolute -left-3 top-1/2 h-px w-2.5 bg-line" />
                         <Link
                           href={link.href}
-                          onClick={onNavigate}
+                          onClick={() => {
+                            markSeenOnOpen(group.id);
+                            onNavigate();
+                          }}
                           aria-current={active ? "page" : undefined}
                           className={`block rounded-lg px-2 py-1.5 ${active ? "font-medium text-brand" : "text-ink-2 hover:text-brand"}`}
                         >
@@ -434,6 +450,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   useApplyProfileOverrides();
   const groups = isAdmin ? adminNavigation : employeeNavigation;
 
+  /*
+   * Tapping the page closes the navigation panel.
+   *
+   * Below `lg` the dimmed backdrop already did this, but from `lg` up the panel
+   * sits in the layout and that backdrop is hidden, so it stayed open until the
+   * rail icon was pressed again. The whole rail is inside this ref, so the
+   * toggle buttons keep working normally and only a pointer landing on the
+   * content closes it — the same gesture that works on a phone.
+   */
+  const sidebarRef = useRef<HTMLElement | null>(null);
+  useDismissOnOutside(sidebarRef, isPanelOpen, closePanel);
+
   // sidebar intimation counts, and clearing them once the section is opened
   const badges = useNavBadges();
   useMarkSectionSeen(groups);
@@ -442,7 +470,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="wz-app min-h-screen bg-canvas text-sm">
       <div className="flex">
         {/* Tablet and desktop: rail always, panel on demand */}
-        <aside className="sticky top-0 z-30 hidden h-screen shrink-0 md:flex">
+        <aside ref={sidebarRef} className="sticky top-0 z-30 hidden h-screen shrink-0 md:flex">
           <IconRail groups={groups} onLogout={askLogout} badges={badges} isAdmin={isAdmin} />
           {isPanelOpen && (
             <>

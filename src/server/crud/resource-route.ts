@@ -9,6 +9,8 @@ import { isObjectId } from "@/server/http/object-id";
 import { StorageError, verifyPayloadKeys } from "@/server/storage/service";
 import type { StorageModule } from "@/server/storage/paths";
 import { listQuerySchema, literal, parseSort } from "@/features/resources/list-query";
+import { partialOf } from "./partial-schema";
+import { isDecidedStatus, isPendingStatus } from "@/features/resources/request-status";
 
 /*
  * One CRUD route implementation for the master-data screens (blueprint §7:
@@ -123,6 +125,15 @@ export type ResourceRouteConfig = {
      * own request and nobody else's.
      */
     employeeDelete?: boolean;
+    /**
+     * The status field that locks an employee's own row once it is decided.
+     *
+     * Set alongside `employeeDelete` to allow an employee to withdraw a request
+     * only while it is still In Processing. An admin is never subject to it.
+     * The rule itself lives in src/features/resources/request-status.ts, shared
+     * with the delete button so the two cannot disagree.
+     */
+    employeeDeleteStatusField?: string;
     /** fields only an admin may set (approvals, assignment) */
     adminFields?: string[];
   };
@@ -170,26 +181,6 @@ function failure(error: unknown, label: string, fallback: string, withData: bool
   console.error(`${label} failed:`, error);
   const body = withData ? { data: null, message: fallback } : { message: fallback };
   return NextResponse.json(body, { status: 500 });
-}
-
-/**
- * The create schema with every field optional, for PUT.
- *
- * D-partial: the legacy PUT routes spread whatever the body carried straight
- * into `findByIdAndUpdate`, so a body with two keys updated those two fields
- * and left the rest of the record alone. Validating a PUT against the *create*
- * schema rejected that — `PUT /api/holidays {_id, reason}` answered "Date is
- * required" where the old route answered 200 — so the required-field check is
- * dropped for updates only.
- *
- * Nothing else is relaxed. A field that IS sent is validated exactly as it is
- * on create (trim, max, format, enum, casting, references), and a field that is
- * not sent never reaches the update, so Mongo keeps the stored value. POST
- * still uses the full schema and still requires what it always required.
- */
-function partialOf(schema: ZodType): ZodType {
-  const object = schema as { partial?: () => ZodType };
-  return typeof object.partial === "function" ? object.partial() : schema;
 }
 
 /** Rows this session may see: everyone's for an admin, their own otherwise. */
@@ -463,10 +454,43 @@ export function resourceItemRoute(config: Pick<ResourceRouteConfig, "model" | "m
       const session = owner?.employeeDelete ? await requireUser(request) : await requireAdmin(request);
 
       if (owner?.employeeDelete && !isAdminType(session.userType)) {
-        const existing = await model.findById(id).select(owner.field);
+        const statusField = owner.employeeDeleteStatusField;
+        const existing = await model
+          .findById(id)
+          .select([owner.field, statusField].filter(Boolean).join(" "));
+
+        /*
+         * Order matters, and it is the whole of requirement 5.
+         *
+         * Absent → 404, then not-yours → the GENERIC forbidden message, and
+         * only then the status. A caller therefore learns nothing about another
+         * employee's request: not whether it exists beyond the 404 every
+         * caller already gets, and never its approval state. The specific
+         * "already decided" message below is reachable only for a row the
+         * caller owns.
+         */
         if (!existing) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
-        if (String((existing as Record<string, unknown>)[owner.field]) !== session._id) {
+
+        const row = existing as Record<string, unknown>;
+        if (String(row[owner.field] ?? "") !== session._id) {
           return NextResponse.json({ message: messages.errors.forbidden }, { status: 403 });
+        }
+
+        /*
+         * Allowlisted, not denylisted: the status must be exactly
+         * "inprocessing". A blank, "nil", missing or unrecognised legacy value
+         * is refused rather than treated as permission.
+         *
+         * The message is chosen truthfully. "Already reviewed" is used only
+         * when a review really happened ("yes"/"no"); an unrecognised status
+         * gets the generic refusal, because telling someone their blank-status
+         * request was reviewed would be a lie.
+         */
+        if (statusField && !isPendingStatus(row[statusField])) {
+          const message = isDecidedStatus(row[statusField])
+            ? messages.errors.requestDecided
+            : messages.errors.forbidden;
+          return NextResponse.json({ message }, { status: 403 });
         }
       }
 

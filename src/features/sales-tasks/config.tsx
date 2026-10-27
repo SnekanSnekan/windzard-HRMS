@@ -6,6 +6,7 @@
  * SalesTaskEditForm.js (ICPR).
  */
 import { formatDateTime, toDateInput } from "@/lib/dates";
+import { displayValue } from "@/lib/display";
 import { defaultFormValues } from "@/features/resources/resource-page";
 import type { FieldConfig, FormValues, ResourceConfig } from "@/features/resources/types";
 import { useResourceList, type Doc } from "@/features/resources/use-resource";
@@ -37,8 +38,8 @@ const field = <K extends string>(value: unknown, key: K) =>
  */
 function StatusName({ value }: { value: StatusRef }) {
   const { data = [] } = useResourceList(statusEndpoint, typeof value === "string");
-  if (typeof value === "string") return <>{(data.find((doc) => doc._id === value)?.name as string | undefined) ?? ""}</>;
-  return <>{value?.name ?? ""}</>;
+  if (typeof value === "string") return <>{displayValue(data.find((doc) => doc._id === value)?.name)}</>;
+  return <>{displayValue(value?.name)}</>;
 }
 
 const fields: FieldConfig[] = [
@@ -119,7 +120,7 @@ export const salesTasksConfig: ResourceConfig<SalesTask> = {
       id: "remarks",
       header: "Remarks",
       value: (row) => row.remarks,
-      cell: (row) => <div className="max-w-[16rem] truncate" title={row.remarks}>{row.remarks}</div>,
+      cell: (row) => <div className="max-w-[16rem] truncate" title={row.remarks}>{displayValue(row.remarks)}</div>,
     },
   ],
   fields,

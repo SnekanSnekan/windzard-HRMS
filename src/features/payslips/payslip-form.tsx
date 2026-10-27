@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import type { FieldKind } from "@/fields/kinds";
+import { numberError } from "@/fields/number-rules";
 import { useResourceDoc, useResourceList } from "@/features/resources/use-resource";
 import { ReviewList, useStepper, type StepDef } from "@/ui/stepper";
 import { FormGrid, FormSection, StepperForm } from "@/ui/stepper-form";
@@ -95,6 +96,16 @@ const otherFields: Array<FieldDef & { editable?: boolean }> = [
 
 const allFields = [...basicFields, ...bankFields, ...otherFields];
 type Values = Record<string, string>;
+
+/*
+ * The typed amounts are checked with the shared number rule
+ * (src/fields/number-rules.ts) before they reach the totals or the API: the
+ * maths below is untouched, and a value loaded from the record and left alone
+ * always passes, so an old payslip storing "1,200" stays editable.
+ */
+/** The six boxes an admin types into; everything else is a read-only copy. */
+const EDITABLE = otherFields.filter((field) => field.editable).map((field) => field.name);
+
 type Amount = number | string | null | undefined;
 
 const asText = (value: unknown) => (value == null || typeof value === "object" ? "" : String(value));
@@ -153,6 +164,8 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
   );
 
   const [values, setValues] = useState<Values>(() => initialValues(record));
+  const [initial] = useState<Values>(() => initialValues(record));
+  const [amountErrors, setAmountErrors] = useState<Record<string, string>>({});
   const [payslipDate, setPayslipDate] = useState(() => toMonthInput(record?.payslipDateAndTime));
   const [selectedUser, setSelectedUser] = useState(() => refId(record?.user));
   const [totalEarnings, setTotalEarnings] = useState<Amount>(() => (record ? record.totalEarnings : 0));
@@ -196,6 +209,7 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
   const pickUser = (userId: string) => setSelectedUser(userId);
 
   const change = (name: string, value: string) => {
+    setAmountErrors((current) => (current[name] ? { ...current, [name]: "" } : current));
     const next = { ...values, [name]: value };
     setValues(next);
     const deductions = totalDeductionsOf(next);
@@ -212,14 +226,31 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
     return ok;
   };
 
+  /** The typed amounts, checked before they reach the totals or the API */
+  const checkAmounts = () => {
+    const found: Record<string, string> = {};
+    for (const name of EDITABLE) {
+      const message = numberError(values[name] ?? "", initial[name] ?? "");
+      if (message) found[name] = message;
+    }
+    setAmountErrors(found);
+    if (Object.keys(found).length > 0) {
+      toast.error("Please fix the highlighted fields");
+      return false;
+    }
+    return true;
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     // Enter or Next moves on; only the review step submits
     if (!stepper.isLast) {
       if (stepper.index === 0 && !checkEmployee()) return;
+      if (stepper.index === 2 && !checkAmounts()) return;
       return stepper.next();
     }
     if (!checkEmployee()) return stepper.go(0);
+    if (!checkAmounts()) return stepper.go(2);
     await onSubmit({
       ...values,
       ...(record ? { _id: record._id } : {}),
@@ -234,7 +265,7 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
   const renderField = (field: FieldDef & { editable?: boolean }) => {
     const id = `payslip-${field.name}`;
     return (
-      <FieldShell key={field.name} id={id} label={field.label} className="sm:col-span-6 lg:col-span-3">
+      <FieldShell key={field.name} id={id} label={field.label} error={amountErrors[field.name] || undefined} className="sm:col-span-6 lg:col-span-3">
         {field.choices ? (
           <Select id={id} value={values[field.name]} onValueChange={() => undefined} options={field.choices} placeholder="" disabled />
         ) : (
@@ -243,6 +274,7 @@ export function PayslipForm({ record, submitting, onSubmit, onCancel }: PayslipF
             kind={field.kind}
             value={values[field.name]}
             onValueChange={(value) => change(field.name, value)}
+            invalid={Boolean(amountErrors[field.name])}
             disabled={!field.editable}
           />
         )}

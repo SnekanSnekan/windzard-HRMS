@@ -69,6 +69,13 @@ export const messages = {
     userList: "Could not load users",
     userDelete: "Could not delete the user",
     deleteSelf: "You cannot delete your own account",
+    /*
+     * An employee withdrawing their own request after it has been decided.
+     * A new string, not a changed one: employees could not delete at all
+     * before, so no frozen wording is being altered. It is only ever returned
+     * for a row the caller owns (see resourceItemRoute's DELETE).
+     */
+    requestDecided: "This request has already been reviewed and can no longer be deleted",
     /* shared by the master-data routes (src/server/crud/resource-route.ts) */
     loadFailed: "Could not load the records",
     createFailed: "Could not create the record",

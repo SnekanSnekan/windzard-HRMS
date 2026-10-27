@@ -6,6 +6,7 @@
 import { format, isValid, parseISO } from "date-fns";
 
 import { cn } from "@/lib/cn";
+import { canDeleteRequest } from "@/features/resources/request-status";
 import { str, type FormValues, type ResourceConfig } from "@/features/resources/types";
 import type { Doc } from "@/features/resources/use-resource";
 
@@ -144,6 +145,18 @@ export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveReque
         ...(session.isAdmin ? { approvedBy: session.user._id } : {}),
       };
     },
-    can: (session) => ({ create: true, update: true, delete: session.isAdmin }),
+    /*
+     * An employee may now withdraw their own request, so the button is no
+     * longer admin-only — but it is per-row, because they may do it only while
+     * the request is still In Processing. canDeleteRow applies that; the server
+     * enforces the identical rule in resourceItemRoute's DELETE, so hiding the
+     * button is a convenience and not the control.
+     */
+    can: () => ({ create: true, update: true, delete: true }),
+    canDeleteRow: (row, session) =>
+      canDeleteRequest(
+        { ownerId: row.requestedBy, status: row.approvalStatus },
+        { userId: session.user._id, isAdmin: session.isAdmin }
+      ),
   };
 }

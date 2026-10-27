@@ -47,13 +47,34 @@ const str = (max = 500) => legacyNumber(z.string().trim().max(max).optional());
 /** Dates are stored as strings or Dates in mixed formats; they are kept as sent. */
 const dateish = legacyNumber(z.string().trim().max(64).optional());
 
+/*
+ * The required counterparts.
+ *
+ * Every field below was optional on the server while the form marked it with a
+ * red asterisk and refused to submit without it (§7: the browser is never the
+ * only check). `POST /api/leave-requests {}` created a request with no dates
+ * and no reason; the create forms could never produce one.
+ *
+ * Only POST is affected. `partialOf` in resource-route.ts drops the
+ * required-field check for PUT, so a partial update still updates the two
+ * fields it carries — the D-partial contract is unchanged.
+ */
+/** A required text field, named in its message like the master-data schemas. */
+const required = (label: string, max = 500) =>
+  legacyNumber(z.string({ error: `${label} is required` }).trim().min(1, `${label} is required`).max(max));
+/** A required date-ish field: kept as sent, but it has to be there. */
+const requiredDate = (label: string) => required(label, 64);
+/** A required reference: "" and null are "not set", which is not good enough. */
+const requiredRef = (label: string) =>
+  z.string({ error: `${label} is required` }).regex(/^[0-9a-fA-F]{24}$/, `${label} is required`);
+
 /* ---------- schemas ---------- */
 
 export const leaveRequestSchema = z.object({
   requestedBy: ref,
-  startDate: dateish,
-  endDate: dateish,
-  reason: str(1000),
+  startDate: requiredDate("Start date"),
+  endDate: requiredDate("End date"),
+  reason: required("Reason", 1000),
   approvalStatus: str(32),
   approvalRemarks: str(1000),
   approvedBy: ref,
@@ -84,8 +105,8 @@ export const payslipSchema = z.object({
 });
 
 export const employeeLetterSchema = z.object({
-  user: ref,
-  letterType: str(120),
+  user: requiredRef("User"),
+  letterType: required("Letter type", 120),
   signedBy: ref,
   relievedDate: dateish,
   /** printed as the monthly salary; blank falls back to the user's earnings */
@@ -94,9 +115,9 @@ export const employeeLetterSchema = z.object({
 });
 
 export const internshipSchema = z.object({
-  user: ref,
+  user: requiredRef("User"),
   workingFor: str(200),
-  internshipLetterType: str(120),
+  internshipLetterType: required("Letter type", 120),
   institutionName: str(200),
   registerNumber: str(64),
   completionDate: dateish,
@@ -112,9 +133,12 @@ export const salesTaskSchema = z.object({
   remarks: str(2000),
   files: z.array(z.string().trim().max(2048)).optional(),
   assignedBy: ref,
-  assignedTo: ref,
+  /* both carry the form's own messages, verbatim */
+  assignedTo: z
+    .string({ error: "Please select an task assigned to member!" })
+    .regex(/^[0-9a-fA-F]{24}$/, "Please select an task assigned to member!"),
   salesStatus: ref,
-  client: ref,
+  client: z.string({ error: "Client is required" }).regex(/^[0-9a-fA-F]{24}$/, "Client is required"),
 });
 
 /* ---------- route configs ---------- */
@@ -146,6 +170,8 @@ export const hrRecords = {
       employeeUpdate: true,
       /* an employee may withdraw their own request; the stored requestedBy decides */
       employeeDelete: true,
+      /* ...but only while it is undecided: approvalStatus is "yes"/"no" once reviewed */
+      employeeDeleteStatusField: "approvalStatus",
       // an employee must never approve their own leave (§8)
       adminFields: ["approvalStatus", "approvalRemarks", "approvedBy"],
     },
@@ -176,6 +202,8 @@ export const hrRecords = {
       employeeUpdate: true,
       /* an employee may withdraw their own request; the stored requestedBy decides */
       employeeDelete: true,
+      /* ...but only while it is undecided: status is "yes"/"no" once reviewed */
+      employeeDeleteStatusField: "status",
       adminFields: ["status", "approvedBy", "payslip"],
     },
     messages: {

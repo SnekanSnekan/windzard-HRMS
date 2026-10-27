@@ -88,7 +88,7 @@ export const sections: Section[] = [
       { name: "mobileNumber", label: "Mobile", kind: "phone", required: true, span: 3 },
       { name: "altMobileNumber", label: "Alternate Mobile", kind: "phone", span: 3 },
       // required on create only; on edit it is sent only when typed (see user-form.tsx)
-      { name: "password", label: "Password", kind: "password", required: true, span: 3 },
+      { name: "password", label: "Password", kind: "password", required: true, span: 3, hint: "At least 8 characters, with upper and lower case, a number and a symbol" },
       { name: "joinedDate", label: "Joined Date", kind: "date", required: true, span: 3 },
       { name: "relievedReason", label: "Relieved Reason", kind: "text", required: true, span: 3 },
       { name: "userCode", label: "Employee Code", kind: "code", required: true, span: 3 },

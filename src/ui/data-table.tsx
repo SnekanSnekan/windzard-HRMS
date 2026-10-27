@@ -23,6 +23,7 @@ import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Search } from "lucide-react";
 
 import { cn } from "@/lib/cn";
+import { displayValue } from "@/lib/display";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, PageSizeSelect } from "@/components/table/page-size-select";
 
 /*
@@ -109,6 +110,12 @@ export function DataTable<T>({
   const tableColumns = useMemo(
     () =>
       columns.map((column) =>
+        /*
+         * "" here, NOT the display placeholder. This accessor feeds sorting and
+         * the search box, where a dash would be a value of its own: typing "-"
+         * would match every empty cell, and empty rows would sort in among the
+         * real ones. The dash belongs to the cell, which is where it is applied.
+         */
         helper.accessor((row) => column.value?.(row as T) ?? "", {
           id: column.id,
           header: column.header,
@@ -257,7 +264,7 @@ export function DataTable<T>({
                     {serialNumber && <td className="border-t border-line px-4 py-3 text-muted">{firstIndex + index + 1}</td>}
                     {columns.map((column) => (
                       <td key={column.id} className={cn("border-t border-line px-4 py-3", column.className)}>
-                        {column.cell ? column.cell(original) : (column.value?.(original) ?? "")}
+                        {column.cell ? column.cell(original) : displayValue(column.value?.(original))}
                       </td>
                     ))}
                     {actions && (

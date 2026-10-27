@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Clock3, MoreHorizontal } from "lucide-react";
 
 import {
@@ -13,6 +13,8 @@ import {
   type PunchAction,
 } from "@/queries/dashboard";
 import { pauseState, punchAvailability, type PunchActionName } from "@/features/attendance/punch-state";
+import { serverNow } from "@/lib/server-clock";
+import { useDismissOnOutside } from "@/ui/use-dismiss";
 
 import { OfficeOutDrawer } from "./office-out-drawer";
 
@@ -45,14 +47,28 @@ const shortTime = new Intl.DateTimeFormat("en-IN", {
   minute: "2-digit",
 });
 
+/**
+ * The ticking clock behind every figure on this card.
+ *
+ * `serverNow()` rather than `new Date()`: the punch stamps are the server's,
+ * so the elapsed time has to be measured against the server's clock or a
+ * workstation that is a minute out shows a timer that is a minute wrong — or,
+ * while the stamp is still in the local future, one frozen at 00:00:00. The
+ * offset comes from the `Date` header of calls the app already makes
+ * (src/lib/server-clock.ts) and is the local clock until a sample lands, so
+ * first paint is never worse than before.
+ *
+ * Still null until mounted, so nothing time-dependent is rendered on the
+ * server and hydration cannot mismatch.
+ */
 function useNow() {
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
-    setNow(new Date());
+    setNow(serverNow());
 
     const id = setInterval(() => {
-      setNow(new Date());
+      setNow(serverNow());
     }, 1000);
 
     return () => clearInterval(id);
@@ -71,6 +87,15 @@ export function PunchCard({ userId }: { userId?: string }) {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  /*
+   * The punch list is a floating surface, so a tap anywhere else closes it.
+   * Both the trigger and the list count as inside: the button keeps doing its
+   * own toggling, instead of being dismissed and reopened in one gesture.
+   */
+  const menuRef = useRef<HTMLUListElement | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  useDismissOnOutside([menuRef, menuTriggerRef], menuOpen, () => setMenuOpen(false));
 
   const record = records.at(-1);
 
@@ -195,6 +220,7 @@ export function PunchCard({ userId }: { userId?: string }) {
           {record && (
             <button
               type="button"
+              ref={menuTriggerRef}
               aria-label="All punch actions"
               aria-expanded={menuOpen}
               onClick={() =>
@@ -223,7 +249,7 @@ export function PunchCard({ userId }: { userId?: string }) {
       )}
 
       {menuOpen && record && (
-        <ul className="absolute inset-x-2 top-full z-20 mt-1 rounded-xl bg-inverse p-1 text-[13px] shadow-xl ring-1 ring-white/10">
+        <ul ref={menuRef} className="absolute inset-x-2 top-full z-20 mt-1 rounded-xl bg-inverse p-1 text-[13px] shadow-xl ring-1 ring-white/10">
           {ACTIONS.map((step) => {
             const { allowed, reason } = availability[step.action];
             return (

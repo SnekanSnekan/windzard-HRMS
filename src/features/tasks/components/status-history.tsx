@@ -1,10 +1,27 @@
 "use client";
 
 import { formatDateTime } from "@/lib/dates";
+import { displayValue, EMPTY_DISPLAY } from "@/lib/display";
 import { useStatusHistory } from "../api";
 
 /** "Remarks" cell: first letter upper-case, the rest lower-case, "-" when empty (taskForm.js:650-656) */
-const capitalizeFirstLetter = (text?: string) => (text ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : "-");
+const capitalizeFirstLetter = (text?: string) =>
+  text?.trim() ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : EMPTY_DISPLAY;
+
+/**
+ * "Updated By" cell: name and user code, skipping whichever is missing.
+ *
+ * This used to be a template literal over two optional fields, so a history
+ * entry whose `updatedBy` had not been populated rendered the literal text
+ * "undefined (undefined)" — worse than the blank cell, because it looks like
+ * stored data.
+ */
+const updatedByLabel = (person?: { firstName?: string; userCode?: string } | null) => {
+  const name = person?.firstName?.trim();
+  const code = person?.userCode?.trim();
+  if (name && code) return `${name} (${code})`;
+  return displayValue(name ?? code);
+};
 
 /** The task's status changes (GET /api/tasks/tracker/{taskId}), newest first, under the edit form. */
 export function StatusHistory({ taskId }: { taskId: string }) {
@@ -30,10 +47,10 @@ export function StatusHistory({ taskId }: { taskId: string }) {
             {data.map((entry, index) => (
               <tr key={entry._id}>
                 <td className="border-t border-line px-3 py-2 text-muted">{index + 1}</td>
-                <td className="border-t border-line px-3 py-2">{entry.previousStatus}</td>
-                <td className="border-t border-line px-3 py-2">{entry.currentStatus}</td>
+                <td className="border-t border-line px-3 py-2">{displayValue(entry.previousStatus)}</td>
+                <td className="border-t border-line px-3 py-2">{displayValue(entry.currentStatus)}</td>
                 <td className="border-t border-line px-3 py-2">{capitalizeFirstLetter(entry.remarks)}</td>
-                <td className="border-t border-line px-3 py-2">{`${entry.updatedBy?.firstName} (${entry.updatedBy?.userCode})`}</td>
+                <td className="border-t border-line px-3 py-2">{updatedByLabel(entry.updatedBy)}</td>
                 <td className="border-t border-line px-3 py-2 whitespace-nowrap">{formatDateTime(entry.createdAt)}</td>
               </tr>
             ))}

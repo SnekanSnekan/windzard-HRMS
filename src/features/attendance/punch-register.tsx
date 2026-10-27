@@ -8,6 +8,7 @@ import { formatTime } from "@/lib/dates";
 import { Button } from "@/ui/button";
 import { OfficeOutDrawer } from "@/features/dashboard/components/office-out-drawer";
 import { formatDuration, workedMs } from "@/queries/dashboard";
+import { serverNow } from "@/lib/server-clock";
 import { PUNCH_REFUSALS, pauseState, punchAvailability } from "./punch-state";
 import type { Attendance, PunchField } from "./types";
 import { attendanceEndpoints, useAttendanceList, useAttendanceWrite, useClientIp } from "./use-attendance";
@@ -28,12 +29,20 @@ const punches: { field: PunchField; label: string; flag: keyof Attendance; dot: 
   { field: "officeOut", label: "Office Out", flag: "buttonDisabledOfficeOut", dot: "bg-[#f5222d]" },
 ];
 
-/** Live clock, rendered only after mount so it never causes a hydration mismatch */
+/**
+ * Live clock, rendered only after mount so it never causes a hydration
+ * mismatch.
+ *
+ * Server-aligned (src/lib/server-clock.ts) for the same reason the dashboard
+ * card is: the punch stamps come from the server, so a duration measured
+ * against the local clock is wrong by whatever that machine is out by. Using
+ * the one clock in both places is also what keeps the two displays agreeing.
+ */
 function useNow() {
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
-    setNow(new Date());
-    const id = setInterval(() => setNow(new Date()), 1000);
+    setNow(serverNow());
+    const id = setInterval(() => setNow(serverNow()), 1000);
     return () => clearInterval(id);
   }, []);
   return now;
@@ -91,7 +100,7 @@ function WorkedTime({ record, now }: { record: Attendance; now: Date | null }) {
 
   // before mount `now` is null, so nothing time-dependent is rendered on the server
   const value = closed
-    ? (record.totalWorkingHours ?? formatDuration(workedMs(span, new Date())))
+    ? (record.totalWorkingHours ?? formatDuration(workedMs(span, serverNow())))
     : now
       ? formatDuration(workedMs(span, now))
       : null;
@@ -248,7 +257,7 @@ export function PunchRegister({ userId }: { userId?: string }) {
           }}
           submitting={update.isPending}
           onConfirm={(extra) => {
-            const out = new Date();
+            const out = serverNow();
             update.mutate(
               {
                 _id: closing._id,

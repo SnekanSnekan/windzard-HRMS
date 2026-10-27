@@ -17,6 +17,7 @@ import { ADMIN_STATUSES, EMPLOYEE_STATUSES } from "@/features/tasks/constants";
 import type { Task } from "@/features/tasks/types";
 import { http } from "@/lib/http";
 import { cn } from "@/lib/utils";
+import { serverNow } from "@/lib/server-clock";
 import { formatDuration, useSessionUser, workedMs, type AttendanceRecord } from "@/queries/dashboard";
 import { Select, type SelectOption } from "@/ui/form-controls";
 
@@ -48,9 +49,15 @@ export function OfficeOutDrawer({ open, onClose, record, submitting, onConfirm }
   const { user, isAdmin } = useSessionUser();
   const queryClient = useQueryClient();
   // the Office Out time is taken when the drawer opens
-  const [outAt, setOutAt] = useState(() => new Date());
+  /*
+   * The Office Out instant, on the server clock — the same clock the card and
+   * the register measure with, so the hours this drawer previews match the
+   * figure the employee was just watching. The server stamps the real punch
+   * itself and recomputes the stored total, so this value is for display.
+   */
+  const [outAt, setOutAt] = useState(() => serverNow());
   useEffect(() => {
-    if (open) setOutAt(new Date());
+    if (open) setOutAt(serverNow());
   }, [open]);
 
   const tasksUrl = `/api/tasks/${user._id}?page=1&limit=50`;

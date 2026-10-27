@@ -150,7 +150,13 @@ export function fieldSchema(kind: FieldKind, required: boolean, requiredMessage 
   const rule = kinds[kind];
   let schema = z.string();
   if (required) schema = schema.trim().min(1, requiredMessage);
-  if (rule.maxLength) schema = schema.max(rule.maxLength);
+  /*
+   * The cap carries the kind's own message where it has one. Zod checks max
+   * before the refine, so an 11-digit phone number used to be reported as
+   * "Too big: expected string to have <=10 characters" rather than
+   * "Enter a 10-digit number" — the right field, in the wrong words.
+   */
+  if (rule.maxLength) schema = schema.max(rule.maxLength, rule.pattern?.message);
   if (!rule.pattern) return schema;
   const { regex, message } = rule.pattern;
   return schema.refine((value) => value === "" || regex.test(rule.normalise ? rule.normalise(value) : value), message);

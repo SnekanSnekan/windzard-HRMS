@@ -97,6 +97,16 @@ export type ResourceConfig<T extends Doc = Doc> = {
   selectRows?: (rows: T[], session: Session) => T[];
   /** which buttons this user gets (default: all) */
   can?: (session: Session) => { create?: boolean; update?: boolean; delete?: boolean };
+  /**
+   * Per-ROW delete permission, applied on top of `can().delete`.
+   *
+   * `can()` sees only the session, which is enough while a permission is purely
+   * role-based. The leave and payslip screens are not: an employee may delete
+   * their own request while it is In Processing and not after, so the answer
+   * differs row by row. Returning false hides that row's button; the server
+   * enforces the same rule regardless (src/server/crud/resource-route.ts).
+   */
+  canDeleteRow?: (row: T, session: Session) => boolean;
   /** extra per-row buttons, rendered before Edit/Delete */
   rowActions?: (row: T, session: Session) => ReactNode;
   /** extra header buttons, rendered before "Add …" */

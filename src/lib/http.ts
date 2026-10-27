@@ -1,5 +1,6 @@
 import { useSessionStore } from "@/features/session/session-store";
 import { isDemoActive } from "@/lib/demo";
+import { recordServerDate } from "@/lib/server-clock";
 import { toast } from "sonner";
 import { handleMockRequest } from "@/mocks/server";
 
@@ -37,11 +38,21 @@ function expireSession() {
 async function request<T>(method: Method, url: string, body?: unknown): Promise<Envelope<T>> {
   if (isDemoActive()) return handleMockRequest<T>(method, url, body);
 
+  /*
+   * The round trip is timed so the response's `Date` header can be turned into
+   * a server-clock offset (src/lib/server-clock.ts). Every API call feeds it,
+   * so the attendance timer is never at the mercy of the workstation clock —
+   * and nothing extra is requested to achieve it. Taken before and after the
+   * fetch only, never around `json()`, whose cost is local parsing.
+   */
+  const sentAt = Date.now();
   const response = await fetch(url, {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  recordServerDate(response.headers.get("date"), sentAt, Date.now(), response.headers.has("age"));
+
   const payload = (await response.json().catch(() => ({}))) as Partial<Envelope<T>>;
   if (response.status === 401) expireSession();
   if (!response.ok) {

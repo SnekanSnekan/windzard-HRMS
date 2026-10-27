@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 
@@ -118,6 +118,34 @@ export function useNavBadges(): Record<string, number> {
     tasks: myTasks.data ?? [],
     seen,
   });
+}
+
+/**
+ * Clears a section's badge the moment it is opened, before navigation lands.
+ *
+ * `useMarkSectionSeen` below reacts to `pathname`, which is correct but late:
+ * App Router has to fetch the route before the path changes, so the number sat
+ * on the icon for as long as that took and the tap looked ignored. Worse, a
+ * group with several links does not navigate at all on an icon press — it just
+ * opens the panel — so its badge stayed until a link inside was chosen.
+ *
+ * Pressing the icon IS opening the section, which is the event the marker is
+ * meant to record, so it is recorded there. The pathname effect stays as the
+ * backstop for arriving any other way: a typed URL, a bookmark, back/forward.
+ *
+ * Admins are exempt, as everywhere else: their counts are work still waiting,
+ * and a glance must not hide it.
+ */
+export function useMarkSeenOnOpen() {
+  const { isAdmin } = useSessionUser();
+  const markSeen = useSeenStore((state) => state.markSeen);
+
+  return useCallback(
+    (groupId: string) => {
+      if (!isAdmin) markSeen(groupId);
+    },
+    [isAdmin, markSeen]
+  );
 }
 
 /**

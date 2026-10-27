@@ -7,6 +7,7 @@ import { formatMonth } from "@/lib/dates";
 import { cn } from "@/lib/cn";
 import { ResourcePage } from "@/features/resources/resource-page";
 import { useSession } from "@/features/resources/use-session";
+import { canDeleteRequest } from "@/features/resources/request-status";
 import { str, type ResourceConfig, type Session } from "@/features/resources/types";
 import { Button } from "@/ui/button";
 import { compact, formatDayMonthYear, refId, toMonthInput } from "./format";
@@ -67,7 +68,16 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
      * that still use it.
      */
     server: true,
-    can: (session) => ({ create: true, update: true, delete: session.isAdmin }),
+    /*
+     * An employee may now withdraw their own request, so the button is no
+     * longer admin-only — but per-row, because they may do it only while the
+     * request is still In Processing. The server enforces the identical rule
+     * (src/server/crud/resource-route.ts), so this only hides a button that
+     * would be refused anyway.
+     */
+    can: () => ({ create: true, update: true, delete: true }),
+    canDeleteRow: (row, session) =>
+      canDeleteRequest({ ownerId: row.requestedBy, status: row.status }, { userId: session.user._id, isAdmin: session.isAdmin }),
     columns: [
       { id: "requestedBy", header: "Requested User", value: (row) => row.requestedBy?.email || "Nil", sortable: true },
       { id: "payslipPeriod", header: "Period", value: (row) => formatDayMonthYear(row.payslipPeriod) },

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { dateError } from "@/fields/date-rules";
 import { fieldSchema, normaliseValue } from "@/fields/kinds";
+import { passwordSchema } from "@/features/auth/schemas";
 import { FieldControl } from "@/features/resources/resource-form";
 import { ReviewValue } from "@/features/resources/review-value";
 import type { FieldConfig, FormValue } from "@/features/resources/types";
@@ -45,7 +46,7 @@ type FieldProps = {
 
 function Field({ field, id, value, error, required = field.required, onChange }: FieldProps) {
   return (
-    <FieldShell id={`field-${id}`} label={field.label} required={required} error={error} className={cn("col-span-1", spans[field.span ?? 12])}>
+    <FieldShell id={`field-${id}`} label={field.label} required={required} error={error} hint={field.hint} className={cn("col-span-1", spans[field.span ?? 12])}>
       {field.kind === "password" ? (
         // new-password: stops the browser auto-filling a saved login into the edit form (which would reset the password)
         <TextInput
@@ -153,6 +154,23 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
   const validate = () => {
     const found: Record<string, string> = {};
     for (const field of allFields) {
+      /*
+       * Password: the same strength rules the public sign-up and the
+       * change-password screen use. This form checked only that a character
+       * was there, so an admin could set "a" as an employee's password — the
+       * one account-creation path in the app without the rules. The API
+       * enforces the identical schema (src/features/users/schemas.ts).
+       *
+       * On edit a blank box still means "leave the password alone", so only a
+       * password that was actually typed is checked.
+       */
+      if (field.kind === "password") {
+        const typed = String(state.values[field.name] ?? "");
+        if (!typed && !isRequired(field)) continue;
+        const checked = passwordSchema.safeParse(typed);
+        if (!checked.success) found[field.name] = checked.error.issues[0]?.message ?? "Required";
+        continue;
+      }
       const result = fieldSchema(field.kind, isRequired(field), field.requiredMessage).safeParse(state.values[field.name]);
       if (!result.success) found[field.name] = result.error.issues[0]?.message ?? "Required";
       // Date of Birth and Joined Date are historical: past dates stay valid, only impossible ones are rejected

@@ -14,6 +14,7 @@
 
 import { Client, anonymous } from "../auth/lib/http.mjs";
 import { assertSafeForTiers } from "../auth/lib/preflight.mjs";
+import { assertStorageSafe } from "./lib/storage-preflight.mjs";
 import { FIXTURE_ACCOUNTS } from "../auth/cases.mjs";
 
 function arg(name, fallback) {
@@ -23,7 +24,29 @@ function arg(name, fallback) {
 
 const baseUrl = arg("base-url", "http://127.0.0.1:3100");
 const serverDb = arg("server-db", process.env.BASELINE_SERVER_MONGO_URL);
+
+/*
+ * Two guards, before any socket is opened.
+ *
+ * `assertSafeForTiers` protects the DATABASE; it says nothing about buckets,
+ * which is how live storage testing stayed blocked while this file looked
+ * guarded. `assertStorageSafe` is the storage half: a QA project stated
+ * independently of whatever `.env.local` holds, an explicit bucket allowlist
+ * and a unique key prefix. Both deny by default.
+ *
+ * Note what neither can prove from here: this harness never imports the
+ * storage service, so every object is written by the SERVER it talks to, from
+ * that server's own environment. A passing check in this process is a
+ * statement of intent, not proof about the other one. Start both sides through
+ * `tests/storage/lib/with-qa-env.mjs` so they inherit the same validated
+ * values, and treat the first bucket-existence assertion as the real evidence.
+ */
+const storageSafety = assertStorageSafe();
 assertSafeForTiers({ tiers: ["write", "lifecycle"], ...(serverDb ? { mongoUrl: serverDb } : {}) });
+console.log(
+  `storage preflight passed: project ${storageSafety.projectRef}, ` +
+    `buckets ${storageSafety.buckets.join(", ")}, prefix ${storageSafety.keyPrefix}`
+);
 
 const results = [];
 let ip = 0;

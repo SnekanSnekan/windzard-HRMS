@@ -86,3 +86,38 @@ export const MAX_UPLOAD_BYTES = Math.max(...Object.values(UPLOAD_LIMITS).map((li
 
 /** "25 MB" / "10 MB" — for a message a person reads. */
 export const formatMb = (bytes: number) => `${Math.round((bytes / MB) * 10) / 10} MB`;
+
+/**
+ * `accept` for a file input, so the picker offers the types the module takes.
+ *
+ * Extensions AND media types, like the careers page's RESUME_ACCEPT: a browser
+ * matches either, and some systems report an empty `type` for .doc.
+ */
+export const acceptForModule = (module: UploadModule) => {
+  const limits = UPLOAD_LIMITS[uploadKindFor(module)];
+  return [...limits.extensions.map((extension) => `.${extension}`), ...limits.mimeTypes].join(",");
+};
+
+/** The extension of a file name, lower-cased and without the dot. */
+const extensionOf = (name: string) => (name.includes(".") ? (name.split(".").pop() ?? "") : "").toLowerCase();
+
+/**
+ * Why a module will not take this file, or undefined.
+ *
+ * The server re-checks all three (src/server/storage/service.ts validateUpload,
+ * 413 and 415) and stays the authority. This only saves sending a file that is
+ * going to be refused, and names the reason while the person can still see
+ * which file they picked.
+ */
+export function uploadRejection(file: { name: string; type: string; size: number }, module: UploadModule): string | undefined {
+  const limits = UPLOAD_LIMITS[uploadKindFor(module)];
+  if (file.size > limits.maxBytes) return `${file.name} (${formatMb(file.size)}) — larger than the ${formatMb(limits.maxBytes)} limit`;
+  if (!limits.extensions.includes(extensionOf(file.name))) {
+    return `${file.name} — only ${limits.extensions.join(", ")} files are accepted`;
+  }
+  // an empty type is left to the server: some browsers report none for .doc
+  if (file.type && !limits.mimeTypes.includes(file.type)) {
+    return `${file.name} — ${file.type} files are not accepted`;
+  }
+  return undefined;
+}

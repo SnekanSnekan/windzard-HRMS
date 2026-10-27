@@ -3,6 +3,7 @@
  * byte-for-byte from the legacy pages (ICPR), including typos and double spaces.
  */
 import { formatDateTime } from "@/lib/dates";
+import { displayValue } from "@/lib/display";
 import { str, type ResourceConfig } from "@/features/resources/types";
 import type { Doc } from "@/features/resources/use-resource";
 
@@ -171,7 +172,7 @@ export const salesStatusConfig: ResourceConfig = {
       id: "name",
       header: "Status Name",
       value: (row) => row.name as string,
-      cell: (row) => (row.name as string | undefined)?.toUpperCase(),
+      cell: (row) => displayValue((row.name as string | undefined)?.toUpperCase()),
       sortable: true,
     },
     { id: "slug", header: "Slug", value: (row) => row.slug as string },

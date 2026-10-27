@@ -32,6 +32,26 @@ const name = (label: string, max = 120) =>
   legacyNumber(z.string({ error: `${label} is required` }).trim().min(1, `${label} is required`).max(max));
 const text = (max = 500) => legacyNumber(z.string().trim().max(max).optional());
 
+/*
+ * Formats the forms already enforce, now enforced here too (§7: the browser is
+ * never the only check). An optional field still accepts "" — that is how the
+ * form clears one — but a value that IS given has to be the right shape.
+ *
+ * These are the same rules as the FFR kinds the inputs use (src/fields/kinds),
+ * so a value the form would refuse is refused here and a value it accepts is
+ * accepted here. Deliberately NOT applied to the money and date fields: those
+ * hold legacy values in shapes the forms still accept unchanged.
+ */
+const formatted = (max: number, regex: RegExp, message: string) =>
+  legacyNumber(
+    z
+      .string()
+      .trim()
+      .max(max)
+      .refine((value) => value === "" || regex.test(value), message)
+      .optional()
+  );
+
 export const stateSchema = z.object({ name: name("State name") });
 
 export const citySchema = z.object({ name: name("City name"), state: refField });
@@ -39,7 +59,8 @@ export const citySchema = z.object({ name: name("City name"), state: refField })
 export const departmentSchema = z.object({
   name: name("Department name"),
   description: text(),
-  deptCode: legacyNumber(z.string().trim().max(32).optional()),
+  /* the form marks Dept Code required and refuses to submit without it */
+  deptCode: name("Dept Code", 32),
 });
 
 export const designationSchema = z.object({
@@ -86,9 +107,9 @@ export const clientSchema = z.object({
   clientIndustry: z.string().trim().max(120).optional(),
   address1: text(250),
   address2: text(250),
-  pincode: legacyNumber(z.string().trim().max(16).optional()),
-  mobile: legacyNumber(z.string().trim().max(20).optional()),
-  email: z.string().trim().max(254).optional(),
+  pincode: formatted(16, /^\d{6}$/, "Enter a 6-digit pincode"),
+  mobile: formatted(20, /^\d{10}$/, "Enter a 10-digit number"),
+  email: formatted(254, /^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Enter a valid email"),
   state: refField,
   city: refField,
 });
@@ -102,5 +123,6 @@ export const holidaySchema = z.object({
    * something the UI offers.
    */
   reason: text(250),
-  user: refField,
+  /* the form marks Created By required */
+  user: z.string({ error: "Created By is required" }).regex(/^[0-9a-fA-F]{24}$/, "Created By is required"),
 });

@@ -46,9 +46,18 @@ type Spec = {
   label: string;
   kind: FieldKind;
   span: Span;
-  /** red asterisk in the label */
-  star?: boolean;
-  /** native `required` (the only validation the legacy forms had) */
+  /**
+   * Enforced by `check()` below AND the red asterisk in the label — one flag,
+   * so the marker and the rule cannot contradict each other.
+   *
+   * There used to be a second flag, `star`, carried from the legacy form where
+   * antd's `Form.Item required` drew an asterisk whether or not a rule existed
+   * (the create form's `rules` were commented out). The two drifted apart in
+   * both directions: Candidate Name and Candidate Email were marked on Add and
+   * let an empty box through, while "Enter Age" and "Interview Date" blocked
+   * Next showing no marker at all. The decorative asterisks are gone and the
+   * fields that were really enforced keep their rule unchanged.
+   */
   required?: boolean;
   options?: SelectOption[];
   placeholder?: string;
@@ -137,61 +146,67 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
   };
 
   /* ---------- field specs, per mode (E = taskForm.js, C = taskFormEmployee.js) ---------- */
-  const ctc = { span: 4 as const, kind: "select" as const, placeholder: "Select a Source", star: edit };
-  const sub = { star: edit, required: edit };
+  const ctc = { span: 4 as const, kind: "select" as const, placeholder: "Select a Source" };
+  const sub = { required: edit };
   const specs = {
     manualTask: { name: "manualTask", label: "Task ", kind: "notes", span: 12, rows: 15, placeholder: "Enter a description" },
-    candidateName: { name: "candidateName", label: "Candidate Name", kind: "name", span: 4, star: true, required: edit },
-    candidatePhone: { name: "candidatePhone", label: "Candidate Phone", kind: "phone", span: 4, star: true, required: true },
+    /*
+     * Name and email carry a red asterisk in BOTH modes but were only enforced
+     * on edit, so Add Task showed a required marker and then let Next through
+     * on an empty box. The asymmetry came from the legacy port, not from a
+     * rule: antd's `Form.Item required` draws the asterisk on its own and the
+     * create form's `rules` were commented out, while the edit form's inputs
+     * carried a native `required`. You could create a task with no candidate
+     * name and then never edit it without one.
+     */
+    candidateName: { name: "candidateName", label: "Candidate Name", kind: "name", span: 4, required: true },
+    candidatePhone: { name: "candidatePhone", label: "Candidate Phone", kind: "phone", span: 4, required: true },
     candidateAlternatePhone: { name: "candidateAlternatePhone", label: "Candidate Alternative Number", kind: "phone", span: 4 },
-    candidateEmail: { name: "candidateEmail", label: "Candidate Email", kind: "email", span: 4, star: true, required: edit },
-    dob: { name: "dob", label: "Candidate DOB", kind: "date", span: 4, star: !edit, required: !edit },
+    candidateEmail: { name: "candidateEmail", label: "Candidate Email", kind: "email", span: 4, required: true },
+    dob: { name: "dob", label: "Candidate DOB", kind: "date", span: 4, required: !edit },
     experienceIn: {
       name: "experienceIn",
       label: edit ? "Experienced In / interested In " : "Experience In",
       kind: "select",
       span: 3,
-      star: edit,
       options: options.experiences,
       placeholder: "Select Your Experience",
     },
-    candidateLocation: { name: "candidateLocation", label: "Candidate Location", kind: "select", span: 3, star: edit, options: options.cityNames, placeholder: "Select a City" },
+    candidateLocation: { name: "candidateLocation", label: "Candidate Location", kind: "select", span: 3, options: options.cityNames, placeholder: "Select a City" },
     totalYearsOfExp: {
       name: "totalYearsOfExp",
       label: edit ? "Total Years Of Experience" : "Total Years OF Experience",
       kind: "select",
       span: 3,
-      star: edit,
       options: TOTAL_YEARS,
       placeholder: "Select a Source",
     },
-    sourcedFrom: { name: "sourcedFrom", label: "Sourced From", kind: "select", span: 3, star: edit, options: edit ? EDIT_SOURCES : CREATE_SOURCES, placeholder: "Select a Source" },
+    sourcedFrom: { name: "sourcedFrom", label: "Sourced From", kind: "select", span: 3, options: edit ? EDIT_SOURCES : CREATE_SOURCES, placeholder: "Select a Source" },
     sourcedFromOthers: { name: "sourcedFromOthers", label: "Other Sources", kind: "text", span: 3, required: edit },
     currentCtc: { ...ctc, name: "currentCtc", label: "Current CTC", options: ctcChoices("Nil", "30 Lakhs Plus") },
     expectedCtc: { ...ctc, name: "expectedCtc", label: "Expected CTC", options: ctcChoices("Nil", "30 Lakhs PLUS") },
-    workingStatus: { name: "workingStatus", label: "Working Status", kind: "select", span: 4, star: edit, options: WORKING_STATUS, placeholder: "" },
+    workingStatus: { name: "workingStatus", label: "Working Status", kind: "select", span: 4, options: WORKING_STATUS, placeholder: "" },
     CurrentOrganisation: {
       name: "CurrentOrganisation",
       label: edit ? "Current Organisation / Last Organisation" : "Current Organisation",
       kind: "text",
       span: 4,
-      star: edit,
       required: edit,
     },
-    client: { name: "client", label: "Select Client", kind: "select", span: 4, star: edit, options: options.clients, placeholder: "Select a client name" },
-    assignedTo: { name: "assignedTo", label: "Assigned To", kind: "select", span: 4, star: true, options: options.users, placeholder: "Select a Assigned To" },
-    taskStatus: { name: "taskStatus", label: isAdmin ? "Admin Status " : "Status", kind: "select", span: 12, star: edit, options: options.statuses, placeholder: "Select a Task Status" },
+    client: { name: "client", label: "Select Client", kind: "select", span: 4, options: options.clients, placeholder: "Select a client name" },
+    assignedTo: { name: "assignedTo", label: "Assigned To", kind: "select", span: 4, options: options.users, placeholder: "Select a Assigned To" },
+    taskStatus: { name: "taskStatus", label: isAdmin ? "Admin Status " : "Status", kind: "select", span: 12, options: options.statuses, placeholder: "Select a Task Status" },
     // status sub-forms
-    statusFollowUpDate: { name: "statusFollowUpDate", label: "Followup Date", kind: "date", span: 4, star: true, required: true, dateRule: { notPast: true } },
+    statusFollowUpDate: { name: "statusFollowUpDate", label: "Followup Date", kind: "date", span: 4, required: true, dateRule: { notPast: true } },
     statusecondFollowUpDate: { name: "statusecondFollowUpDate", label: "2nd Followup Date", kind: "date", span: 4, dateRule: { notPast: true, after: "statusFollowUpDate", afterLabel: "the first follow-up" } },
     statusLastFollowUpDate: { name: "statusLastFollowUpDate", label: "Final Followup Date", kind: "date", span: 4, dateRule: { notPast: true, after: "statusecondFollowUpDate", afterLabel: "the 2nd follow-up" } },
     highCurrentCtc: { ...ctc, name: "currentCtc", label: "CURRENT CTC", span: 3, options: ctcChoices("Select One", "30 Lakhs PLUS") },
     highExpectedCtc: { ...ctc, name: "expectedCtc", label: "Expected CTC ", span: 3, options: ctcChoices("Select One", "30 Lakhs Plus") },
-    statusCity: { name: "statusCity", label: "Select City ", kind: "select", span: 3, star: edit, options: options.cityIds, placeholder: "Select a City" },
-    statusState: { name: "statusState", label: "Select State ", kind: "select", span: 3, star: edit, options: options.stateIds, placeholder: "Select a State" },
-    statusExceededAge: { name: "statusExceededAge", label: "Enter Age ", kind: "integer", span: 4, star: edit, required: true },
-    statusInterviewLocation: { name: "statusInterviewLocation", label: "Interview Location", kind: "select", span: 4, star: edit, options: options.cityNames, placeholder: "Select a City" },
-    statusInterviewDate: { name: "statusInterviewDate", label: "Interview Date", kind: "date", span: 4, star: edit, required: true, dateRule: { notPast: true } },
+    statusCity: { name: "statusCity", label: "Select City ", kind: "select", span: 3, options: options.cityIds, placeholder: "Select a City" },
+    statusState: { name: "statusState", label: "Select State ", kind: "select", span: 3, options: options.stateIds, placeholder: "Select a State" },
+    statusExceededAge: { name: "statusExceededAge", label: "Enter Age ", kind: "integer", span: 4, required: true },
+    statusInterviewLocation: { name: "statusInterviewLocation", label: "Interview Location", kind: "select", span: 4, options: options.cityNames, placeholder: "Select a City" },
+    statusInterviewDate: { name: "statusInterviewDate", label: "Interview Date", kind: "date", span: 4, required: true, dateRule: { notPast: true } },
     statusInterviewBranch: { name: "statusInterviewBranch", label: "Interview Branch", kind: "text", span: 4, ...sub },
     statusCompanyFor: { name: "statusCompanyFor", label: "Company", kind: "text", span: 4, ...sub },
     statusCibilScore: { name: "statusCibilScore", label: "Cibil Score", kind: "integer", span: 4, ...sub },
@@ -199,8 +214,8 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
     differentCompany: { name: "scheduledForDiffCompany", label: "Select Company", kind: "select", span: 4, options: options.clientsNoNil, placeholder: "Select a Company Name" },
     statusExpectedCtc: { ...ctc, name: "statusExpectedCtc", label: "Expected CTC", options: ctcChoices("Nil", "30 Lakhs Plus") },
     statusJoinedOrganisation: { name: "statusJoinedOrganisation", label: "Employee Code", kind: "code", span: 4, ...sub },
-    joinedClient: { name: "scheduledForDiffCompany", label: "Select Client", kind: "select", span: 3, star: edit, options: options.clients, placeholder: "Select a Company" },
-    remarks: { name: "remarks", label: "Remarks", kind: "notes", span: 12, star: edit, rows: 3, placeholder: "Input your Description Here" },
+    joinedClient: { name: "scheduledForDiffCompany", label: "Select Client", kind: "select", span: 3, options: options.clients, placeholder: "Select a Company" },
+    remarks: { name: "remarks", label: "Remarks", kind: "notes", span: 12, rows: 3, placeholder: "Input your Description Here" },
   } satisfies Record<string, Spec>;
 
   /* ---------- the visible fields, in the legacy order ---------- */
@@ -380,7 +395,7 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
       );
     }
     return (
-      <FieldShell key={id} id={id} label={spec.label} required={spec.star} error={errors[spec.name] || liveDate} className={cn("sm:col-span-12", spans[spec.span])}>
+      <FieldShell key={id} id={id} label={spec.label} required={spec.required} error={errors[spec.name] || liveDate} className={cn("sm:col-span-12", spans[spec.span])}>
         {input}
       </FieldShell>
     );
