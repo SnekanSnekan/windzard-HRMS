@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 
 import { DEFAULT_PAGE_SIZE } from "@/components/table/page-sizes";
+import { NAV_BADGE_KEY, feedsBadges } from "@/features/notifications/badge-queries";
 import { listSearchParams } from "./list-query";
 import { http } from "@/lib/http";
 import { notify } from "@/lib/toast";
@@ -69,10 +70,28 @@ export function useResourcePage<T extends Doc = Doc>(endpoint: string, enabled =
  */
 export function useResourceMutations(endpoint: string, listEndpoint = endpoint) {
   const queryClient = useQueryClient();
+  /*
+   * The sidebar badge is refetched here too, when this endpoint is one it
+   * counts.
+   *
+   * The badge keeps its own query key on purpose — its requests are projected
+   * down to two columns and must never be served to a screen that needs whole
+   * records — which also meant no write ever marked it stale. A new request
+   * therefore sat invisible until the two-minute poll came round, or until the
+   * tab was refocused, which is why it looked as though a reload were needed.
+   *
+   * Invalidating is not sharing: the keys stay separate, the badge simply asks
+   * again. It costs one small request at the moment of a write, so nothing is
+   * added to the steady state — unlike polling faster, which would.
+   *
+   * Scoped with `feedsBadges` so renaming a Designation does not trigger it.
+   */
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: resourceKey(endpoint) }),
       listEndpoint !== endpoint && queryClient.invalidateQueries({ queryKey: resourceKey(listEndpoint) }),
+      (feedsBadges(endpoint) || feedsBadges(listEndpoint)) &&
+        queryClient.invalidateQueries({ queryKey: NAV_BADGE_KEY }),
     ]);
   const handlers = {
     onSuccess: (response: { message?: string }) => {

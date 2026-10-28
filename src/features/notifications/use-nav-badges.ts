@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { http } from "@/lib/http";
 import { useSessionUser } from "@/queries/dashboard";
 import { computeBadges, sectionForPath, useSeenStore } from "./seen-store";
+import { NAV_BADGE_KEY, leaveBadgeUrl, payslipBadgeUrl, tasksBadgeUrl } from "./badge-queries";
 
 /*
  * Counts for the sidebar badges.
@@ -32,16 +33,21 @@ export { BADGE_GROUPS } from "./seen-store";
 
 type Row = { _id: string; updatedAt?: string | null; approvalStatus?: string | null; status?: string | null };
 
-/**
- * How many of an employee's most recent tasks the badge looks at.
- *
- * The display caps at "9+", so a window is enough to answer "is there something
- * new". Kept small because `/api/tasks/{userId}` has no field projection and
- * returns populated documents — this is the heaviest of the three queries.
+/*
+ * How many rows each badge request reads, and the URLs themselves, live in
+ * ./badge-queries.ts — `/api/tasks/{userId}` now takes `?fields=` too, so this
+ * is no longer the heaviest of the three by a wide margin.
  */
-const TASK_WINDOW = 10;
 
-/** Polled this often. Window focus refetches too, which is what people notice. */
+/**
+ * Polled this often, and deliberately left as it was.
+ *
+ * Shortening it, or setting `refetchIntervalInBackground`, is what would add
+ * steady-state load: three requests per interval per open tab, forever,
+ * including tabs nobody is looking at. Freshness comes instead from the two
+ * things that cost nothing — a refetch when the tab regains focus, and
+ * `invalidateQueries(NAV_BADGE_KEY)` on the writes that feed these counts.
+ */
 const BADGE_POLL_MS = 120_000;
 
 /*
@@ -52,13 +58,20 @@ const BADGE_POLL_MS = 120_000;
  * instead of whole request documents — an admin's queue was pulling every
  * leave and payslip request in full, unpaged, on every page of the app.
  *
- * Counting still happens on the client, deliberately: neither resource exposes
- * a status filter, and the only alternative was `?q=inprocessing`, a regex over
- * `reason`/`remarks` as well as the status column. That would have been cheaper
- * and sometimes WRONG, and an admin's pending count has to be exact.
+ * Counting still happens on the client, because "changed since you last
+ * looked" is a per-row comparison against a marker this browser holds. What
+ * the SERVER now does is narrow the rows first: the two collections take a
+ * `status=` filter (hr-records.ts), so an admin is sent what is waiting and an
+ * employee what has been decided, twenty rows of two columns at a time. Before
+ * that these URLs carried no page or limit, and the list route returns every
+ * row when given neither — the whole collection, every two minutes, in every
+ * open tab.
+ *
+ * The earlier idea of `?q=inprocessing` was rejected and still is: `q` is a
+ * regular expression over `reason` and `remarks` as well as the status column,
+ * so it would sometimes match more than it should, and an admin's pending
+ * count has to be exact.
  */
-const LEAVE_BADGE_URL = "/api/leave-requests?fields=approvalStatus,updatedAt";
-const PAYSLIP_BADGE_URL = "/api/payslip-requests?fields=status,updatedAt";
 
 const list = async (url: string) => (await http.get<Row[]>(url)).data ?? [];
 
@@ -80,16 +93,16 @@ export function useNavBadges(): Record<string, number> {
   const seen = useSeenStore((state) => state.seen);
 
   const leave = useQuery({
-    queryKey: ["nav-badge", "leave-requests", userId],
-    queryFn: () => list(LEAVE_BADGE_URL),
+    queryKey: [...NAV_BADGE_KEY, "leave-requests", userId, isAdmin],
+    queryFn: () => list(leaveBadgeUrl(isAdmin)),
     enabled,
     refetchInterval: BADGE_POLL_MS,
     refetchOnWindowFocus: true,
   });
 
   const payslip = useQuery({
-    queryKey: ["nav-badge", "payslip-requests", userId],
-    queryFn: () => list(PAYSLIP_BADGE_URL),
+    queryKey: [...NAV_BADGE_KEY, "payslip-requests", userId, isAdmin],
+    queryFn: () => list(payslipBadgeUrl(isAdmin)),
     enabled,
     refetchInterval: BADGE_POLL_MS,
     refetchOnWindowFocus: true,
@@ -105,8 +118,8 @@ export function useNavBadges(): Record<string, number> {
    * because a pending task is still pending after you have read it.
    */
   const myTasks = useQuery({
-    queryKey: ["nav-badge", "tasks", userId],
-    queryFn: () => list(`/api/tasks/${userId}?page=1&limit=${TASK_WINDOW}`),
+    queryKey: [...NAV_BADGE_KEY, "tasks", userId],
+    queryFn: () => list(tasksBadgeUrl(userId)),
     enabled: enabled && !isAdmin,
     refetchInterval: BADGE_POLL_MS,
     refetchOnWindowFocus: true,

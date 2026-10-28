@@ -3,6 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, isValid, parseISO } from "date-fns";
 
+import { NAV_BADGE_KEY } from "@/features/notifications/badge-queries";
 import { http } from "@/lib/http";
 import { notify } from "@/lib/toast";
 import type { Session } from "@/features/resources/types";
@@ -76,14 +77,24 @@ export function useStatusHistory(taskId: string | undefined) {
   });
 }
 
-/** Every task write: shows the server's message (or the legacy fixed text) and refetches the lists. */
+/**
+ * Every task write: shows the server's message (or the legacy fixed text) and
+ * refetches the lists — and the sidebar badge, which counts an employee's
+ * recently changed tasks off its own query key and so was never marked stale by
+ * a write. A task assigned now shows on the icon now, rather than at the next
+ * two-minute poll. One small projected request per write; nothing is added to
+ * the steady state.
+ */
 export function useTaskMutation<TInput>(request: (input: TInput) => Promise<{ message?: string }>, successText?: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: request,
     onSuccess: (response) => {
       notify.success(successText ?? response.message);
-      return queryClient.invalidateQueries({ queryKey: tasksKey });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: tasksKey }),
+        queryClient.invalidateQueries({ queryKey: NAV_BADGE_KEY }),
+      ]);
     },
     onError: notify.error,
   });

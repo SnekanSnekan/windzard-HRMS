@@ -212,6 +212,39 @@ export const salesTaskSchema = z.object({
 
 /* ---------- route configs ---------- */
 
+/**
+ * `?status=inprocessing` / `?status=yes,no` on the two request collections.
+ *
+ * Added for the sidebar badges, which need a count of what is waiting (admin)
+ * or of what has been decided (employee) and previously had to fetch the whole
+ * collection to work it out — the list route returns every row when no page or
+ * limit is given. With this the badge asks for twenty rows of two columns
+ * instead, and stays that size however large the collection grows.
+ *
+ * An allow-list, not free text: the value is matched against the statuses the
+ * two models actually use, so nothing a caller sends reaches the query. That
+ * also keeps the count EXACT, which the earlier idea of `?q=inprocessing`
+ * could not — `q` is a regular expression over `reason` and `remarks` as well
+ * as the status column, so it would sometimes match more than it should.
+ *
+ * Unknown or absent values add no condition at all, leaving every existing
+ * caller — the tables, the option pickers — exactly as it was.
+ */
+const STATUS_VALUES = new Set(["inprocessing", "yes", "no"]);
+
+function statusFilter(field: string) {
+  return (searchParams: URLSearchParams): Record<string, unknown> => {
+    const raw = searchParams.get("status");
+    if (!raw) return {};
+    const wanted = raw
+      .split(",")
+      .map((value) => value.trim().toLowerCase())
+      .filter((value) => STATUS_VALUES.has(value));
+    if (wanted.length === 0) return {};
+    return { [field]: wanted.length === 1 ? wanted[0] : { $in: wanted } };
+  };
+}
+
 const REQUESTED_BY = "firstName lastName email";
 const PAYSLIP_USER =
   "firstName lastName email  mobileNumber userCode designation workLocation shift workingShift panNumber pfNumber bankName accountNumber ";
@@ -232,7 +265,8 @@ export const hrRecords = {
       ["approvedBy", REQUESTED_BY],
     ],
     searchFields: ["reason", "approvalStatus", "approvalRemarks"],
-    sortFields: { startDate: "startDate", endDate: "endDate", approvalStatus: "approvalStatus" },
+    sortFields: { startDate: "startDate", endDate: "endDate", approvalStatus: "approvalStatus", updatedAt: "updatedAt" },
+    filters: statusFilter("approvalStatus"),
     owner: {
       field: "requestedBy",
       employeeCreate: true,
@@ -264,7 +298,8 @@ export const hrRecords = {
       ["payslip"],
     ],
     searchFields: ["status", "remarks"],
-    sortFields: { payslipPeriod: "payslipPeriod", status: "status" },
+    sortFields: { payslipPeriod: "payslipPeriod", status: "status", updatedAt: "updatedAt" },
+    filters: statusFilter("status"),
     owner: {
       field: "requestedBy",
       employeeCreate: true,

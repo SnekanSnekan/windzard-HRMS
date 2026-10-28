@@ -222,7 +222,12 @@ export function DataTable<T>({
         <table data-wz className="w-full min-w-[40rem] border-separate border-spacing-0 text-left text-[13px]">
           <thead className="sticky top-0 z-20 bg-well text-xs text-muted">
             <tr>
-              {serialNumber && <th className="w-16 px-4 py-3 font-medium">S.No</th>}
+              {/* Pinned left, the mirror of the Action column below: the row
+                  number is how a person keeps their place while the columns
+                  scroll, so it is the one thing that must not scroll away. */}
+              {serialNumber && (
+                <th className="sticky left-0 z-10 w-16 bg-well px-4 py-3 font-medium">S.No</th>
+              )}
               {headerGroup.headers.map((header, index) => {
                 const column = columns[index];
                 const sorted = header.column.getIsSorted();
@@ -272,7 +277,11 @@ export function DataTable<T>({
                 const original = row.original as T;
                 return (
                   <tr key={rowKey(original)} className="group hover:bg-canvas">
-                    {serialNumber && <td className="border-t border-line px-4 py-3 text-muted">{firstIndex + index + 1}</td>}
+                    {serialNumber && (
+                      <td className="sticky left-0 z-10 border-t border-line bg-surface px-4 py-3 text-muted group-hover:bg-canvas">
+                        {firstIndex + index + 1}
+                      </td>
+                    )}
                     {columns.map((column) => (
                       <td key={column.id} className={cn("border-t border-line px-4 py-3", column.className)}>
                         {column.cell ? column.cell(original) : displayValue(column.value?.(original))}

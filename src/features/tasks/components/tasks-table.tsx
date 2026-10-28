@@ -265,7 +265,7 @@ export function TasksTable({
               corner cell pins in both directions. */}
           <thead className="sticky top-0 z-20 bg-well text-xs text-muted">
             <tr>
-              <th className="sticky left-0 z-10 w-10 bg-well px-3 py-3">
+              <th className="sticky left-0 z-10 w-11 bg-well px-3 py-3">
                 <Checkbox
   aria-label="Select all rows on this page"
   checked={allSelected}
@@ -275,7 +275,21 @@ export function TasksTable({
   }
 />
               </th>
-              <th className="px-3 py-3 font-medium">No</th>
+              {/*
+                 Pinned just past the checkbox column above, so the row number
+                 stays beside it instead of scrolling away.
+
+                 left-11 is that column's real width, not a guess: the Checkbox
+                 is size-5 (20px) and the cell adds px-3 either side (24px), so
+                 the column is 44px = 2.75rem. `table-layout: auto` treats a
+                 declared width as a MINIMUM, so the w-10 it used to carry was
+                 widened to 44px anyway and an offset of left-10 would have sat
+                 4px short — the No column would have painted over the edge of
+                 the checkbox. Both cells now declare w-11, so the stated width
+                 and the real one agree. Change the padding or the checkbox
+                 size and this offset must change with them.
+              */}
+              <th className="sticky left-11 z-10 bg-well px-3 py-3 font-medium">No</th>
               {headers.map((header, index) => {
                 const column = COLUMNS[index];
                 const sorted = header.column.getIsSorted();
@@ -316,14 +330,21 @@ export function TasksTable({
                 const selected = row.getIsSelected();
                 return (
                   <tr key={row.id} className={cn("group", selected ? "bg-brand-50" : "hover:bg-canvas")}>
-                    <td className={cn("sticky left-0 z-10 border-t border-line px-3 py-2", selected ? "bg-brand-50" : "bg-surface group-hover:bg-canvas")}>
+                    <td className={cn("sticky left-0 z-10 w-11 border-t border-line px-3 py-2", selected ? "bg-brand-50" : "bg-surface group-hover:bg-canvas")}>
                       <Checkbox
   aria-label={`Select ${task.candidateName ?? "task"}`}
   checked={selected}
   onChange={row.getToggleSelectedHandler()}
 />
                     </td>
-                    <td className="border-t border-line px-3 py-2 text-muted">{(page - 1) * pageSize + index + 1}</td>
+                    <td
+                      className={cn(
+                        "sticky left-11 z-10 border-t border-line px-3 py-2 text-muted",
+                        selected ? "bg-brand-50" : "bg-surface group-hover:bg-canvas"
+                      )}
+                    >
+                      {(page - 1) * pageSize + index + 1}
+                    </td>
                     {COLUMNS.map((column) => (
                       <td key={column.id} className={cn("whitespace-nowrap border-t border-line px-3 py-2", column.className)}>
                         {column.cell(task)}

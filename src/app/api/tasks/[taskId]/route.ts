@@ -9,6 +9,7 @@ import Experience from "@/models/Experience";
 import { HttpError, isAdminType, requireAdmin, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import { isObjectId } from "@/server/http/object-id";
+import { projection } from "@/server/crud/resource-route";
 import { TASK_POPULATE, buildTaskQuery, taskPaging } from "@/server/services/tasks";
 
 /*
@@ -43,8 +44,24 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/tasks/[t
     const { page, limit, skip } = taskPaging(searchParams);
     const query = await buildTaskQuery(searchParams, session, { assignedTo: taskId });
 
+    /*
+     * `?fields=` — a projection, as the shared CRUD routes already accept.
+     *
+     * Added for the sidebar badge, which reads this route to answer "has
+     * anything of mine changed" and needs one timestamp per task. Without it
+     * the only shape on offer was ten whole documents with four populated
+     * references, five round trips in all, every two minutes per open tab.
+     *
+     * The populates are skipped when a projection is asked for: the referenced
+     * ids are not selected, so there is nothing to resolve, and running them
+     * would be four queries that return nothing. The table's own requests send
+     * no `fields`, so they are untouched.
+     */
+    const fields = projection(searchParams.get("fields"));
+
     let find = Task.find(query);
-    for (const spec of TASK_POPULATE) find = find.populate(spec);
+    if (fields) find = find.select(fields);
+    else for (const spec of TASK_POPULATE) find = find.populate(spec);
 
     const [tasks, totalTasks] = await Promise.all([
       find.sort({ createdAt: -1 }).skip(skip).limit(limit).exec(),
