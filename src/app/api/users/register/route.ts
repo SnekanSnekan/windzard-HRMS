@@ -5,6 +5,7 @@ import type { NextRequest } from "next/server";
 import bcrypt from "bcryptjs";
 import { emailMatchFilter } from "@/server/auth/email";
 import { forgetAccountFreshness, isAdminType, readSession } from "@/server/auth/session";
+import { generateUserCode } from "@/features/users/user-code";
 import { messages } from "@/server/http/messages";
 import { StorageError, verifyPayloadKeys } from "@/server/storage/service";
 import type { StorageModule } from "@/server/storage/paths";
@@ -15,6 +16,21 @@ import { userWriteSchema } from "@/features/users/schemas";
 const SELF_FIELDS = ["firstName", "lastName", "email", "mobileNumber", "address"];
 
 const isDuplicate = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
+
+/**
+ * Which unique field a duplicate-key error was about.
+ *
+ * `User` is unique on userCode, email, workEmail and mobileNumber, and all
+ * four reported "User already exists" — right for an email, misleading for the
+ * other three. Only the employee code is split out, because that is the one
+ * the form can now clash on (see the userCode note below); the rest keep the
+ * recorded message.
+ */
+const duplicateKey = (error: unknown): string =>
+  Object.keys((error as { keyPattern?: Record<string, unknown> } | null)?.keyPattern ?? {})[0] ?? "";
+
+const duplicateMessage = (error: unknown) =>
+  duplicateKey(error) === "userCode" ? messages.auth.userCodeExists : messages.auth.userExists;
 
 /**
  * Confirms every storage key in a user write, or returns the response to send.
@@ -138,13 +154,29 @@ export async function POST(request: NextRequest) {
     if (keyError) return keyError;
 
     data.password = await bcrypt.hash(data.password, 10);
-    // §4b: crypto.randomUUID() replaces the uuid package
-    data.userCode = crypto.randomUUID().replace(/-/g, "").substring(0, 7);
+    /*
+     * The Employee Code the form collected, or a generated one when it is
+     * blank.
+     *
+     * This used to be an unconditional overwrite — and so did the legacy route
+     * (`reqBody.userCode = usercode`, from uuidv4) — which made the form's
+     * "Employee Code" box decorative: whatever an admin typed was discarded on
+     * create. The EDIT path has always kept what is typed, so the system
+     * already treats the code as the admin's to choose; create was the one
+     * place that did not.
+     *
+     * The generated fallback stays, so leaving the box empty still produces a
+     * code and the field does not need to become mandatory.
+     *
+     * §4b: crypto.randomUUID() replaces the uuid package.
+     */
+    const typedCode = typeof data.userCode === "string" ? data.userCode.trim() : "";
+    data.userCode = typedCode || generateUserCode();
     await User.create(data);
 
     return NextResponse.json({ message: byAdmin ? messages.auth.registerOk : messages.auth.registerPending });
   } catch (error) {
-    if (isDuplicate(error)) return NextResponse.json({ message: messages.auth.userExists }, { status: 400 });
+    if (isDuplicate(error)) return NextResponse.json({ message: duplicateMessage(error) }, { status: 400 });
     console.error("register failed:", error);
     return NextResponse.json({ message: messages.errors.register }, { status: 500 });
   }

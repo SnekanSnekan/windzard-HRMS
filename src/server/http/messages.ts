@@ -21,6 +21,13 @@ export const messages = {
     /* self sign-up: the account exists but an admin has to activate it before it can log in */
     registerPending: "Account created. An admin will activate it before you can sign in.",
     userExists: "User already exists",
+    /*
+     * A NEW case, so no recording is being changed: the create route used to
+     * generate the employee code itself, which made a clash all but
+     * impossible. Now that the form's Employee Code is kept, a clash is
+     * reachable and "User already exists" would point at the wrong box.
+     */
+    userCodeExists: "That employee code is already in use",
     userUpdated: "User data updated successfully",
     noUser: "No user found",
     passwordUpdated: "Password updated successfully",

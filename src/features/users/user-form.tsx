@@ -6,7 +6,9 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/cn";
 import { dateError } from "@/fields/date-rules";
+import { toDateInput } from "@/lib/dates";
 import { fieldSchema, normaliseValue } from "@/fields/kinds";
+import { isObjectId } from "@/server/http/object-id";
 import { passwordSchema } from "@/features/auth/schemas";
 import { FieldControl } from "@/features/resources/resource-form";
 import { ReviewValue } from "@/features/resources/review-value";
@@ -17,6 +19,7 @@ import { ReviewList, useStepper, type ReviewGroup, type StepDef } from "@/ui/ste
 import { FormSection as Section, StepperForm } from "@/ui/stepper-form";
 import { educationRepeater, empExpField, experienceRepeater, sections, allFields, type Repeater } from "./fields";
 import { PhotoField } from "./photo-field";
+import { isEnforcedField } from "./required-fields";
 import { emptyRow, toFormState, type RepeaterRow, type UserDoc, type UserFormState } from "./user-model";
 
 const spans = {
@@ -95,7 +98,21 @@ export const USER_FORM_ID = "user-form";
 export function UserForm({ record, onSubmit, onCancel, submitting = false }: UserFormProps) {
   const isEdit = Boolean(record);
   const stepper = useStepper(STEPS.length);
-  const [initial] = useState<UserFormState>(() => toFormState(record));
+  const [initial] = useState<UserFormState>(() => {
+    const state = toFormState(record);
+    /*
+     * A new employee joins today unless the admin says otherwise, so Add
+     * starts with today's date rather than an empty required field. Only on
+     * Add: an existing record's Joined Date is whatever is stored, and a
+     * blank one there is a fact about that record, not something to fill in.
+     *
+     * Deliberately NOT in `toFormState`, which the read-only details page also
+     * uses — a user with no Joined Date must not be shown as having joined
+     * today.
+     */
+    if (!record && !state.values.joinedDate) state.values.joinedDate = toDateInput(new Date());
+    return state;
+  });
   const [state, setState] = useState<UserFormState>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const formRef = useRef<HTMLFormElement>(null);
@@ -144,8 +161,17 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
   const isBlank = (value: FormValue | undefined) =>
     Array.isArray(value) ? value.length === 0 : String(value ?? "").trim() === "";
 
+  /*
+   * `field.required` draws the asterisk; this decides whether it blocks.
+   *
+   * They used to be the same flag, so every marked box had to be filled before
+   * a user could be created. The legacy form marked 49 and enforced 16 — the
+   * bare antd `required` prop validates nothing — so ./required-fields.ts
+   * holds the list that actually means it (blueprint ledger #49).
+   */
   const isRequired = (field: FieldConfig) => {
     if (!field.required) return false;
+    if (!isEnforcedField(field.name)) return false;
     if (!isEdit) return true;
     if (field.name === "password") return false;
     return !isBlank(initial.values[field.name]) || !isBlank(state.values[field.name]);
@@ -177,6 +203,26 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
       else if (field.kind === "date") {
         const message = dateError(undefined, String(state.values[field.name] ?? ""), state.values);
         if (message) found[field.name] = message;
+      }
+
+      /*
+       * A picker's value is a document id, and the API says so: Work Location,
+       * Department, Designation and Digitally Signed By all go through
+       * `refField`, which accepts 24 hex characters, "" or null and nothing
+       * else.
+       *
+       * Checked here so the refusal lands ON the box. Without it the form
+       * accepted any text in those four, and the API answered 400 "Invalid id"
+       * — a message attached to no field, which is what a person sees if a
+       * list fails to load and the box keeps something that is not an option.
+       *
+       * Keyed on `options` because that is exactly what makes a field an
+       * API-backed picker; all four read `doc._id` as their value, and no
+       * other field on this form has one. Blank is left to the required check
+       * above, so an untouched optional picker is not reported twice.
+       */
+      if (field.options && !found[field.name] && !isBlank(state.values[field.name])) {
+        if (!isObjectId(state.values[field.name])) found[field.name] = "Select an option from the list";
       }
     }
     const repeaters = experienced ? [educationRepeater, experienceRepeater] : [educationRepeater];

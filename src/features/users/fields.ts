@@ -114,7 +114,14 @@ export const sections: Section[] = [
        * letter type is Relieving".
        */
       { name: "relievedReason", label: "Relieved Reason", kind: "text", span: 3 },
-      { name: "userCode", label: "Employee Code", kind: "code", required: true, span: 3 },
+      /*
+       * "User Code", matching the users table and the attendance table. The
+       * legacy create form said "Employee Code" while its own table header
+       * said "User Code"; the letters and the payslip print "Employee ID".
+       * One column had four names, so the form now agrees with the tables.
+       * A deliberate ICPR departure, like the User Type label.
+       */
+      { name: "userCode", label: "User Code", kind: "code", required: true, span: 3 },
       {
         name: "workLocation",
         label: "Work Location",

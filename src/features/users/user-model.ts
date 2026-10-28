@@ -3,6 +3,7 @@ import { toDateInput } from "@/lib/dates";
 import type { FormValue, FormValues } from "@/features/resources/types";
 import type { Doc } from "@/features/resources/use-resource";
 import { allFields, educationRepeater, experienceRepeater, type Repeater } from "./fields";
+import { generateUserCode } from "./user-code";
 
 type Ref = { _id: string; name?: string; firstName?: string; lastName?: string; email?: string } | string | null;
 
@@ -64,6 +65,18 @@ export function toFormState(record: UserDoc | null): UserFormState {
       if (arrayKinds.has(field.kind)) return [field.name, Array.isArray(raw) ? raw.map(refId) : []];
       if (field.kind === "date") return [field.name, toDateInput(typeof raw === "string" ? raw : null)];
       if (field.name === "password") return [field.name, ""];
+      /*
+       * A new user arrives with a code already in the box.
+       *
+       * The create route generates one when the field is blank, so the code
+       * existed either way — it was just invisible until the record had been
+       * saved. Showing it means the admin sees what the person's code will be
+       * and can replace it with the company's own scheme before saving.
+       *
+       * Only on create: an existing record's code is its own, and generating
+       * over it would quietly reassign it.
+       */
+      if (field.name === "userCode" && !record) return [field.name, generateUserCode()];
       return [field.name, refId(raw)];
     })
   );
