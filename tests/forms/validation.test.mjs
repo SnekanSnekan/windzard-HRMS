@@ -139,15 +139,28 @@ describe("user write: what must NOT be rejected (legacy records)", () => {
     assert.equal(data.role, "employee");
   });
 
+  /*
+   * `photo` is an ARRAY of keys, which is what the model declares
+   * (`photo: [{ type: String }]`) and what the form holds and posts. This case
+   * asserted a bare string, and the schema asked for one too — so the pair
+   * agreed with each other and with nothing the app actually sends. Every
+   * create and update failed on the form's final step with "Invalid input:
+   * expected string, received array", and this test stayed green throughout.
+   */
   test("the repeaters and the photo survive a parse", () => {
     const data = accepts(userWriteSchema, {
       education: [{ institutionName: "A School", eduPassYear: "2010" }],
       exEmployement: [{ exEmployerName: "A Company", empFrom: "2011", empUntil: "2014" }],
-      photo: "user-photos/6adf45fd460a54377d5435b4/2026/10/abc-photo.png",
+      photo: ["user-photos/6adf45fd460a54377d5435b4/2026/10/abc-photo.png"],
     });
     assert.equal(data.education.length, 1);
     assert.equal(data.exEmployement[0].exEmployerName, "A Company");
-    assert.match(data.photo, /^user-photos\//);
+    assert.match(data.photo[0], /^user-photos\//);
+  });
+
+  test("an empty photo list is accepted, which is what a create without one posts", () => {
+    const data = accepts(userWriteSchema, { photo: [] });
+    assert.deepEqual(data.photo, []);
   });
 
   test("an over-long address is capped", () => {

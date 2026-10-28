@@ -32,6 +32,7 @@ import { isDemoActive } from "@/lib/demo";
 import { useSessionUser } from "@/queries/dashboard";
 import { Avatar } from "@/ui/avatar";
 import { Page } from "@/ui/page";
+import { userTypeLabel } from "@/features/users/user-type";
 import { AttendanceTab } from "./attendance-tab";
 import { ProfileForm } from "./profile-form";
 
@@ -144,7 +145,7 @@ export function ProfilePage() {
                   <Detail icon={Mail} label="Email Address" value={user.email} />
                   <Detail icon={Phone} label="Mobile Number" value={user.mobileNumber} />
                   <Detail icon={ShieldCheck} label="Role" value={roleLabel(user)} />
-                  <Detail icon={Users} label="User Type" value={user.userType} />
+                  <Detail icon={Users} label="User Type" value={userTypeLabel(user.userType)} />
                   <Detail icon={Code2} label="Employee Code" value={user.userCode} />
                   <Detail icon={MapPin} label="Address" value={user.address} />
                 </dl>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import {
   columnFilteringFeature,
   createColumnHelper,
@@ -68,6 +68,11 @@ type DataTableProps<T> = {
   /** Prefix S.No column, as every legacy list had (index + 1 across pages) */
   serialNumber?: boolean;
   actions?: (row: T) => ReactNode;
+  /**
+   * Opens the row's own page. Optional, so every table that does not pass it
+   * behaves exactly as before — no row of theirs becomes clickable.
+   */
+  onRowClick?: (row: T) => void;
   searchPlaceholder?: string;
   emptyText?: string;
   toolbar?: ReactNode;
@@ -82,6 +87,15 @@ type DataTableProps<T> = {
   server?: { total: number };
 };
 
+/**
+ * A click that landed on a control inside the row belongs to that control.
+ *
+ * Without this, pressing Edit or Delete would ALSO open the row — the delete
+ * confirmation would appear over a page that was already navigating away.
+ */
+const isInteractive = (target: EventTarget | null) =>
+  target instanceof Element && target.closest("button, a, input, select, textarea, label") !== null;
+
 const helper = createColumnHelper<typeof features, Row>();
 const EMPTY: Row[] = [];
 
@@ -92,6 +106,7 @@ export function DataTable<T>({
   isLoading,
   serialNumber = true,
   actions,
+  onRowClick,
   searchPlaceholder = "Search",
   emptyText = "No records yet.",
   toolbar,
@@ -276,7 +291,35 @@ export function DataTable<T>({
               pageRows.map((row, index) => {
                 const original = row.original as T;
                 return (
-                  <tr key={rowKey(original)} className="group hover:bg-canvas">
+                  <tr
+                    key={rowKey(original)}
+                    /*
+                     * Focusable and Enter/Space-activated, so the row is not a
+                     * mouse-only affordance. The row stays a row for screen
+                     * readers (no role="button", which would hide the cells);
+                     * the Edit button in it remains the explicit control.
+                     */
+                    {...(onRowClick && {
+                      tabIndex: 0,
+                      onClick: (event: MouseEvent<HTMLTableRowElement>) => {
+                        if (isInteractive(event.target)) return;
+                        // a drag that selected text is not a click on the row:
+                        // copying an email out of a cell must not navigate away
+                        if (window.getSelection()?.toString()) return;
+                        onRowClick(original);
+                      },
+                      onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => {
+                        if (event.key !== "Enter" && event.key !== " ") return;
+                        if (isInteractive(event.target)) return;
+                        event.preventDefault();
+                        onRowClick(original);
+                      },
+                    })}
+                    className={cn(
+                      "group hover:bg-canvas",
+                      onRowClick && "cursor-pointer focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand"
+                    )}
+                  >
                     {serialNumber && (
                       <td className="sticky left-0 z-10 border-t border-line bg-surface px-4 py-3 text-muted group-hover:bg-canvas">
                         {firstIndex + index + 1}

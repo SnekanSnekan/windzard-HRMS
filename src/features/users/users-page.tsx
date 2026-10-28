@@ -18,6 +18,7 @@ import { DataTable, type TableColumn } from "@/ui/data-table";
 import { Dialog } from "@/ui/dialog";
 import { Page } from "@/ui/page";
 import { UserForm } from "./user-form";
+import { userTypeLabel } from "./user-type";
 import type { UserDoc } from "./user-model";
 import { useRouter } from "next/navigation";
 const LIST = "/api/users/allusers";
@@ -35,7 +36,7 @@ const columns: TableColumn<UserDoc>[] = [
   { id: "mobileNumber", header: "Phone", value: (row) => row.mobileNumber },
   { id: "email", header: "Email", value: (row) => row.email || "-" },
   { id: "department", header: "Department", value: (row) => refName(row.department) || "-" },
-  { id: "userType", header: "User Type", value: (row) => row.userType || "-" },
+  { id: "userType", header: "User Type", value: (row) => userTypeLabel(row.userType) || "-" },
   { id: "joinedDate", header: "Joined Date", value: (row) => (row.joinedDate ? joinedDate(row.joinedDate) : "-") },
   {
     id: "activeStatus",
@@ -158,6 +159,10 @@ export function UsersPage() {
         rowKey={(row) => row._id}
         isLoading={isLoading}
         server={{ total }}
+        /* the row opens the employee's record, read only; the Edit icon still
+           goes straight to the form (clicks on it, and on Delete, do not also
+           open the row) */
+        onRowClick={(row) => router.push(`/allusers/${row._id}`)}
         toolbar={
           <>
             <SearchableSelect

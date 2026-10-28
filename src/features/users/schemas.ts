@@ -118,7 +118,22 @@ export const userWriteSchema = z.looseObject({
   /* the repeaters and the photo, which are not plain form fields */
   education: repeaterRows,
   exEmployement: repeaterRows,
-  photo: z.string().trim().max(2048).optional(),
+  /*
+   * An ARRAY of urls, because that is what both sides already use.
+   *
+   * The model declares `photo: [{ type: String }]`, the form state holds
+   * `string[]` and `buildPayload` sends it unconditionally — so every create
+   * and every update posted `photo: []` (or one url) into a rule that asked
+   * for a single string, and the whole request came back
+   * "Invalid input: expected string, received array". The last step of the user
+   * form could not be submitted at all.
+   *
+   * The cap is deliberately loose rather than 1. PhotoField keeps a single
+   * photo, but `toFormState` returns every url a stored record holds, so a
+   * legacy row with more than one would otherwise become unsaveable — the
+   * value is read back and posted again on any edit.
+   */
+  photo: z.array(z.string().trim().max(2048)).max(10).optional(),
   /*
    * The same password rules the public /register and the change-password
    * screen already enforce. An admin creating or resetting an account was the

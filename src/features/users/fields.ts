@@ -9,6 +9,7 @@
 import type { FieldConfig } from "@/features/resources/types";
 import type { Doc } from "@/features/resources/use-resource";
 import type { SelectOption } from "@/ui/form-controls";
+import { userTypeChoices } from "./user-type";
 
 const nameOf = (doc: Doc) => (doc.name as string | undefined) ?? "";
 
@@ -26,10 +27,24 @@ export const statusChoices: SelectOption[] = [
   { value: "inactive", label: " Inactive" },
 ];
 
-const userTypeChoices: SelectOption[] = [
-  { value: "employer", label: " Employer" },
-  { value: "employee", label: " Employee" },
+/*
+ * Gender as a choice, where both apps had a free-text box.
+ *
+ * The legacy field was `<Input required />`, so the column could hold anything
+ * anyone typed — "M", "male", "Male", a blank — and nothing downstream could
+ * group or filter on it. No record carries a value today (every row in both
+ * the work and the legacy comparison database has `gender: null`), so fixing
+ * it costs nothing: there is no existing spelling to preserve.
+ *
+ * A deliberate departure from carrying the legacy control verbatim (ICPR), for
+ * the same reason as the User Type label: the legacy control let bad data in.
+ */
+const genderChoices: SelectOption[] = [
+  { value: "male", label: " Male" },
+  { value: "female", label: " Female" },
+  { value: "other", label: " Other" },
 ];
+
 
 const jobTypeChoices: SelectOption[] = [
   { value: "fullTime", label: " FULL TIME" },
@@ -90,7 +105,15 @@ export const sections: Section[] = [
       // required on create only; on edit it is sent only when typed (see user-form.tsx)
       { name: "password", label: "Password", kind: "password", required: true, span: 3, hint: "At least 8 characters, with upper and lower case, a number and a symbol" },
       { name: "joinedDate", label: "Joined Date", kind: "date", required: true, span: 3 },
-      { name: "relievedReason", label: "Relieved Reason", kind: "text", required: true, span: 3 },
+      /*
+       * Not required: a relieved reason only exists once somebody has been
+       * relieved, so demanding it blocked every ordinary employee from being
+       * created. The legacy edit form had the field commented out entirely
+       * (see the note above), and the blueprint treats the same mistake on
+       * Relieved Date as a defect to fix — ledger #50, "required only when the
+       * letter type is Relieving".
+       */
+      { name: "relievedReason", label: "Relieved Reason", kind: "text", span: 3 },
       { name: "userCode", label: "Employee Code", kind: "code", required: true, span: 3 },
       {
         name: "workLocation",
@@ -139,7 +162,7 @@ export const sections: Section[] = [
       { name: "fatherName", label: "Father's Name", kind: "name", required: true, span: 4 },
       { name: "motherName", label: "Mother's Name", kind: "name", required: true, span: 3 },
       { name: "religion", label: "Religion", kind: "text", required: true, span: 3 },
-      { name: "gender", label: "Gender", kind: "text", required: true, span: 3 },
+      { name: "gender", label: "Gender", kind: "select", choices: genderChoices, placeholder: SELECT_ONE, required: true, span: 3 },
       { name: "maritalStatus", label: "Marital Status", kind: "text", required: true, span: 3 },
       { name: "spouseName", label: "Spouse Name", kind: "name", required: true, span: 3 },
       { name: "bloodGroup", label: "Blood Group", kind: "text", required: true, span: 3 },
@@ -180,7 +203,20 @@ export const sections: Section[] = [
       { name: "accountNumber", label: "Account Number", kind: "account-number", required: true, span: 4 },
       { name: "ifscCode", label: "IFSC Number", kind: "ifsc", required: true, span: 4 },
       { name: "bankBranch", label: "Branch Name", kind: "text", required: true, span: 4 },
-      { name: "upiNumber", label: "UPI Number", kind: "upi", required: true, span: 4 },
+      /*
+       * "UPI ID", not the legacy "UPI Number".
+       *
+       * A UPI handle is `name@bank`, which is what the `upi` kind validates
+       * and what its own message asks for — "Enter a valid UPI ID". The label
+       * still said Number, so the box rejected the digits the label invited.
+       * The legacy control was an unvalidated text input, so the wording never
+       * had to be right; the FFR kind makes it matter.
+       *
+       * A deliberate departure from carrying the legacy label verbatim (ICPR),
+       * for the same reason as the User Type label: the legacy wording
+       * describes something the control does not accept.
+       */
+      { name: "upiNumber", label: "UPI ID", kind: "upi", placeholder: "name@bank", required: true, span: 4 },
     ],
   },
   {
