@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "@tanstack/react-form";
+import { toast } from "sonner";
 
 import { toDateInput } from "@/lib/dates";
 import type { FieldConfig, FormValues } from "@/features/resources/types";
@@ -114,6 +115,23 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
     required: values.internshipLetterType === "completion",
   });
 
+  /*
+   * The Joined Date, the same rule from the other side.
+   *
+   * Both templates print it — the joining letter as "your commencement of
+   * employment will be effective from {joinedDate}", the completion letter as
+   * "completed his internship from {joinedDate} to {completionDate}" — and
+   * `longDate` renders a missing one as "-", so the letter went out reading
+   * "effective from -." with nothing to warn the admin.
+   *
+   * It is NOT a field of this form: it is a read-only copy of the picked
+   * employee's record, so the fix is on their profile and the message says so.
+   * That is also why it cannot go in the zod schema with the rest — there is no
+   * value in the form to validate — so it is checked here and reported on the
+   * box the date would have been in.
+   */
+  const JOINED_DATE_MISSING = "This employee has no Joined Date. Add it on their profile — the letter prints it.";
+
   const editable = (values: FormValues): FieldConfig[] => [
     fields.user,
     completionDate(values),
@@ -193,7 +211,33 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
     ["user", "completionDate", "remarks"],
     ["workingFor", "department", "institutionName", "registerNumber", "stipend", "internshipLetterType", "signedBy"],
   ];
+
+  /** The employee's own Joined Date, as the letter will print it. */
+  const joinedDate = toDateInput(user?.joinedDate);
+  /* Only once an employee is picked and their record has arrived: while it is
+     still loading there is nothing to judge, and UserDetailsStatus says so. */
+  const joinedDateMissing = Boolean(userId) && !userLoading && !joinedDate;
+  const [joinedDateError, setJoinedDateError] = useState<string>();
+
+  /**
+   * Both checks, in the order the person meets them.
+   *
+   * The Joined Date is reported first because it cannot be fixed on this form
+   * at all, and it lives on step 1 beside the Completion Date, so one jump
+   * shows whichever of the two is wrong.
+   */
+  const check = async () => {
+    setJoinedDateError(joinedDateMissing ? JOINED_DATE_MISSING : undefined);
+    if (!joinedDateMissing) return true;
+    stepper.go(0);
+    // paint the form's own fields too, so nothing else is left to discover
+    await form.validate("submit");
+    toast.error("Please fix the highlighted fields");
+    return false;
+  };
+
   const next = async () => {
+    if (stepper.index === 0 && !(await check())) return;
     if (await validateStep(form, STEP_FIELDS[stepper.index])) stepper.next();
   };
   const reviewField = (config: FieldConfig) => ({ label: config.label, value: <ReviewValue field={config} value={values[config.name]} /> });
@@ -207,8 +251,11 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
       onSubmit={(event) => {
         event.preventDefault();
         // Enter or Next moves on; only the review step submits
-        if (stepper.isLast) void submitFromReview(form, editable, STEP_FIELDS, stepper.go);
-        else void next();
+        if (stepper.isLast) {
+          void check().then((ok) => {
+            if (ok) void submitFromReview(form, editable, STEP_FIELDS, stepper.go);
+          });
+        } else void next();
       }}
     >
       {!stepper.isLast && (
@@ -225,7 +272,7 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
             <MirrorInput name="lastName" label="Last Name" value={user?.lastName ?? ""} />
             <MirrorInput name="email" label="Email" value={user?.email ?? ""} />
             <MirrorInput name="mobileNumber" label="Mobile" value={user?.mobileNumber ?? ""} />
-            <MirrorInput name="joinedDate" label="Joined Date " kind="date" value={toDateInput(user?.joinedDate)} />
+            <MirrorInput name="joinedDate" label="Joined Date " kind="date" value={joinedDate} error={joinedDateError} />
             <LetterField form={form} field={completionDate(values)} />
             <LetterField form={form} field={fields.remarks} />
           </>

@@ -248,7 +248,13 @@ export function DataTable<T>({
                   </th>
                 );
               })}
-              {actions && <th className="w-28 px-4 py-3 text-right font-medium">Action</th>}
+              {/* Pinned right, so the row's buttons stay reachable while the
+                  columns scroll under them — the shape the task table already
+                  uses. z-10 keeps it inside the thead's own z-20 stacking
+                  context, so the corner cell pins in both directions at once. */}
+              {actions && (
+                <th className="sticky right-0 z-10 w-28 bg-well px-4 py-3 text-right font-medium">Action</th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -265,7 +271,7 @@ export function DataTable<T>({
               pageRows.map((row, index) => {
                 const original = row.original as T;
                 return (
-                  <tr key={rowKey(original)} className="hover:bg-canvas">
+                  <tr key={rowKey(original)} className="group hover:bg-canvas">
                     {serialNumber && <td className="border-t border-line px-4 py-3 text-muted">{firstIndex + index + 1}</td>}
                     {columns.map((column) => (
                       <td key={column.id} className={cn("border-t border-line px-4 py-3", column.className)}>
@@ -273,7 +279,15 @@ export function DataTable<T>({
                       </td>
                     ))}
                     {actions && (
-                      <td className="border-t border-line px-4 py-2">
+                      /*
+                       * `bg-surface` is not decoration: a sticky cell is
+                       * transparent by default and the columns sliding past
+                       * would show straight through it. It matches the card
+                       * the table sits on (Page's own bg-surface), and
+                       * group-hover follows the row's hover so the pinned cell
+                       * does not stay a different colour from its own row.
+                       */
+                      <td className="sticky right-0 z-10 border-t border-line bg-surface px-4 py-2 group-hover:bg-canvas">
                         <div className="flex justify-end gap-1.5">{actions(original)}</div>
                       </td>
                     )}

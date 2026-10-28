@@ -158,11 +158,30 @@ export function LetterField({
   );
 }
 
-/** Read-only copy of one detail of the picked user (legacy disabled Input) */
-export function MirrorInput({ name, label, value, kind = "text" }: { name: string; label: string; value: string; kind?: "text" | "date" }) {
+/**
+ * Read-only copy of one detail of the picked user (legacy disabled Input).
+ *
+ * `error` exists because some of these copies are not merely informative: a
+ * letter that prints the employee's Joined Date cannot be issued without one,
+ * and the only place to say so is the box the date would have been in. The
+ * input stays disabled — the fix is on the employee's profile, not here.
+ */
+export function MirrorInput({
+  name,
+  label,
+  value,
+  kind = "text",
+  error,
+}: {
+  name: string;
+  label: string;
+  value: string;
+  kind?: "text" | "date";
+  error?: string;
+}) {
   return (
-    <FieldShell id={`mirror-${name}`} label={label} className={spanClass(3)}>
-      <TextInput id={`mirror-${name}`} kind={kind} value={value} onValueChange={() => undefined} disabled />
+    <FieldShell id={`mirror-${name}`} label={label} error={error} className={spanClass(3)}>
+      <TextInput id={`mirror-${name}`} kind={kind} value={value} onValueChange={() => undefined} invalid={Boolean(error)} disabled />
     </FieldShell>
   );
 }

@@ -104,15 +104,27 @@ function MonthGrid({ value, onPick, min, max }: { value: string; onPick: (month:
 export function DatePicker({ id, kind, value, onValueChange, min, max, invalid, disabled, placeholder, className, name }: Props) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState<string | null>(null); // set while typing a date
-  const date = parseValue(kind, value);
+  /*
+   * A pick waiting to be confirmed with OK.
+   *
+   * Choosing a day used to call `onValueChange` and shut the popover in one
+   * go, so there was no way to look at the choice before it took effect, and a
+   * mis-click was already saved into the form. The calendar now stages the pick
+   * here and only OK hands it over. Null means nothing is pending, so `value`
+   * is what shows — which is also the state the popover is discarded back to.
+   */
+  const [draft, setDraft] = useState<string | null>(null);
+  const working = draft ?? value;
+  const date = parseValue(kind, working);
   const minDate = min ? parseValue("datetime", min) ?? parseValue("date", min) : null;
   const maxDate = max ? parseValue("datetime", max) ?? parseValue("date", max) : null;
-  const time = kind === "datetime" && value.includes("T") ? value.slice(11, 16) : "09:00";
+  const time = kind === "datetime" && working.includes("T") ? working.slice(11, 16) : "09:00";
   const typed = kind === "date";
 
   const commitTyped = (raw: string) => {
     const masked = mask(raw);
     setText(masked);
+    setDraft(null); // typing supersedes whatever the calendar had staged
     if (masked === "") return onValueChange("");
     if (masked.length < 10) return;
     const parsed = parse(masked, "dd-MM-yyyy", new Date());
@@ -126,13 +138,10 @@ export function DatePicker({ id, kind, value, onValueChange, min, max, invalid, 
     <PopoverContent align="start" sideOffset={6} className="w-auto gap-3 rounded-2xl bg-popover p-3 shadow-xl">
       {kind === "month" ? (
         <MonthGrid
-          value={value}
+          value={working}
           min={minDate ?? undefined}
           max={maxDate ?? undefined}
-          onPick={(month) => {
-            onValueChange(toValue("month", month));
-            setOpen(false);
-          }}
+          onPick={(month) => setDraft(toValue("month", month))}
         />
       ) : (
         <Calendar
@@ -143,8 +152,8 @@ export function DatePicker({ id, kind, value, onValueChange, min, max, invalid, 
           onSelect={(day) => {
             if (!day) return;
             setText(null);
-            onValueChange(toValue(kind, day, time));
-            if (kind === "date") setOpen(false);
+            // staged only: OK is what applies it
+            setDraft(toValue(kind, day, time));
           }}
         />
       )}
@@ -156,7 +165,7 @@ export function DatePicker({ id, kind, value, onValueChange, min, max, invalid, 
             type="time"
             value={time}
             disabled={!date}
-            onChange={(event) => date && onValueChange(toValue("datetime", date, event.target.value || "09:00"))}
+            onChange={(event) => date && setDraft(toValue("datetime", date, event.target.value || "09:00"))}
             className="border-0 bg-transparent text-ink outline-none disabled:opacity-50"
           />
         </label>
@@ -168,23 +177,28 @@ export function DatePicker({ id, kind, value, onValueChange, min, max, invalid, 
           onClick={() => {
             onValueChange("");
             setText(null);
+            setDraft(null);
             setOpen(false);
           }}
           className="rounded-full px-3 py-1.5 text-xs font-medium text-ink-2 hover:bg-well"
         >
           Clear
         </button>
+        {/* Confirms the staged pick. Disabled until there is one — and when the
+            staged day falls outside min/max, which the grid already greys out
+            but a keyboard pick could still land on. */}
         <button
           type="button"
-          disabled={!allowed(new Date())}
+          disabled={!date || !allowed(date)}
           onClick={() => {
-            onValueChange(toValue(kind, new Date(), kind === "datetime" ? format(new Date(), "HH:mm") : time));
+            onValueChange(working);
             setText(null);
-            if (kind !== "datetime") setOpen(false);
+            setDraft(null);
+            setOpen(false);
           }}
           className={cn("rounded-full px-3 py-1.5 text-xs font-semibold disabled:opacity-40", RED_BUTTON)}
         >
-          {kind === "month" ? "This month" : "Today"}
+          OK
         </button>
       </div>
     </PopoverContent>
@@ -226,7 +240,15 @@ export function DatePicker({ id, kind, value, onValueChange, min, max, invalid, 
         </button>
       )}
 
-      <Popover open={open && !disabled} onOpenChange={setOpen}>
+      {/* Closing any other way than OK — outside click, Escape — throws the
+          staged pick away, so the field keeps the value it already had. */}
+      <Popover
+        open={open && !disabled}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setDraft(null);
+        }}
+      >
         <PopoverTrigger
           disabled={disabled}
           aria-label="Open calendar"

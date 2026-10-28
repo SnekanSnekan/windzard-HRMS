@@ -7,6 +7,7 @@ import { format, isValid, parseISO } from "date-fns";
 
 import { cn } from "@/lib/cn";
 import { canDeleteRequest } from "@/features/resources/request-status";
+import { HOW_MANY_DAYS, MANY_DAYS, ONE_DAY, howManyDaysOf, legacyEntries } from "./days";
 import { str, type FormValues, type ResourceConfig } from "@/features/resources/types";
 import type { Doc } from "@/features/resources/use-resource";
 
@@ -64,6 +65,7 @@ const approvalLabel = (value?: string) => (value === "yes" ? "Approved" : value 
 /** Leaves out empty values, as the legacy form did for fields nobody touched */
 const filled = (entries: [string, string][]) => Object.fromEntries(entries.filter(([, value]) => value !== ""));
 
+
 /** Admin ("employer") and employee screens differ in endpoint, one column and the delete button. */
 export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveRequest> {
   return {
@@ -99,8 +101,45 @@ export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveReque
       },
     ],
     fields: [
+      /*
+       * How many days — a FORM-ONLY control.
+       *
+       * It is deliberately not on the model and not in `leaveRequestSchema`:
+       * the stored document keeps exactly the shape the legacy app writes
+       * (requestedBy, startDate, endDate, reason, approvalStatus,
+       * approvalRemarks, approvedBy), so the same record still reads correctly
+       * in the old app and against the old database. What this does is decide
+       * whether End Date is asked for; `toPayload` then fills `endDate` from
+       * `startDate` for a single day, because the server requires it
+       * (`endDate: requiredDate(...)`) and the old app expects it present.
+       *
+       * Its value is derived back out of the record in `toFormValues`, so
+       * nothing has to be stored to remember the choice.
+       */
+      {
+        name: HOW_MANY_DAYS,
+        label: "How Many Days",
+        kind: "select",
+        span: 6,
+        placeholder: "Select One",
+        choices: [
+          { value: ONE_DAY, label: "1 Day" },
+          { value: MANY_DAYS, label: "More Than 1 Day" },
+        ],
+        hint: "A single day uses the start date as the end date too.",
+      },
       { name: "startDate", label: "Start Date", kind: "datetime", span: 6, required: true, dateRule: { notPast: true } },
-      { name: "endDate", label: "End Date", kind: "datetime", span: 6, required: true, dateRule: { notPast: true, after: "startDate", afterLabel: "the start date" } },
+      {
+        name: "endDate",
+        label: "End Date",
+        kind: "datetime",
+        span: 6,
+        required: true,
+        dateRule: { notPast: true, after: "startDate", afterLabel: "the start date" },
+        // hidden fields are neither validated nor submitted (resource-form.tsx),
+        // so the "after the start date" rule correctly does not apply here
+        hidden: (values) => str(values[HOW_MANY_DAYS]) === ONE_DAY,
+      },
       { name: "reason", label: "Reason", kind: "text", span: 6, required: true },
       {
         name: "approvalStatus",
@@ -125,15 +164,34 @@ export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveReque
         hidden: (_values, session) => !session.isAdmin,
       },
     ],
-    toFormValues: (record) => ({
-      startDate: toDateTimeInput(record.startDate),
-      endDate: toDateTimeInput(record.endDate),
-      reason: record.reason ?? "",
-      approvalStatus: record.approvalStatus ?? "",
-      approvalRemarks: record.approvalRemarks ?? "",
-    }),
+    toFormValues: (record) => {
+      const startDate = toDateTimeInput(record.startDate);
+      const endDate = toDateTimeInput(record.endDate);
+      return {
+        [HOW_MANY_DAYS]: howManyDaysOf(startDate, endDate),
+        startDate,
+        endDate,
+        reason: record.reason ?? "",
+        approvalStatus: record.approvalStatus ?? "",
+        approvalRemarks: record.approvalRemarks ?? "",
+      };
+    },
     toPayload: (values: FormValues, record, session) => {
-      const entries = Object.entries(values).map(([key, value]): [string, string] => [key, str(value)]);
+      /*
+       * The request body is the legacy shape, and only the legacy shape.
+       *
+       * `howManyDays` is dropped rather than relied on being stripped server
+       * side: `leaveRequestSchema` would discard it and the model is strict,
+       * but sending a key the old app never sends is the kind of difference
+       * that turns up later in a diff of two databases.
+       *
+       * For a single day End Date was hidden, so it is absent from `values`
+       * (resource-form only submits visible fields) and is filled from the
+       * start date here.
+       */
+      const stringified = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, str(value)]));
+      const entries = legacyEntries(stringified);
+
       if (!record) {
         // Create: the requester is the signed-in user; no approver yet
         return { ...filled(entries), requestedBy: session.user._id };

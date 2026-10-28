@@ -16,11 +16,14 @@ node --import ./tests/api/lib/route-hook.mjs     --test tests/api/by-id-object-i
 # note the driver: this suite asserts the Supabase path, and its `before` hook
 # refuses to run without it (the adapter is stubbed, so nothing leaves the process)
 STORAGE_DRIVER=supabase node --import ./tests/storage/lib/storage-hook.mjs --test tests/storage/hybrid-mock.test.mjs
+node --test tests/storage/storage-preflight.test.mjs
 node --import ./tests/auth/lib/alias-hook.mjs    --test \
   tests/attendance/record-selection.test.mjs tests/attendance/clock-skew.test.mjs \
   tests/auth/account-state.test.ts tests/auth/email.test.ts tests/auth/file-acl.test.mjs \
   tests/auth/role-permissions.test.mjs tests/auth/request-delete-policy.test.mjs \
-  tests/notifications/badges.test.mjs tests/tasks/tracker-update.test.ts
+  tests/notifications/badges.test.mjs tests/notifications/badge-clear-on-open.test.mjs \
+  tests/tasks/tracker-update.test.ts tests/forms/validation.test.mjs \
+  tests/letters/letter-requirements.test.mjs
 ```
 
 Each suite names its own command in its header comment; the three `--import`

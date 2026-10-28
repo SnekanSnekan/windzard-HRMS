@@ -56,7 +56,16 @@ function SharePanel({ item, total }: { item: ShareItem; total: number }) {
       ];
   return (
     <div className="min-w-0 rounded-2xl bg-surface p-2.5 ring-1 ring-line">
-      <p className={`mb-1.5 truncate text-xs font-semibold text-ink ${item.person ? "sm:hidden" : ""}`}>{item.label}</p>
+      {/*
+        Shown for a person too, which it was not from `sm` up.
+        The pill above carries an avatar, a count and a percentage — no name at
+        all, only a `title` on hover — so on anything wider than a phone an
+        opened panel named nobody, and four of them side by side could not be
+        told apart. `title` covers the case where a long name is truncated.
+      */}
+      <p title={item.label} className="mb-1.5 truncate text-xs font-semibold text-ink">
+        {item.label}
+      </p>
       <dl className="grid grid-cols-2 gap-x-2 gap-y-1.5 sm:grid-cols-1 lg:grid-cols-2">
         {stats.map((stat) => (
           <div key={stat.label} className="flex min-w-0 flex-col sm:flex-row-reverse sm:items-baseline sm:justify-between sm:gap-2 lg:flex-col lg:items-stretch lg:justify-start">
