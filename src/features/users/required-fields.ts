@@ -82,13 +82,51 @@ export const SERVER_ENFORCED = ["password", "email"] as const;
  *                 person a code like "e031d30" instead of the company's own
  *                 scheme, and nothing afterwards would flag it.
  *
- * `mobileNumber` and `joinedDate` are NOT here: nothing was found that changes
- * behaviour when they are blank, so they stay marked and optional like the
- * rest.
+ * `joinedDate` is NOT here: nothing was found that changes behaviour when it
+ * is blank, so it stays marked and optional like the rest. `mobileNumber` was
+ * in this same note until the team asked for it — it is in
+ * REQUESTED_ENFORCED below, for that reason and not this one.
  */
 export const APP_ENFORCED = ["firstName", "activeStatus", "userCode"] as const;
 
-const ENFORCED = new Set<string>([...LEGACY_ENFORCED, ...SERVER_ENFORCED, ...APP_ENFORCED]);
+/**
+ * Enforced because the HR team asked for them, not because anything breaks.
+ *
+ * Legacy marked all six with the bare `required` prop and validated none of
+ * them, so this is a deliberate departure from legacy behaviour at the team's
+ * request — recorded apart from the other three groups so it stays visible as
+ * a decision rather than looking like a legacy rule.
+ *
+ *   userType          which side of the app the person gets — Employer (Admin)
+ *                     or Employee. The model defaults it to "employee", so a
+ *                     blank one is quietly filled rather than refused; asking
+ *                     makes the choice explicit instead of implicit.
+ *   gender            a select since the audit (a closed list, not free text).
+ *   age               the one typed box of the five.
+ *   empExpDetails     Employement Status, FRESHER or EXPERIENCED. It already
+ *                     decides whether the previous-employment rows are
+ *                     validated, so leaving it blank skipped that section.
+ *   documentChecklist Select Checklist — at least one document (the
+ *                     `multiselect` kind counts an empty list as blank).
+ *   mobileNumber      Mobile. Nothing in the app breaks without it, so it sat
+ *                     in the APP_ENFORCED note above as a field that was
+ *                     marked but not enforced; it is how HR actually reaches
+ *                     the person, which is reason enough for the team. The
+ *                     `phone` kind's own format check already applied to
+ *                     anything typed — this only stops the box being left
+ *                     empty.
+ *
+ * All six already carry `required: true` in fields.ts, so no asterisk moves:
+ * the change is only that they now mean it.
+ *
+ * Edits stay lenient, as with every other field: `isRequired` in
+ * user-form.tsx only demands a field that arrived with a value or has one now,
+ * so the legacy records — which hold no gender, age or checklist at all —
+ * can still be edited without inventing one.
+ */
+export const REQUESTED_ENFORCED = ["userType", "gender", "age", "empExpDetails", "documentChecklist", "mobileNumber"] as const;
+
+const ENFORCED = new Set<string>([...LEGACY_ENFORCED, ...SERVER_ENFORCED, ...APP_ENFORCED, ...REQUESTED_ENFORCED]);
 
 /** Does leaving this field empty stop the form being submitted? */
 export const isEnforcedField = (name: string): boolean => ENFORCED.has(name);

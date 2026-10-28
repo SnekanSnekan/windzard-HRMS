@@ -12,9 +12,10 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { APP_ENFORCED, LEGACY_ENFORCED, SERVER_ENFORCED, isEnforcedField } from "@/features/users/required-fields.ts";
+import { APP_ENFORCED, LEGACY_ENFORCED, REQUESTED_ENFORCED, SERVER_ENFORCED, isEnforcedField } from "@/features/users/required-fields.ts";
 import { isObjectId } from "@/server/http/object-id.ts";
 import { allFields } from "@/features/users/fields.ts";
+import { fieldSchema } from "@/fields/kinds.ts";
 
 describe("what actually blocks a create", () => {
   /*
@@ -23,25 +24,74 @@ describe("what actually blocks a create", () => {
    * records as "Validation is `required` only, often not enforced". The new
    * form used one flag for both, so every asterisk blocked the save.
    */
-  test("the legacy four, what the server refuses, and what breaks if blank", () => {
+  test("the legacy four, what the server refuses, what breaks if blank, and what was asked for", () => {
     const blocking = allFields.filter((f) => f.required && isEnforcedField(f.name)).map((f) => f.name).sort();
     assert.deepEqual(blocking, [
       "activeStatus",
+      "age",
       "department",
       "designation",
+      "documentChecklist",
       "email",
+      "empExpDetails",
       "firstName",
+      "gender",
+      "mobileNumber",
       "password",
       "signedBy",
       "userCode",
+      "userType",
       "workLocation",
     ]);
   });
 
-  test("the three reasons are kept apart", () => {
+  test("the four reasons are kept apart", () => {
     assert.deepEqual([...LEGACY_ENFORCED], ["workLocation", "department", "designation", "signedBy"]);
     assert.deepEqual([...SERVER_ENFORCED], ["password", "email"]);
     assert.deepEqual([...APP_ENFORCED], ["firstName", "activeStatus", "userCode"]);
+    assert.deepEqual([...REQUESTED_ENFORCED], ["userType", "gender", "age", "empExpDetails", "documentChecklist", "mobileNumber"]);
+  });
+
+  /*
+   * Every one of them must already be marked, or adding it to the set would
+   * change nothing: `isRequired` returns false for a field without the flag.
+   */
+  test("each requested field is a field of this form, and marked", () => {
+    for (const name of REQUESTED_ENFORCED) {
+      const field = allFields.find((f) => f.name === name);
+      assert.ok(field, `${name} is not a field on the user form`);
+      assert.equal(field.required, true, `${name} must carry the asterisk to block`);
+    }
+  });
+
+  /*
+   * Four of the five are lists, and the checklist is a multiselect — which
+   * counts an empty array as blank, not as a filled-in answer.
+   */
+  test("the requested fields are lists, apart from Age and Mobile", () => {
+    const kindOf = (name) => allFields.find((f) => f.name === name).kind;
+    assert.equal(kindOf("userType"), "select");
+    assert.equal(kindOf("gender"), "select");
+    assert.equal(kindOf("empExpDetails"), "select");
+    assert.equal(kindOf("documentChecklist"), "multiselect");
+    assert.equal(kindOf("age"), "integer");
+    assert.equal(kindOf("mobileNumber"), "phone");
+  });
+
+  /*
+   * Requiring Mobile must not change what counts as a valid one: the `phone`
+   * kind's format rule applied to anything typed before and still does, and a
+   * required box only adds the empty case.
+   */
+  test("Mobile: blank is refused, ten digits pass, nine still do not", () => {
+    assert.equal(fieldSchema("phone", true).safeParse("").success, false);
+    assert.equal(fieldSchema("phone", true).safeParse("9876543210").success, true);
+    assert.equal(fieldSchema("phone", true).safeParse("987654321").success, false);
+  });
+
+  test("an empty checklist is refused, one document passes", () => {
+    assert.equal(fieldSchema("multiselect", true).safeParse([]).success, false);
+    assert.equal(fieldSchema("multiselect", true).safeParse(["panCardXerox"]).success, true);
   });
 
   /*
@@ -53,16 +103,35 @@ describe("what actually blocks a create", () => {
     assert.equal(isEnforcedField("userCode"), true);
   });
 
+  test("Alternate Mobile is untouched: only Mobile was asked for", () => {
+    assert.equal(isEnforcedField("altMobileNumber"), false);
+    assert.equal(allFields.find((f) => f.name === "altMobileNumber").required, undefined, "it is not even marked");
+  });
+
   test("a personal detail HR may simply not know never stops a create", () => {
-    for (const name of ["religion", "spouseName", "bloodGroup", "fatherName", "motherName", "gender"]) {
+    // gender was here until the team asked for it; it is a closed list now, not a guess
+    for (const name of ["religion", "spouseName", "bloodGroup", "fatherName", "motherName", "maritalStatus"]) {
       assert.equal(isEnforcedField(name), false, `${name} must not block`);
     }
   });
 
-  test("the asterisks are untouched: most fields are still marked", () => {
-    // marking is legacy fidelity (ledger #49); enforcement is the list above
+  /*
+   * Marking is legacy fidelity (ledger #49); enforcement is the list above,
+   * and the gap between the two numbers is the whole point of this module.
+   *
+   * 38 of the 55, not 49: the loose `required: true` count in fields.ts
+   * includes the 11 repeater fields, which the repeater validates
+   * unconditionally and which never reach `allFields`. The 17 unmarked are the
+   * 8 Salary and 6 Earnings boxes — the legacy EDIT form declares those with
+   * no rules at all — plus Relieved Reason, Work Email and Alternate Mobile.
+   */
+  test("the asterisks are untouched: marked and enforced stay different numbers", () => {
     const marked = allFields.filter((f) => f.required).length;
-    assert.ok(marked > 40, `expected most of the ${allFields.length} fields to stay marked, got ${marked}`);
+    const enforced = allFields.filter((f) => f.required && isEnforcedField(f.name)).length;
+    assert.equal(allFields.length, 55);
+    assert.equal(marked, 38, "an asterisk moved: check fields.ts against the legacy forms");
+    assert.equal(enforced, 15);
+    assert.ok(marked > enforced, "far more boxes are marked than block a save");
   });
 });
 

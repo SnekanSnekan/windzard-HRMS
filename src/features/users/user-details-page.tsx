@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, Check, Minus, Pencil } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { useResolvedFileUrls } from "@/lib/file-url";
@@ -44,6 +44,25 @@ import { toFormState, type UserDoc } from "./user-model";
  * which is the truthful thing for this page to say about data it was not given.
  */
 
+/*
+ * The record's sections, in the order the form collects them. One list, so the
+ * index beside the record and the sections themselves cannot fall out of step.
+ *
+ * `scroll-mt-20` on each section is not cosmetic: the app shell's top bar is
+ * `sticky top-0 h-14`, so an anchor that lands at the very top of a section
+ * puts its heading underneath that bar. 5rem clears the 3.5rem bar with room.
+ */
+const SECTIONS = [
+  { id: "basic", title: "Basic details" },
+  { id: "personal", title: "Personal details" },
+  { id: "education", title: "Education" },
+  { id: "experience", title: "Employment experience" },
+  { id: "salary", title: "Salary details" },
+  { id: "bank", title: "Bank details" },
+  { id: "earnings", title: "Earnings per month" },
+  { id: "checklist", title: "Document checklist" },
+] as const;
+
 /** Nothing on file. Present, so the field is accounted for, but it recedes. */
 const Blank = <span className="text-subtle">-</span>;
 
@@ -55,13 +74,13 @@ function Portrait({ refs, initials }: { refs: string[]; initials: string }) {
 
   if (!src) {
     return (
-      <div className="flex aspect-3/4 w-20 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-lg font-semibold text-brand ring-1 ring-brand-100">
+      <div className="flex aspect-3/4 w-24 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-lg font-semibold text-brand ring-1 ring-brand-100">
         {initials || "—"}
       </div>
     );
   }
   return (
-    <div className="aspect-3/4 w-20 shrink-0 overflow-hidden rounded-xl bg-well ring-1 ring-line">
+    <div className="aspect-3/4 w-24 shrink-0 overflow-hidden rounded-xl bg-well ring-1 ring-line">
       {/* eslint-disable-next-line @next/next/no-img-element -- a storage URL, not a known-size asset */}
       <img src={src} alt="" className="size-full object-cover" />
     </div>
@@ -101,23 +120,85 @@ export function UserDetailsPage({ id }: { id: string }) {
      reordering there must not silently relabel anything here. */
   const basic = (fieldName: string) => section("basic").fields.find((config) => config.name === fieldName);
 
-  /** The four facts that place someone at work, read straight off the record. */
-  const summary = ["designation", "department", "workLocation", "joinedDate"]
+  /* The role leads the band, the department sits under it. */
+  const designation = basic("designation");
+  const department = basic("department");
+  const userType = basic("userType");
+
+  /** The footer row: when they started, where they sit, how to reach them. */
+  const facts = ["joinedDate", "workLocation", "mobileNumber", "email"]
     .map(basic)
     .filter((config): config is FieldConfig => Boolean(config));
 
-  const userType = basic("userType");
+  /**
+   * An email or a phone number on an employee record is something you act on —
+   * HR opens this page to call or write to the person. So those two kinds are
+   * links; every other kind goes through ReviewValue as before.
+   */
+  const shown = (config: FieldConfig) => {
+    const raw = String(state.values[config.name] ?? "").trim();
+    if (!raw) return value(config);
+    const href = config.kind === "email" ? `mailto:${raw}` : config.kind === "phone" ? `tel:${raw}` : null;
+    if (!href) return value(config);
+    return (
+      <a href={href} className="underline decoration-line underline-offset-2 hover:text-brand hover:decoration-brand">
+        {raw}
+      </a>
+    );
+  };
 
   const grid = (fields: FieldConfig[]) => (
     <dl className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
       {fields.map((config) => (
         <div key={config.name} className={cn("flex min-w-0 flex-col gap-0.5", config.multiline && "sm:col-span-2 lg:col-span-3")}>
           <dt className="text-xs text-muted">{config.label.trim()}</dt>
-          <dd className="break-words text-[13px] font-medium text-ink">{value(config)}</dd>
+          <dd className="break-words text-[13px] font-medium text-ink">{shown(config)}</dd>
         </div>
       ))}
     </dl>
   );
+
+  /**
+   * The document checklist, as a checklist.
+   *
+   * It was a comma-joined sentence, which answers "what was ticked" but not
+   * the question the field exists for: what is still missing from this
+   * employee's file. Every document the form offers is listed, ticked or not.
+   */
+  const checklist = () => {
+    const config = section("checklist").fields.find((item) => item.name === "documentChecklist");
+    const chosen = new Set(Array.isArray(state.values.documentChecklist) ? state.values.documentChecklist : []);
+    const rest = section("checklist").fields.filter((item) => item.name !== "documentChecklist");
+    return (
+      <div className="flex flex-col gap-5">
+        {config?.choices && (
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {config.choices.map((choice) => {
+              const held = chosen.has(choice.value);
+              return (
+                <li
+                  key={choice.value}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] ring-1",
+                    held ? "bg-canvas font-medium text-ink ring-line" : "text-subtle ring-line"
+                  )}
+                >
+                  {held ? (
+                    <Check size={14} className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                  ) : (
+                    <Minus size={14} className="shrink-0 text-subtle" aria-hidden="true" />
+                  )}
+                  <span className="min-w-0 truncate">{choice.label.trim()}</span>
+                  <span className="sr-only">{held ? "on file" : "not on file"}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {rest.length > 0 && grid(rest)}
+      </div>
+    );
+  };
 
   /** A repeater reads as a numbered list of entries, because that is what it is. */
   const entries = (repeater: Repeater, empty: string) => {
@@ -145,12 +226,15 @@ export function UserDetailsPage({ id }: { id: string }) {
     );
   };
 
-  const block = (title: string, body: ReactNode) => (
-    <section key={title} className="py-6 first:pt-0 last:pb-0">
-      <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">{title}</h2>
-      {body}
-    </section>
-  );
+  const block = (id: string, body: ReactNode) => {
+    const title = SECTIONS.find((item) => item.id === id)?.title ?? id;
+    return (
+      <section key={id} id={id} className="scroll-mt-20 py-6 first:pt-0 last:pb-0">
+        <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">{title}</h2>
+        {body}
+      </section>
+    );
+  };
 
   return (
     <Page
@@ -178,41 +262,82 @@ export function UserDetailsPage({ id }: { id: string }) {
         </p>
       ) : (
         <div className="flex flex-col gap-6">
-          {/* Identity band: who this person is at work, answered once */}
-          <div className="flex flex-col gap-5 rounded-2xl bg-canvas p-5 ring-1 ring-line sm:flex-row sm:items-start sm:gap-6">
-            <Portrait refs={state.photo} initials={initials} />
-            <div className="flex min-w-0 flex-1 flex-col gap-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <StatusPill status={String(state.values.activeStatus ?? "")} />
-                {userType && <span className="text-xs text-muted">{value(userType)}</span>}
-              </div>
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">
-                {summary.map((config) => (
-                  <div key={config.name} className="flex min-w-0 flex-col gap-0.5">
-                    <dt className="text-xs text-muted">{config.label.trim()}</dt>
-                    <dd className="truncate text-[13px] font-medium text-ink">{value(config)}</dd>
+          {/*
+            Identity band.
+            
+            It had no hierarchy — a portrait, a pill and four equal facts in a
+            flat grey box, every line the same size. The role is what identifies
+            somebody at work after their name, so it leads; the department sits
+            under it; and the facts are a footer row, divided rather than boxed.
+            The page's one large line lives here, and nothing below competes.
+          */}
+          <div className="rounded-2xl bg-canvas p-5 ring-1 ring-line sm:p-6">
+            <div className="flex flex-col gap-5 sm:flex-row sm:gap-6">
+              <Portrait refs={state.photo} initials={initials} />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                  <p className="min-w-0 text-lg font-semibold leading-tight tracking-tight text-ink">
+                    {designation ? value(designation) : "—"}
+                  </p>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {userType && (
+                      <span className="rounded-full bg-well px-2.5 py-1 text-xs text-ink-2 ring-1 ring-line">{value(userType)}</span>
+                    )}
+                    <StatusPill status={String(state.values.activeStatus ?? "")} />
                   </div>
-                ))}
-              </dl>
+                </div>
+                {department && <p className="truncate text-[13px] text-muted">{value(department)}</p>}
+              </div>
             </div>
+
+            <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-line sm:grid-cols-4">
+              {facts.map((config) => (
+                <div key={config.name} className="flex min-w-0 flex-col gap-1 bg-canvas px-4 py-3">
+                  <dt className="text-[11px] text-muted">{config.label.trim()}</dt>
+                  <dd className="truncate text-[13px] font-medium text-ink">{shown(config)}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
 
-          {/* The record itself: ruled sections, no nested boxes */}
-          <div className="divide-y divide-line">
-            {block("Basic details", grid(section("basic").fields))}
-            {block("Personal details", grid(section("personal").fields))}
-            {block("Education", entries(educationRepeater, "No education recorded."))}
+          <div className="flex flex-col gap-6 lg:flex-row lg:gap-10">
+            {/*
+              An index, because the record is long: eight sections and sixty
+              fields. Every section stays on the page — hiding them behind tabs
+              would break the browser's own find — so this only jumps.
+            */}
+            <nav aria-label="Sections" className="hidden lg:block lg:w-44 lg:shrink-0">
+              <ul className="sticky top-20 flex flex-col gap-0.5">
+                {SECTIONS.map((item) => (
+                  <li key={item.id}>
+                    <a
+                      href={`#${item.id}`}
+                      className="block rounded-lg px-3 py-1.5 text-[13px] text-ink-2 hover:bg-well hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
+                    >
+                      {item.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+
+            {/* The record itself: ruled sections, no nested boxes */}
+            <div className="min-w-0 flex-1 divide-y divide-line">
+            {block("basic", grid(section("basic").fields))}
+            {block("personal", grid(section("personal").fields))}
+            {block("education", entries(educationRepeater, "No education recorded."))}
             {block(
-              "Employment experience",
+              "experience",
               <div className="flex flex-col gap-4">
                 {grid([empExpField])}
                 {entries(experienceRepeater, "No previous employment recorded.")}
               </div>
             )}
-            {block("Salary details", grid(section("salary").fields))}
-            {block("Bank details", grid(section("bank").fields))}
-            {block("Earnings per month", grid(section("earnings").fields))}
-            {block("Document checklist", grid(section("checklist").fields))}
+            {block("salary", grid(section("salary").fields))}
+            {block("bank", grid(section("bank").fields))}
+            {block("earnings", grid(section("earnings").fields))}
+            {block("checklist", checklist())}
+            </div>
           </div>
         </div>
       )}
