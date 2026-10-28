@@ -68,7 +68,10 @@ function TasksDynamic({ tasks }: { tasks: Task[] }) {
         </svg>
         <span
           style={{ left: `${x(peak)}%`, top: `${y(series[peak].tasks)}%` }}
-          className="pointer-events-none absolute size-2 -translate-1/2 rounded-full bg-inverse ring-2 ring-surface"
+          /* bg-ink, not bg-inverse: `inverse` stays dark in both themes (it is
+             for dark pills with white text), so the peak marker disappeared
+             against the dark chart. */
+          className="pointer-events-none absolute size-2 -translate-1/2 rounded-full bg-ink ring-2 ring-surface"
           aria-hidden="true"
         />
         {active && hover !== null && (
@@ -86,7 +89,9 @@ function TasksDynamic({ tasks }: { tasks: Task[] }) {
           </>
         )}
       </div>
-      <div className="mt-2 h-1 rounded-full bg-linear-to-r from-brand via-[#f3a9ab] to-graphite" aria-hidden="true" />
+      {/* the middle stop is a token, so it darkens with the theme instead of
+          staying a near-white line across the bottom of the chart */}
+      <div className="mt-2 h-1 rounded-full bg-linear-to-r from-brand via-brand-soft to-graphite" aria-hidden="true" />
     </div>
   );
 }
@@ -100,8 +105,9 @@ function SourceTile({ group, total, size }: { group?: Group<null>; total: number
 
   if (size === "sm") {
     return (
-      <div className="flex items-center gap-2 rounded-full bg-surface px-2.5 py-1.5 text-xs ring-1 ring-line">
-        <span className="size-2 rounded-full bg-inverse" aria-hidden="true" />
+      <div className="flex items-center gap-2 rounded-full bg-surface px-2.5 py-1.5 text-xs ring-1 ring-line dark:bg-well">
+        {/* same reason as the chart's peak marker: this has to flip */}
+        <span className="size-2 rounded-full bg-ink-2" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">{group.label}</span>
         <span className="font-semibold">{share}</span>
         <span className="text-subtle">{count}</span>
@@ -110,7 +116,7 @@ function SourceTile({ group, total, size }: { group?: Group<null>; total: number
   }
 
   return (
-    <div className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl bg-surface p-3 ring-1 ring-line">
+    <div className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl bg-surface p-3 ring-1 ring-line dark:bg-well">
       <p className="flex items-center gap-2 text-xs font-medium">
         <span className="flex size-5 items-center justify-center rounded-full bg-brand-50 text-[9px] font-bold uppercase text-brand">
           {group.label.slice(0, 2)}
@@ -135,7 +141,7 @@ function RecruiterDetail({ group, badges, history }: { group: Group<PersonRef>; 
       {badges.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {badges.map((badge) => (
-            <span key={badge} className="rounded-full bg-surface px-3 py-1 text-xs font-medium ring-1 ring-line">
+            <span key={badge} className="rounded-full bg-surface px-3 py-1 text-xs font-medium ring-1 ring-line dark:bg-well">
               {badge}
             </span>
           ))}
@@ -163,7 +169,7 @@ function RecruiterDetail({ group, badges, history }: { group: Group<PersonRef>; 
         <div className="col-span-1 flex flex-col justify-center gap-1.5 sm:col-span-2">
           {sources[3] && <SourceTile group={sources[3]} total={total} size="sm" />}
           {restCount > 0 && (
-            <div className="flex items-center gap-2 rounded-full bg-surface px-2.5 py-1.5 text-xs ring-1 ring-line">
+            <div className="flex items-center gap-2 rounded-full bg-surface px-2.5 py-1.5 text-xs ring-1 ring-line dark:bg-well">
               <span className="min-w-0 flex-1">Other</span>
               <span className="font-semibold">{formatPercent(percent(restCount, total))}</span>
               <span className="text-subtle">{formatNumber(restCount)}</span>
@@ -236,7 +242,16 @@ export function RecruiterBoard({ recruiters, allTasks }: RecruiterBoardProps) {
               <li
                 key={group.key}
                 className={`rounded-2xl ${
-                  open ? "bg-linear-to-b from-brand-50 via-[#fdf6f6] to-surface ring-1 ring-brand-100" : "bg-surface ring-1 ring-line"
+                  /*
+                   * Two stops, both tokens. The middle one used to be the
+                   * literal #fdf6f6 — a near-white that does not flip with the
+                   * theme, so an expanded row in dark mode was washed pale at
+                   * the top and the tiles inside it looked almost black
+                   * against it. #fdf6f6 is within a hair of the midpoint of
+                   * brand-50 and surface in light mode, so dropping it leaves
+                   * the light theme looking as it did.
+                   */
+                  open ? "bg-linear-to-b from-brand-50 to-surface ring-1 ring-brand-100" : "bg-surface ring-1 ring-line"
                 }`}
               >
                 <button

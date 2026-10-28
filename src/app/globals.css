@@ -27,6 +27,13 @@
   --color-brand-600: #cf3a3d;
   --color-brand-100: #f8d2d3;
   --color-brand-50: #fdeeee;
+  /*
+   * The soft rose that sits between `brand` and `graphite` in a gradient.
+   * It was written straight into the recruiter board as #f3a9ab, which does
+   * not flip with the theme: in dark mode that accent bar ran from red to a
+   * near-white and glared. The light value here is the original.
+   */
+  --color-brand-soft: #f3a9ab;
   --color-graphite: #404040;
 
   --color-ink: #1c1c20;
@@ -136,6 +143,7 @@
   --color-brand-600: #f0595c;
   --color-brand-100: #4a2528;
   --color-brand-50: #2b191b;
+  --color-brand-soft: #b8868a;
   --color-graphite: #d6d4da;
   --color-ink: #f2f1f3;
   --color-ink-2: #c9c7cf;
