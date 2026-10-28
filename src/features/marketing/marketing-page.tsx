@@ -58,10 +58,39 @@ function SectionHeading({ eyebrow, title, muted, body }: { eyebrow: string; titl
 
 export function MarketingPage() {
   return (
-    <div className="wz-app min-h-screen bg-canvas text-sm">
+    <div className="wz-app relative min-h-screen bg-white text-sm dark:bg-[#0a1324]">
+      {/*
+        The login page's backdrop, so the two screens read as one product:
+        a near-white (or deep navy) base, two soft radial washes at the top,
+        and the brand mark turned and faded behind it. Carried verbatim from
+        `src/features/auth/login-layout.tsx`, which is where it was designed —
+        change it there first if it changes.
+
+        It departs from the `canvas` token on purpose, as the login page
+        already does: canvas is a neutral #121214 in dark mode while this is
+        navy, and a neutral base is what made the two screens look unrelated.
+
+        `overflow-hidden` sits on THIS wrapper rather than the page root, which
+        is the one difference from login. The root cannot have it: `overflow`
+        other than visible makes an element a scroll container, and that would
+        stop the sticky SiteNav sticking to the viewport.
+      */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(60rem_40rem_at_10%_0%,rgba(148,163,184,0.12),transparent),radial-gradient(40rem_30rem_at_90%_10%,rgba(239,68,68,0.07),transparent)] dark:bg-[radial-gradient(60rem_40rem_at_10%_0%,rgba(30,58,110,0.35),transparent),radial-gradient(40rem_30rem_at_90%_5%,rgba(239,68,68,0.12),transparent)]" />
+        <div className="absolute -bottom-40 -left-20 hidden size-[30rem] rounded-full bg-transparent lg:block dark:bg-amber-500/10 dark:blur-3xl" />
+        <Image
+          src="/brand/windzard-mark.webp"
+          alt=""
+          width={600}
+          height={480}
+          priority
+          className="absolute -right-32 -top-24 h-auto w-[min(90vw,720px)] rotate-[18deg] opacity-[0.1] dark:opacity-[0.16]"
+        />
+      </div>
+
       <SiteNav />
 
-      <main>
+      <main className="relative z-10">
         {/* ---------- hero ---------- */}
         <section className="mx-auto max-w-7xl px-4 pb-16 pt-10 sm:px-6 sm:pt-16">
           <div className="mx-auto max-w-3xl text-center">
@@ -77,18 +106,19 @@ export function MarketingPage() {
               dashboard, so admins and recruiters see the whole day at a glance.
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              {/* both go to /login — see the note in site-nav.tsx */}
               <Link
-                href="/dashboard"
+                href="/login"
                 prefetch={false}
                 className="flex items-center gap-2 rounded-full bg-brand py-2.5 pl-5 pr-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-10px_var(--color-brand)] hover:bg-brand-600"
               >
-                Open the dashboard
+                Login
                 <span className="flex size-7 items-center justify-center rounded-full bg-white/20">
                   <ArrowRight size={14} />
                 </span>
               </Link>
-              <Link href="/login" prefetch={false} className="rounded-full bg-surface px-5 py-3 text-sm font-medium ring-1 ring-line hover:ring-brand">
-                Sign in to your account
+              <Link href="/register" prefetch={false} className="rounded-full bg-surface px-5 py-3 text-sm font-medium ring-1 ring-line hover:ring-brand">
+                register for free
               </Link>
             </div>
           </div>
@@ -410,38 +440,39 @@ export function MarketingPage() {
             <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-1/3 opacity-20 [background-image:repeating-linear-gradient(135deg,white_0_1.5px,transparent_1.5px_9px)] sm:block" />
             <h2 className="relative text-3xl font-semibold tracking-tight sm:text-4xl">See your workspace in action</h2>
             <p className="relative mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-white/80">
-              Open the dashboard and explore it with demo data: punch the clock, switch the timeframe and expand a
+              Log in and explore it with demo data: punch the clock, switch the timeframe and expand a
               recruiter.
             </p>
             <div className="relative mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Link
-                href="/dashboard"
+                href="/login"
                 prefetch={false}
-                className="flex items-center gap-2 rounded-full bg-white py-2.5 pl-5 pr-2.5 text-sm font-semibold text-ink hover:bg-brand-50"
+                className="flex items-center gap-2 rounded-full  bg-white py-2.5 pl-5 pr-2.5 text-sm font-semibold text-black hover:text-white hover:bg-brand-50"
               >
-                Open the dashboard
+                Login
                 <span className="flex size-7 items-center justify-center rounded-full bg-inverse text-white">
                   <ArrowRight size={14} />
                 </span>
               </Link>
-              <Link href="/login" prefetch={false} className="rounded-full px-5 py-3 text-sm font-medium text-white ring-1 ring-white/40 hover:ring-white">
-                Sign in
+              <Link href="/register" prefetch={false} className="rounded-full px-5 py-3 text-sm font-medium text-white ring-1 ring-white/40 hover:ring-white">
+                register
               </Link>
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-line">
+      <footer className="relative z-10 border-t border-line">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-8 sm:flex-row sm:px-6">
           <Image src="/brand/windzard-logo.webp" alt="Windzard" width={88} height={46} className="h-auto w-22" />
           <p className="text-xs text-muted">© {new Date().getFullYear()} Windzard Technologies Private Limited</p>
           <div className="flex gap-4 text-xs font-medium text-ink-2">
-            <Link href="/login" prefetch={false} className="hover:text-brand">
-              Sign in
+            <Link href="/register" prefetch={false} className="hover:text-brand">
+              register
             </Link>
-            <Link href="/dashboard" prefetch={false} className="hover:text-brand">
-              Dashboard
+            {/* was "Dashboard" → /dashboard, which only redirected here anyway */}
+            <Link href="/login" prefetch={false} className="hover:text-brand">
+              Login
             </Link>
           </div>
         </div>
