@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 
 import { authConfig } from "./auth.config";
+import { logAuthError } from "./server/auth/auth-logger";
 import { authorizeCredentials } from "./server/auth/credentials";
 
 /*
@@ -23,6 +24,14 @@ import { authorizeCredentials } from "./server/auth/credentials";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
+  /*
+   * Only `error` is replaced; `warn` and `debug` keep Auth.js's own (setLogger
+   * merges, and `debug` stays off while `debug` is unset). It is on this
+   * instance rather than in auth.config.ts because this is the only one with
+   * an `authorize` to refuse anything — the read-only session instance keeps
+   * the default logger, so a genuinely broken session cookie is still loud.
+   */
+  logger: { error: logAuthError },
   providers: [
     Credentials({
       /*

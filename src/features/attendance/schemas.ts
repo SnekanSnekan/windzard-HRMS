@@ -12,7 +12,16 @@ import { legacyNumber } from "@/lib/zod-legacy";
  * stored data is a mix of ISO-UTC and naive local times, and is kept as is).
  */
 
-export const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid id");
+/*
+ * `error` covers the value being absent or not a string at all. Without it a
+ * body that simply left the id out was answered with Zod's own wording —
+ * "Invalid input: expected string, received undefined" — which is the raw
+ * shape of the parser leaking to the caller. Every other message this API
+ * returns names the problem, and the by-id routes already answer
+ * "An id is required" for the same mistake in a path segment
+ * (messages.errors.missingId).
+ */
+export const objectId = z.string({ error: "An id is required" }).regex(/^[0-9a-fA-F]{24}$/, "Invalid id");
 
 /** The six punches, in the order the register shows them */
 export const PUNCH_FIELDS = ["officeIn", "lunchIn", "lunchOut", "breakIn", "breakOut", "officeOut"] as const satisfies readonly PunchField[];

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Minus, Pencil } from "lucide-react";
+import { ArrowLeft, CalendarCheck, Check, Mail, MapPin, Minus, Pencil, Phone, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { useResolvedFileUrls } from "@/lib/file-url";
@@ -62,6 +62,35 @@ const SECTIONS = [
   { id: "earnings", title: "Earnings per month" },
   { id: "checklist", title: "Document checklist" },
 ] as const;
+
+/*
+ * The dashboard's own card vocabulary, reused rather than reinvented so this
+ * page reads as part of the same product (src/features/dashboard/components):
+ *
+ *   tileShadow   the long, soft drop every KPI tile carries
+ *   tones        the tinted rounded-square an icon sits in
+ *   headline     the brand-tinted gradient on the dashboard's lead card
+ *
+ * Copied as values, not imported: those modules export the dashboard's data
+ * components, not a theme, and importing a card to borrow its class string
+ * would couple this page to the dashboard's markup.
+ */
+const tileShadow = "shadow-[0_10px_24px_-18px_rgb(28_28_32/0.35)]";
+const tones = {
+  blue: "bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400",
+  green: "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400",
+  red: "bg-brand text-white",
+} as const;
+const headline =
+  "bg-linear-to-br from-surface via-surface to-brand-50 shadow-[0_10px_30px_-18px_rgb(230_73_76/0.35)] ring-1 ring-line dark:to-brand/15";
+
+/** Which icon and tint each band fact gets, by field. */
+const factLook: Record<string, { icon: LucideIcon; tone: keyof typeof tones }> = {
+  joinedDate: { icon: CalendarCheck, tone: "blue" },
+  workLocation: { icon: MapPin, tone: "green" },
+  mobileNumber: { icon: Phone, tone: "red" },
+  email: { icon: Mail, tone: "blue" },
+};
 
 /** Nothing on file. Present, so the field is accounted for, but it recedes. */
 const Blank = <span className="text-subtle">-</span>;
@@ -151,8 +180,8 @@ export function UserDetailsPage({ id }: { id: string }) {
     <dl className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
       {fields.map((config) => (
         <div key={config.name} className={cn("flex min-w-0 flex-col gap-0.5", config.multiline && "sm:col-span-2 lg:col-span-3")}>
-          <dt className="text-xs text-muted">{config.label.trim()}</dt>
-          <dd className="break-words text-[13px] font-medium text-ink">{shown(config)}</dd>
+          <dt className="text-[11px] text-muted">{config.label.trim()}</dt>
+          <dd className="break-words text-[13px] font-semibold text-ink">{shown(config)}</dd>
         </div>
       ))}
     </dl>
@@ -179,15 +208,19 @@ export function UserDetailsPage({ id }: { id: string }) {
                 <li
                   key={choice.value}
                   className={cn(
-                    "flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] ring-1",
-                    held ? "bg-canvas font-medium text-ink ring-line" : "text-subtle ring-line"
+                    "flex items-center gap-2 rounded-xl px-3 py-2 text-[13px] ring-1 ring-line",
+                    held ? "bg-surface font-medium text-ink" : "text-subtle"
                   )}
                 >
-                  {held ? (
-                    <Check size={14} className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                  ) : (
-                    <Minus size={14} className="shrink-0 text-subtle" aria-hidden="true" />
-                  )}
+                  {/* the same tinted square the band's facts use, so a tick reads as a state */}
+                  <span
+                    className={cn(
+                      "flex size-6 shrink-0 items-center justify-center rounded-lg",
+                      held ? tones.green : "bg-well text-subtle"
+                    )}
+                  >
+                    {held ? <Check size={13} aria-hidden="true" /> : <Minus size={13} aria-hidden="true" />}
+                  </span>
                   <span className="min-w-0 truncate">{choice.label.trim()}</span>
                   <span className="sr-only">{held ? "on file" : "not on file"}</span>
                 </li>
@@ -207,14 +240,14 @@ export function UserDetailsPage({ id }: { id: string }) {
     return (
       <div className="flex flex-col gap-3">
         {rows.map((row, index) => (
-          <div key={row.key} className="rounded-xl bg-canvas px-4 py-3 ring-1 ring-line">
+          <div key={row.key} className="rounded-2xl bg-canvas p-4 ring-1 ring-line">
             {/* numbered only when there is a sequence to follow; a lone "1" is noise */}
             {rows.length > 1 && <p className="mb-2 text-xs text-muted">{index + 1}</p>}
             <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
               {repeater.fields.map((config) => (
                 <div key={config.name} className="flex min-w-0 flex-col gap-0.5">
-                  <dt className="text-xs text-muted">{config.label.trim()}</dt>
-                  <dd className="break-words text-[13px] font-medium text-ink">
+                  <dt className="text-[11px] text-muted">{config.label.trim()}</dt>
+                  <dd className="break-words text-[13px] font-semibold text-ink">
                     {row.values[config.name] || Blank}
                   </dd>
                 </div>
@@ -271,17 +304,20 @@ export function UserDetailsPage({ id }: { id: string }) {
             under it; and the facts are a footer row, divided rather than boxed.
             The page's one large line lives here, and nothing below competes.
           */}
-          <div className="rounded-2xl bg-canvas p-5 ring-1 ring-line sm:p-6">
-            <div className="flex flex-col gap-5 sm:flex-row sm:gap-6">
+          <div className="flex flex-col gap-3">
+            {/* the dashboard's lead card: brand-tinted gradient, soft brand shadow */}
+            <div className={cn("flex flex-col gap-5 rounded-2xl p-5 sm:flex-row sm:gap-6 sm:p-6", headline)}>
               <Portrait refs={state.photo} initials={initials} />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                  <p className="min-w-0 text-lg font-semibold leading-tight tracking-tight text-ink">
+                  <p className="min-w-0 text-xl font-semibold leading-tight tracking-tight text-ink">
                     {designation ? value(designation) : "—"}
                   </p>
                   <div className="flex shrink-0 items-center gap-2">
                     {userType && (
-                      <span className="rounded-full bg-well px-2.5 py-1 text-xs text-ink-2 ring-1 ring-line">{value(userType)}</span>
+                      <span className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-ink-2 ring-1 ring-line">
+                        {value(userType)}
+                      </span>
                     )}
                     <StatusPill status={String(state.values.activeStatus ?? "")} />
                   </div>
@@ -290,13 +326,28 @@ export function UserDetailsPage({ id }: { id: string }) {
               </div>
             </div>
 
-            <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-line sm:grid-cols-4">
-              {facts.map((config) => (
-                <div key={config.name} className="flex min-w-0 flex-col gap-1 bg-canvas px-4 py-3">
-                  <dt className="text-[11px] text-muted">{config.label.trim()}</dt>
-                  <dd className="truncate text-[13px] font-medium text-ink">{shown(config)}</dd>
-                </div>
-              ))}
+            {/* …and its KPI row underneath: one tile per fact, each with its tinted icon */}
+            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {facts.map((config) => {
+                const look = factLook[config.name];
+                const Icon = look?.icon;
+                return (
+                  <div
+                    key={config.name}
+                    className={cn("flex min-w-0 flex-col justify-between gap-2 rounded-2xl bg-surface p-3.5 ring-1 ring-line", tileShadow)}
+                  >
+                    <dt className="flex items-center gap-1.5 text-[11px] font-medium text-ink-2">
+                      {Icon && (
+                        <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-lg", tones[look.tone])}>
+                          <Icon size={13} aria-hidden="true" />
+                        </span>
+                      )}
+                      <span className="truncate">{config.label.trim()}</span>
+                    </dt>
+                    <dd className="truncate text-[13px] font-semibold text-ink">{shown(config)}</dd>
+                  </div>
+                );
+              })}
             </dl>
           </div>
 

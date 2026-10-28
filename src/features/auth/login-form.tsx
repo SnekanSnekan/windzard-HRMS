@@ -1,7 +1,7 @@
 "use client";
 
 import { useForm } from "@tanstack/react-form";
-import { ArrowRight, Loader2, Lock, Mail, ShieldCheck, User } from "lucide-react";
+import { ArrowRight, Loader2, Lock, Mail, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -12,8 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { demoAccounts, findDemoAccount, isDemoMode, startDemoSession } from "@/lib/demo";
-import { cn } from "@/lib/utils";
+import { findDemoAccount, isDemoMode, startDemoSession } from "@/lib/demo";
 import { useSessionStore } from "@/features/session/session-store";
 import type { SessionUser } from "@/queries/dashboard";
 import { FieldError, errorText } from "./field-error";
@@ -23,8 +22,6 @@ import { loginSchema } from "./schemas";
 const REMEMBER_KEY = "wz-remember-email";
 
 const schema = loginSchema;
-
-const demoIcons = { admin: ShieldCheck, employee: User } as const;
 
 function readRemembered() {
   try {
@@ -46,8 +43,6 @@ export function LoginForm() {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
   const [remember, setRemember] = useState(false);
-  const [selectedDemo, setSelectedDemo] = useState<string | null>(null);
-  const [demoOpen, setDemoOpen] = useState(false);
 
   const form = useForm({
     defaultValues: { email: "", password: "" },
@@ -57,9 +52,25 @@ export function LoginForm() {
       const email = value.email.trim();
       writeRemembered(remember ? email : null);
 
-      // demo accounts never reach the API
-      // with the real backend the demo accounts are ordinary seeded users: they go through the API
-      const demo = isDemoMode ? findDemoAccount(email, value.password) : undefined;
+      /*
+       * Demo accounts never reach the API; with the real backend they are
+       * ordinary seeded users and go through it like anyone else.
+       *
+       * The demo-account button is gone from this page. It filled the form
+       * with the seeded admin's address and password, and `scripts/seed.mjs`
+       * creates that pair as a real administrator (SEED0001, userType
+       * "employer") — so on a seeded deployment the login page handed out
+       * working admin credentials. Nothing here was gated on
+       * NEXT_PUBLIC_DASHBOARD_DEMO, so it showed in production builds too.
+       *
+       * The pair is not spelled out here either: a dev build does not strip
+       * comments, so this file's text is served to the browser as-is.
+       *
+       * Demo mode itself is untouched: `isDemoMode` is still read below, and a
+       * demo build still signs in with those accounts when they are typed.
+       * Do not re-add a control that fills them in.
+       */
+      const demo = isDemoMode ? findDemoAccount(email) : undefined;
       if (demo) {
         startDemoSession(demo);
         useSessionStore.getState().setUser(demo.user as SessionUser);
@@ -115,15 +126,6 @@ export function LoginForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const pickDemo = (role: string) => {
-    const account = demoAccounts.find((item) => item.role === role);
-    if (!account) return;
-    setSelectedDemo(role);
-    setFormError(null);
-    form.setFieldValue("email", account.email);
-    form.setFieldValue("password", account.password);
-  };
-
   return (
     <div className="rounded-2xl bg-white/95 p-6 shadow-2xl shadow-slate-900/10 ring-1 ring-slate-200/70 backdrop-blur sm:p-8 dark:bg-[#111c33]/85 dark:shadow-black/40 dark:ring-white/10">
       <div className="mb-6">
@@ -156,7 +158,6 @@ export function LoginForm() {
                     value={field.state.value}
                     onChange={(event) => {
                       field.handleChange(event.target.value);
-                      setSelectedDemo(null);
                     }}
                     onBlur={field.handleBlur}
                     aria-invalid={Boolean(error) || undefined}
@@ -185,7 +186,6 @@ export function LoginForm() {
                     value={field.state.value}
                     onChange={(event) => {
                       field.handleChange(event.target.value);
-                      setSelectedDemo(null);
                     }}
                     onBlur={field.handleBlur}
                     aria-invalid={Boolean(error) || undefined}
@@ -226,46 +226,6 @@ export function LoginForm() {
           )}
         </form.Subscribe>
       </form>
-
-      <div className="my-5 flex items-center gap-3 text-xs text-muted" role="separator">
-        <span className="h-px flex-1 bg-line" />
-        OR
-        <span className="h-px flex-1 bg-line" />
-      </div>
-
-      <section aria-label="Demo accounts" className="flex flex-col gap-3">
-        <Button type="button" variant="outline" size="lg" className="h-11 w-full" aria-expanded={demoOpen} onClick={() => setDemoOpen((open) => !open)}>
-          <User aria-hidden="true" /> Use Demo Account
-        </Button>
-        {demoOpen && (
-          <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="Choose a demo account">
-            {demoAccounts.map((account) => {
-              const Icon = demoIcons[account.role as keyof typeof demoIcons] ?? User;
-              const selected = selectedDemo === account.role;
-              return (
-                <button
-                  key={account.role}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => pickDemo(account.role)}
-                  className={cn(
-                    "flex flex-col items-start gap-1 rounded-xl p-3 text-left text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                    selected ? "bg-brand-50 ring-2 ring-brand" : "bg-well ring-1 ring-line hover:bg-accent"
-                  )}
-                >
-                  <span className="flex items-center gap-2 font-medium text-ink">
-                    <Icon size={16} className="text-brand" aria-hidden="true" />
-                    {account.label}
-                    {selected && <span className="text-xs font-normal text-brand">Selected</span>}
-                  </span>
-                  <span className="text-xs text-muted">{account.description}</span>
-                </button>
-              );
-            })}
-            <p className="text-xs text-muted sm:col-span-2">Choose an account to fill the form, then press Sign In.</p>
-          </div>
-        )}
-      </section>
 
       <div className="mt-6 flex items-start gap-3">
         <ShieldCheck size={22} className="mt-0.5 shrink-0 text-ink-2" aria-hidden="true" />

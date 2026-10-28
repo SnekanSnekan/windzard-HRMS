@@ -42,7 +42,6 @@ export type DemoAccount = {
   label: string;
   description: string;
   email: string;
-  password: string;
   user: DemoUser;
 };
 
@@ -52,7 +51,6 @@ export const demoAccounts: DemoAccount[] = [
     label: "Demo Admin",
     description: "Full admin menu and every screen",
     email: "admin@demo.com",
-    password: "Admin@123",
     user: {
       _id: "demo-admin",
       firstName: "Demo",
@@ -70,7 +68,6 @@ export const demoAccounts: DemoAccount[] = [
     label: "Demo User",
     description: "Employee menu: tasks, leave and payslip requests",
     email: "employee@demo.com",
-    password: "Employee@123",
     user: {
       _id: "u-arun",
       firstName: "Arun",
@@ -89,10 +86,26 @@ export const demoAccounts: DemoAccount[] = [
 export const isDemoRole = (value: unknown): value is DemoRole =>
   demoAccounts.some((account) => account.role === value);
 
-/** The demo account matching a login attempt (case-insensitive email), or null. */
-export function findDemoAccount(email: string, password: string): DemoAccount | null {
+/**
+ * The demo account matching a login attempt (case-insensitive email), or null.
+ *
+ * Email only. The accounts used to carry a plaintext `password`, which this
+ * function compared — and because a NEXT_PUBLIC_ module is inlined at build
+ * time and `demo.ts` is reached from the root layout, that string was served
+ * to every visitor of /login — the admin address and its password sat side by
+ * side, in clear, in the page's own JavaScript chunk. `scripts/seed.mjs`
+ * creates that same pair as a real administrator, so it was a working
+ * credential, not a sample.
+ *
+ * Nothing is weakened by dropping the check. It only ever ran when
+ * `isDemoMode` is true, where every answer comes from `src/mocks/` and there
+ * is no database and no real authentication — and the password it compared
+ * against was public in the bundle anyway. A real build never reaches here:
+ * the caller guards on `isDemoMode` first.
+ */
+export function findDemoAccount(email: string): DemoAccount | null {
   const wanted = String(email ?? "").trim().toLowerCase();
-  return demoAccounts.find((account) => account.email === wanted && account.password === password) ?? null;
+  return demoAccounts.find((account) => account.email === wanted) ?? null;
 }
 
 const cookieRole = (): string | null => {

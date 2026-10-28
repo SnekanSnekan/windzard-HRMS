@@ -400,10 +400,26 @@ export const hrRecords = {
      */
     owner: { field: "user" },
 
+    /*
+     * `designation` and `workLocation` are selected AND populated, which is the
+     * one contract change the OLD/NEW comparison found on a read path
+     * (contract-diff.md: `GET /api/internships [admin]` — NEW omitted
+     * user.designation and user.workLocation, and returned as ids what OLD
+     * returned populated). Both findings were the same omission: this select
+     * left the two fields out, so the nested populate had nothing to resolve.
+     *
+     * The employee-letters resource below already does exactly this, and for
+     * the same reason — both are refs on the User document, so without the
+     * nested populate they reach the client as bare ids.
+     */
     populate: [
       [
         "user",
-        " userType userCode titles firstName lastName email workEmail mobileNumber altMobileNumber joinedDate isAdmin isActive role basicSalary hra conveyance telephoneAllowance otherAllowance stipend",
+        " userType userCode titles firstName lastName email workEmail mobileNumber altMobileNumber joinedDate isAdmin isActive role basicSalary hra conveyance telephoneAllowance otherAllowance stipend designation workLocation",
+        [
+          ["designation", "name"],
+          ["workLocation", "name"],
+        ],
       ],
       ["department"],
       ["signedBy", REQUESTED_BY],

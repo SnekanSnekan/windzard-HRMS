@@ -11,7 +11,16 @@ import { legacyNumber } from "@/lib/zod-legacy";
  * today (FFR applies to new writes, not to tightening existing ones).
  */
 
-export const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid id");
+/*
+ * `error` covers the value being absent or not a string at all. Without it a
+ * body that simply left the id out was answered with Zod's own wording —
+ * "Invalid input: expected string, received undefined" — which is the raw
+ * shape of the parser leaking to the caller. Every other message this API
+ * returns names the problem, and the by-id routes already answer
+ * "An id is required" for the same mistake in a path segment
+ * (messages.errors.missingId).
+ */
+export const objectId = z.string({ error: "An id is required" }).regex(/^[0-9a-fA-F]{24}$/, "Invalid id");
 
 /**
  * Mongo stores "" for a cleared reference; treat it as "not set".

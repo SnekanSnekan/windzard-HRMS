@@ -8,7 +8,7 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { OtpStep } from "@/features/auth/otp-step";
 import { passwordSchema } from "@/features/auth/schemas";
-import { isDemoActive, readDemoAccount } from "@/lib/demo";
+import { isDemoActive } from "@/lib/demo";
 import { ApiError, http } from "@/lib/http";
 import { notify } from "@/lib/toast";
 import { useSessionUser } from "@/queries/dashboard";
@@ -65,11 +65,13 @@ export function ChangePassword() {
         }
         return;
       }
-      const demo = readDemoAccount();
-      if (demo && value.current !== demo.password) {
-        setCurrentError("Current password is incorrect");
-        return;
-      }
+      /*
+       * Demo mode: nothing is stored, so there is no current password to check
+       * against. It used to compare `demo.password`, a plaintext string on the
+       * account — which was shipped in the /login chunk and has been removed
+       * (src/lib/demo.ts). The mock flow simply advances; the real flow above
+       * is the one that verifies anything.
+       */
       setStep(2);
     },
   });
