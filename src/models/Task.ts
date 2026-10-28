@@ -231,6 +231,24 @@ const taskSchema = new mongoose.Schema(
   }
 );
 
+
+/*
+ * Indexes for the queries this collection actually serves.
+ *
+ * Every one of these filters was a collection scan: nothing but `_id` was
+ * indexed, so every task list read every task in the database. That is
+ * invisible at a few dozen
+ * documents and is the first thing to hurt as the collection grows — and it
+ * burns database CPU, which slows every other query with it.
+ *
+ * Each is COMPOUND in filter-then-sort order, so one index serves both the
+ * `find` and the `sort` and Mongo never has to sort in memory.
+ */
+/** an employee's list: filter by owner, newest first */
+taskSchema.index({ assignedTo: 1, createdAt: -1 });
+/** the admin list: no owner filter, same sort */
+taskSchema.index({ createdAt: -1 });
+
 const Task = mongoose.models.Task || mongoose.model("Task", taskSchema);
 export default Task;
 

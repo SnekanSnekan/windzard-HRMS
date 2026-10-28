@@ -120,5 +120,21 @@ const payslipSchema = new mongoose.Schema(
 );
   
 
+
+/*
+ * Indexes for the queries this collection actually serves.
+ *
+ * Every one of these filters was a collection scan: nothing but `_id` was
+ * indexed, so listing one employee's payslips read every payslip in the
+ * database. That is invisible at a few dozen
+ * documents and is the first thing to hurt as the collection grows — and it
+ * burns database CPU, which slows every other query with it.
+ *
+ * Each is COMPOUND in filter-then-sort order, so one index serves both the
+ * `find` and the `sort` and Mongo never has to sort in memory.
+ */
+/** one employee's payslips, newest first */
+payslipSchema.index({ user: 1, createdAt: -1 });
+
 const Payslip = mongoose.models.Payslip || mongoose.model("Payslip", payslipSchema);
 export default Payslip;

@@ -2,7 +2,7 @@
 
 import { useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { Select as BaseSelect } from "@base-ui/react/select";
-import { Check, ChevronDown, FileText, Loader2, Paperclip, UploadCloud, X } from "lucide-react";
+import { Check, ChevronDown, Eye, EyeOff, FileText, Loader2, Paperclip, UploadCloud, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { notify } from "@/lib/toast";
@@ -62,6 +62,12 @@ type TextInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "
 };
 
 export function TextInput({ kind, value, onValueChange, invalid, className, id, ...props }: TextInputProps) {
+  /*
+   * Declared before the calendar branch below, not inside the password one:
+   * a hook after an early return would run on some renders and not others.
+   */
+  const [revealed, setRevealed] = useState(false);
+
   // every date, datetime and month field is a calendar picker (same value formats as the native inputs)
   if (kind === "date" || kind === "datetime" || kind === "month") {
     return (
@@ -81,11 +87,12 @@ export function TextInput({ kind, value, onValueChange, invalid, className, id, 
     );
   }
   const rule = kinds[kind];
+  const isPassword = kind === "password";
   return (
     <div className={cn(chrome, className)}>
       <input
         id={id}
-        type={rule.type}
+        type={isPassword && revealed ? "text" : rule.type}
         inputMode={rule.inputMode}
         // With a filter, cap after filtering so a pasted "98765-43210" keeps all 10 digits
         maxLength={rule.filter ? undefined : rule.maxLength}
@@ -100,6 +107,32 @@ export function TextInput({ kind, value, onValueChange, invalid, className, id, 
         className="min-w-0 flex-1 border-0 bg-transparent py-2 text-ink outline-none placeholder:text-subtle"
         {...props}
       />
+      {/*
+        Show / hide, for every password box a field config produces — the user
+        form's among them, which had no way to check what was being typed.
+
+        The auth screens have their own PasswordInput: it wraps the shadcn
+        `Input`, whose chrome is its own, while this draws inside the wrapper
+        every other field here uses. Sharing one component would mean one of
+        the two looking out of place on its own screen, so the toggle is
+        repeated and the inputs are not.
+
+        `tabIndex={-1}` keeps Tab going from the password straight to the next
+        field, as it did before; the button is still reachable by click and is
+        announced by its label.
+      */}
+      {isPassword && (
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={() => setRevealed((shown) => !shown)}
+          aria-label={revealed ? "Hide password" : "Show password"}
+          aria-pressed={revealed}
+          className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted outline-none hover:bg-well hover:text-ink focus-visible:ring-2 focus-visible:ring-brand-100"
+        >
+          {revealed ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+        </button>
+      )}
     </div>
   );
 }
