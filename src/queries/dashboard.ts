@@ -37,6 +37,19 @@ export type SessionUser = PersonRef & {
   address?: string;
   userCode?: string;
   joinedDate?: string;
+  /*
+   * The work details /profile shows, which it used to make up instead.
+   *
+   * /api/users/currentuser returns the document whole (`.select("-password")`)
+   * and does NOT populate, so the three refs arrive as 24-character ObjectId
+   * strings — `PersonRef` is how they come back on paths that do populate, and
+   * both shapes are accepted because `RefValue` reduces either to the id.
+   * `jobType` is a plain String on the model, as it is in the legacy app.
+   */
+  department?: PersonRef | string | null;
+  designation?: PersonRef | string | null;
+  workLocation?: PersonRef | string | null;
+  jobType?: string;
 };
 
 export type Task = {

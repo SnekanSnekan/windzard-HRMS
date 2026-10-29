@@ -23,7 +23,7 @@ node --import ./tests/auth/lib/alias-hook.mjs    --test \
   tests/auth/role-permissions.test.mjs tests/auth/request-delete-policy.test.mjs \
   tests/notifications/badges.test.mjs tests/notifications/badge-clear-on-open.test.mjs \
   tests/tasks/tracker-update.test.ts tests/forms/validation.test.mjs \
-  tests/letters/letter-requirements.test.mjs tests/auth/auth-logger.test.mjs \n  tests/forms/user-record-layout.test.mjs
+  tests/letters/letter-requirements.test.mjs tests/auth/auth-logger.test.mjs \n  tests/forms/user-record-layout.test.mjs tests/forms/profile-work-fields.test.mjs
 ```
 
 Each suite names its own command in its header comment; the three `--import`

@@ -7,6 +7,7 @@ import {
   Building2,
   CalendarDays,
   CheckCircle2,
+  CircleSlash,
   Clock,
   Code2,
   FileText,
@@ -27,8 +28,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fullName } from "@/features/dashboard/lib/metrics";
+import { ReviewValue } from "@/features/resources/review-value";
+import { allFields } from "@/features/users/fields";
+import { refId } from "@/features/users/user-model";
 import { formatDate } from "@/lib/dates";
 import { isDemoActive } from "@/lib/demo";
+import { cn } from "@/lib/utils";
 import { useSessionUser } from "@/queries/dashboard";
 import { Avatar } from "@/ui/avatar";
 import { Page } from "@/ui/page";
@@ -41,17 +46,37 @@ export const roleLabel = (user: { userType?: string; role?: string }) =>
 
 type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 
-/** Work and account details are display-only demo data: the session user carries no such fields. */
-const workDetails = {
-  employer: { department: "Engineering", designation: "System Administrator", location: "Chennai", employmentType: "Full Time" },
-  employee: { department: "Recruitment", designation: "Recruiter", location: "Chennai", employmentType: "Full Time" },
-};
-
-const leaveBalance = [
-  { type: "Casual Leave", total: 12, used: 3 },
-  { type: "Sick Leave", total: 8, used: 1 },
-  { type: "Earned Leave", total: 15, used: 5 },
-];
+/*
+ * Department, Designation, Location and Employment Type come off the record
+ * now, not out of this file.
+ *
+ * They used to be invented here — a table of plausible-looking defaults per
+ * user type ("Engineering", "System Administrator", "Chennai", "Full Time") —
+ * and they were wrong in both directions at once:
+ *
+ *   - Location and Employment Type NEVER read the record. Every employee was
+ *     shown Chennai and Full Time, whatever `workLocation` and `jobType` held.
+ *   - Department and Designation went through `nameOf(value) ?? fallback`, and
+ *     /api/users/currentuser does not populate its refs, so the real value
+ *     arriving was a 24-character ObjectId STRING. `typeof value === "string"`
+ *     was then true, the id was handed back as if it were a name, and the `??`
+ *     never fired. The page printed `6adf45fd460a54377d5435b3` for anybody who
+ *     HAD a department, and a made-up name for anybody who did not.
+ *
+ * `RefValue` below resolves an id to its name on the client, from lists the app
+ * already loads, so the current-user query does not have to start populating:
+ * it runs on every page load, and three more lookups there would be paid for
+ * everywhere to fix one screen.
+ *
+ * The Leave Balance tab that stood here is gone. It was three hardcoded rows —
+ * Casual 12, Sick 8, Earned 15 — shown to everyone, in production as much as in
+ * a demo, under a caption that was not itself gated on demo mode either.
+ * Neither application has the data: `LeaveRequest` carries requestedBy,
+ * startDate, endDate, reason and the approval fields, and nothing else, in the
+ * legacy app and in this one. A balance needs a leave type and a per-employee
+ * entitlement that no model declares, so the tab could only ever have told
+ * every employee the same invented numbers about their own leave.
+ */
 
 const documents = ["Offer letter", "ID proof", "Address proof", "Relieving letter (previous employer)"];
 
@@ -86,6 +111,25 @@ function SectionTitle({ icon: IconComponent, children }: { icon: Icon; children:
   );
 }
 
+/**
+ * One of the user form's own fields, rendered the way that form renders it.
+ *
+ * `ReviewValue` is what the employee record and the editor's review step use:
+ * it turns a stored id into its option label (`/api/cities`,
+ * `/api/departments`, `/api/designations`) and a stored code into its text —
+ * " FULL TIME" rather than "fullTime". Those lists are ordinary `requireUser`
+ * reads, so an employee may fetch them, and TanStack Query shares them with
+ * every other screen that has already asked.
+ *
+ * The raw value may arrive as an id or, on a path that populates, as the
+ * document itself; both reduce to the id the options are keyed on.
+ */
+function RefValue({ name, raw }: { name: string; raw: unknown }) {
+  const field = allFields.find((item) => item.name === name);
+  if (!field) return <>-</>;
+  return <ReviewValue field={field} value={refId(raw)} empty="-" />;
+}
+
 function Verified({ label = "Verified" }: { label?: string }) {
   return (
     <Badge variant="secondary" className="gap-1 bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300">
@@ -95,14 +139,11 @@ function Verified({ label = "Verified" }: { label?: string }) {
 }
 
 const tabTrigger =
-  "h-9 flex-none gap-2 rounded-lg px-4 text-[13px] data-active:bg-brand data-active:text-white  data-active:shadow-none dark:data-active:bg-brand dark:data-active:text-white";
+  "h-9 flex-none whitespace-nowrap gap-2 rounded-lg px-4 text-[13px] data-active:bg-brand data-active:text-white  data-active:shadow-none dark:data-active:bg-brand dark:data-active:text-white";
 
 export function ProfilePage() {
   const { user } = useSessionUser();
   const [editing, setEditing] = useState(false);
-  const extra = user as typeof user & { department?: { name?: string } | string; designation?: { name?: string } | string };
-  const nameOf = (value?: { name?: string } | string) => (typeof value === "string" ? value : value?.name);
-  const work = workDetails[user.userType === "employer" ? "employer" : "employee"];
   const active = user.isActive !== false;
 
   return (
@@ -156,17 +197,19 @@ export function ProfilePage() {
 
           <Tabs defaultValue="work" className="min-w-0 gap-4">
             {/*
-              Two across on a phone, four from `sm` up. Forced into four equal
-              columns a 360px screen gives each trigger ~84px, and one needs
-              ~134px — px-4 either side, a 16px icon, the gap, then a label as
-              long as "Work Details". The labels were being clipped.
+              One row that scrolls sideways when it has to, rather than a grid
+              that wraps.
+
+              A grid has to be told how many columns, and it leaves an orphan
+              whenever the count does not divide — which is what read as
+              misaligned, and what had to be re-tuned each time a tab was added
+              or dropped. A strip has no last row to leave ragged: the triggers
+              keep their natural width, nothing is clipped, and on a wide screen
+              they all fit so no scrollbar appears at all.
             */}
-            <TabsList className="grid grid-cols-2 gap-2 bg-surface sm:grid-cols-4">
+            <TabsList className="tasks-table-scroll flex w-full gap-2 overflow-x-auto bg-surface group-data-horizontal/tabs:h-auto">
               <TabsTrigger value="work" className={tabTrigger}>
                 <Briefcase aria-hidden /> Work Details
-              </TabsTrigger>
-              <TabsTrigger value="leave" className={tabTrigger}>
-                <CalendarDays aria-hidden /> Leave Balance
               </TabsTrigger>
               <TabsTrigger value="attendance" className={tabTrigger}>
                 <Clock aria-hidden /> Attendance
@@ -183,12 +226,20 @@ export function ProfilePage() {
                   <SectionTitle icon={Briefcase}>Work Information</SectionTitle>
                 </div>
                 <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-                  <Detail icon={Building2} label="Department" value={nameOf(extra.department) ?? work.department} />
+                  <Detail icon={Building2} label="Department">
+                    <RefValue name="department" raw={user.department} />
+                  </Detail>
                   <Detail icon={User} label="Manager" value="Not Assigned" />
-                  <Detail icon={IdCard} label="Designation" value={nameOf(extra.designation) ?? work.designation} />
-                  <Detail icon={MapPin} label="Location" value={work.location} />
+                  <Detail icon={IdCard} label="Designation">
+                    <RefValue name="designation" raw={user.designation} />
+                  </Detail>
+                  <Detail icon={MapPin} label="Location">
+                    <RefValue name="workLocation" raw={user.workLocation} />
+                  </Detail>
                   <Detail icon={CalendarDays} label="Joining Date" value={user.joinedDate ? formatDate(user.joinedDate) : undefined} />
-                  <Detail icon={Briefcase} label="Employment Type" value={work.employmentType} />
+                  <Detail icon={Briefcase} label="Employment Type">
+                    <RefValue name="jobType" raw={user.jobType} />
+                  </Detail>
                   <Detail icon={Star} label="Experience" value={undefined} />
                   <Detail icon={Network} label="Reporting To" value={undefined} />
                 </dl>
@@ -206,34 +257,22 @@ export function ProfilePage() {
                     <Verified />
                   </Detail>
                   <Detail icon={Clock} label="Last Login" value={undefined} />
+                  {/*
+                    Not `Verified`: that badge is green with a tick whatever it
+                    is given, so a switched-off account was announced as a
+                    green, ticked "Inactive" — on the one row whose whole job is
+                    to say which of the two it is.
+                  */}
                   <Detail icon={BadgeCheck} label="Account Status">
-                    <Verified label={active ? "Active" : "Inactive"} />
+                    <Badge
+                      variant="secondary"
+                      className={cn("gap-1", active ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300" : "bg-well text-ink-2")}
+                    >
+                      {active ? <CheckCircle2 className="size-3" aria-hidden /> : <CircleSlash className="size-3" aria-hidden />}
+                      {active ? "Active" : "Inactive"}
+                    </Badge>
                   </Detail>
                 </dl>
-              </section>
-            </TabsContent>
-
-            <TabsContent value="leave">
-              <section className="rounded-2xl bg-surface p-4 ring-1 ring-line sm:p-5">
-                <div className="mb-4">
-                  <SectionTitle icon={CalendarDays}>Leave Balance</SectionTitle>
-                </div>
-                <ul className="flex flex-col gap-4">
-                  {leaveBalance.map((leave) => (
-                    <li key={leave.type}>
-                      <div className="mb-1.5 flex items-center justify-between text-[13px]">
-                        <span className="font-medium text-ink">{leave.type}</span>
-                        <span className="text-muted">
-                          {leave.total - leave.used} of {leave.total} left
-                        </span>
-                      </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-well" role="img" aria-label={`${leave.used} of ${leave.total} days used`}>
-                        <div className="h-full rounded-full bg-brand" style={{ width: `${(leave.used / leave.total) * 100}%` }} />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-4 text-xs text-muted">Sample balances (demo)</p>
               </section>
             </TabsContent>
 

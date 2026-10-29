@@ -33,8 +33,14 @@ export type RepeaterRow = { key: string; values: Record<string, string> };
 let rowCounter = 0;
 export const newRowKey = () => `row-${++rowCounter}`;
 
-/** A populated reference → its _id; anything else → its string form. */
-const refId = (raw: unknown): string =>
+/**
+ * A populated reference → its _id; anything else → its string form.
+ *
+ * Exported because /profile needs the same reduction: its own work fields
+ * arrive unpopulated from /api/users/currentuser but populated on other paths,
+ * and a second copy of this rule is how the two would drift.
+ */
+export const refId = (raw: unknown): string =>
   raw && typeof raw === "object" && "_id" in raw ? String((raw as { _id: unknown })._id) : raw == null ? "" : String(raw);
 
 export const emptyRow = (repeater: Repeater): RepeaterRow => ({

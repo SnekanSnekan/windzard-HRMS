@@ -122,7 +122,7 @@ function Card({ className, ...props }: React.ComponentProps<"section">) {
 
 /** profile-page.tsx's tab trigger: brand fill when selected, not a grey chip. */
 const tabTrigger =
-  "h-9 flex-none gap-2 rounded-lg px-3 text-[13px] data-active:bg-brand data-active:text-white data-active:shadow-none dark:data-active:bg-brand dark:data-active:text-white";
+  "h-9 flex-none whitespace-nowrap gap-2 rounded-lg px-3 text-[13px] data-active:bg-brand data-active:text-white data-active:shadow-none dark:data-active:bg-brand dark:data-active:text-white";
 
 /** The passport photo, or the employee's initials while there is none. */
 function Portrait({ refs, initials }: { refs: string[]; initials: string }) {
@@ -339,14 +339,16 @@ export function UserDetailsPage({ id }: { id: string }) {
 
             <Tabs defaultValue={RECORD_TABS[0].id} className="min-w-0 gap-4">
               {/*
-                Two across on a phone, three from `sm`, all five from `xl`.
+                One row that scrolls sideways when it has to, rather than a
+                grid that wraps.
 
-                Five triggers forced into one row on a 360px screen leave ~72px
-                each, and "Experience" needs about 120 — px-3 either side, a
-                16px icon and the gap. The profile page's own list wraps at the
-                same two breakpoints for the same reason.
+                A grid leaves an orphan on the last row — five triggers at two
+                columns is 2-2-1, and three columns is 3-2 — which is what read
+                as misaligned. A tab strip has no last row to leave ragged: the
+                triggers keep their natural width, nothing is clipped, and on a
+                wide screen they all fit so no scrollbar appears at all.
               */}
-              <TabsList className="grid grid-cols-2 gap-2 bg-surface sm:grid-cols-3 xl:grid-cols-5">
+              <TabsList className="tasks-table-scroll flex w-full gap-2 overflow-x-auto bg-surface group-data-horizontal/tabs:h-auto">
                 {RECORD_TABS.map((tab) => {
                   const TabIcon = tab.icon;
                   return (
