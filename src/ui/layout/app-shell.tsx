@@ -19,6 +19,7 @@ import { roleLabel } from "@/features/profile/profile-page";
 import { useApplyProfileOverrides } from "@/features/profile/profile-store";
 import { useLogout } from "@/features/session/use-logout";
 import { useSessionUser } from "@/queries/dashboard";
+import { cn } from "@/lib/cn";
 import { useUIStore } from "@/stores/ui-store";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
@@ -160,6 +161,7 @@ function IconRail({
   const activeGroup = useUIStore((state) => state.activeGroup);
   const toggleGroup = useUIStore((state) => state.toggleGroup);
   const togglePanel = useUIStore((state) => state.togglePanel);
+  const closePanel = useUIStore((state) => state.closePanel);
   const markSeenOnOpen = useMarkSeenOnOpen();
 
   return (
@@ -211,9 +213,20 @@ function IconRail({
                   // marked before navigating, so the count goes the instant it is pressed
                   markSeenOnOpen(group.id);
                   router.push(group.links[0].href);
-                  // Home, Recruitment (Job Postings) and an employee's Tasks go
-                  // straight to a page; on a phone the drawer was left sitting
-                  // over the page they had just asked for.
+                  /*
+                   * Home, Recruitment (Job Postings) and an employee's Tasks
+                   * go straight to a page, so neither surface that exists to
+                   * list a group's pages should be left behind:
+                   *
+                   *   laptop — the panel stayed open on whatever group was
+                   *            last pressed, so pressing Home moved the page
+                   *            while the list beside it still read Users;
+                   *   phone  — the drawer sat over the page just asked for.
+                   *
+                   * A multi-link icon is the opposite case and keeps both: it
+                   * opened the panel precisely to show what is inside it.
+                   */
+                  closePanel();
                   onNavigate?.();
                 } else {
                   toggleGroup(group.id);
@@ -293,6 +306,7 @@ function NavPanel({
   icons = false,
   footer,
   badges,
+  className,
 }: {
   groups: NavGroup[];
   onNavigate: () => void;
@@ -300,6 +314,9 @@ function NavPanel({
   footer?: ReactNode;
   /** Counts the rail draws on its icons; the phone drawer has no rail. */
   badges?: Record<string, number>;
+  /** Width override. The desktop panel keeps w-56 beside the rail; the phone
+   *  drawer is the only navigation on screen, so it is given more room. */
+  className?: string;
 }) {
   const pathname = usePathname();
   const activeGroup = useUIStore((state) => state.activeGroup);
@@ -309,7 +326,7 @@ function NavPanel({
   const markSeenOnOpen = useMarkSeenOnOpen();
 
   return (
-    <div className="flex h-full w-56 shrink-0 flex-col bg-canvas pb-6 pr-3">
+    <div className={cn("flex h-full w-56 shrink-0 flex-col bg-canvas pb-6 pr-3", className)}>
       {/* same height as the top bar, so the logo and the search row line up */}
       <Link href="/dashboard" onClick={onNavigate} className="flex h-14 items-center pl-2">
         {/* 104×54 at w-26 left barely a pixel inside the shorter bar, so it is
@@ -602,6 +619,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onNavigate={closeMobileNav}
                 icons
                 badges={badges}
+                className="w-72 pr-4"
                 footer={
                   <button
                     type="button"
