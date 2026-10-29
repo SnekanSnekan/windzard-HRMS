@@ -2,13 +2,32 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CalendarCheck, Check, Mail, MapPin, Minus, Pencil, Phone, type LucideIcon } from "lucide-react";
+import {
+  ArrowLeft,
+  Briefcase,
+  CalendarCheck,
+  Check,
+  ClipboardCheck,
+  Coins,
+  GraduationCap,
+  IdCard,
+  Landmark,
+  Mail,
+  MapPin,
+  Minus,
+  Pencil,
+  Phone,
+  UserCog,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { useResolvedFileUrls } from "@/lib/file-url";
 import { ReviewValue } from "@/features/resources/review-value";
 import type { FieldConfig } from "@/features/resources/types";
 import { useResourceDoc } from "@/features/resources/use-resource";
+import { CardHeading, SettingsCard } from "@/features/settings/settings-card";
 import { Button } from "@/ui/button";
 import { Page } from "@/ui/page";
 import { educationRepeater, empExpField, experienceRepeater, sections, type Repeater } from "./fields";
@@ -24,12 +43,26 @@ import { toFormState, type UserDoc } from "./user-model";
  * a select shows its option label rather than an id and the password is never
  * shown at all.
  *
- * The page is laid out as a personnel file, because that is what it is used
- * as: somebody opens it to check one fact — a PAN, an account number, a
- * joining date — and leave. So the identity band answers "who is this" once,
- * and everything below is a plain ruled record rather than eight boxes of the
- * same size: a sheet is faster to scan than a stack of cards, and the ruling
- * is what separates the sections, not another border.
+ * LAID OUT AS THE SETTINGS PAGE IS
+ * --------------------------------
+ * The record used to carry its own chrome — a brand-tinted gradient masthead
+ * and a row of shadowed KPI tiles, both borrowed from the dashboard, over a
+ * ruled sheet of `divide-y` sections. Three vocabularies on one page, and none
+ * of them the one the rest of the account screens use.
+ *
+ * It now uses the settings page's: a `SettingsCard` per section (flat surface,
+ * `ring-1 ring-line`, `rounded-2xl`) introduced by a `CardHeading` — the same
+ * brand icon chip, the same 15px title, the same muted line of description.
+ * Those two components are imported from src/features/settings rather than
+ * copied, so this page cannot drift from the look it is meant to match.
+ * Everything nested inside a card is `bg-well ring-1 ring-line`, which is what
+ * Appearance already does with its theme tiles.
+ *
+ * One deliberate departure: settings puts its cards in two columns, and this
+ * page keeps one. The sections hold sixty fields between them, and a
+ * half-width card drops the field grid from three columns to two, which makes
+ * Basic details twenty rows long. The job here is scanning for one fact, so
+ * the cards stay full width and the grid keeps its third column.
  *
  * Every field is listed, including the blank ones, as a muted dash. The review
  * step hides empties — a half-filled form should not read as a column of
@@ -45,51 +78,31 @@ import { toFormState, type UserDoc } from "./user-model";
  */
 
 /*
- * The record's sections, in the order the form collects them. One list, so the
- * index beside the record and the sections themselves cannot fall out of step.
+ * The record's sections, in the order the form collects them, each with the
+ * icon and the line of description its card heading carries. One list, so the
+ * index beside the record and the cards themselves cannot fall out of step.
  *
  * `scroll-mt-20` on each section is not cosmetic: the app shell's top bar is
  * `sticky top-0 h-14`, so an anchor that lands at the very top of a section
  * puts its heading underneath that bar. 5rem clears the 3.5rem bar with room.
  */
 const SECTIONS = [
-  { id: "basic", title: "Basic details" },
-  { id: "personal", title: "Personal details" },
-  { id: "education", title: "Education" },
-  { id: "experience", title: "Employment experience" },
-  { id: "salary", title: "Salary details" },
-  { id: "bank", title: "Bank details" },
-  { id: "earnings", title: "Earnings per month" },
-  { id: "checklist", title: "Document checklist" },
+  { id: "basic", title: "Basic details", icon: UserCog, description: "Name, contact, role and working arrangement" },
+  { id: "personal", title: "Personal details", icon: IdCard, description: "Address, family and identity documents" },
+  { id: "education", title: "Education", icon: GraduationCap, description: "Qualifications on file" },
+  { id: "experience", title: "Employment experience", icon: Briefcase, description: "Fresher or experienced, and previous employers" },
+  { id: "salary", title: "Salary details", icon: Wallet, description: "CTC, gross and the statutory percentages" },
+  { id: "bank", title: "Bank details", icon: Landmark, description: "Where the salary is paid" },
+  { id: "earnings", title: "Earnings per month", icon: Coins, description: "The monthly breakdown the salary is made of" },
+  { id: "checklist", title: "Document checklist", icon: ClipboardCheck, description: "What is on file, and what is still missing" },
 ] as const;
 
-/*
- * The dashboard's own card vocabulary, reused rather than reinvented so this
- * page reads as part of the same product (src/features/dashboard/components):
- *
- *   tileShadow   the long, soft drop every KPI tile carries
- *   tones        the tinted rounded-square an icon sits in
- *   headline     the brand-tinted gradient on the dashboard's lead card
- *
- * Copied as values, not imported: those modules export the dashboard's data
- * components, not a theme, and importing a card to borrow its class string
- * would couple this page to the dashboard's markup.
- */
-const tileShadow = "shadow-[0_10px_24px_-18px_rgb(28_28_32/0.35)]";
-const tones = {
-  blue: "bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400",
-  green: "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400",
-  red: "bg-brand text-white",
-} as const;
-const headline =
-  "bg-linear-to-br from-surface via-surface to-brand-50 shadow-[0_10px_30px_-18px_rgb(230_73_76/0.35)] ring-1 ring-line dark:to-brand/15";
-
-/** Which icon and tint each band fact gets, by field. */
-const factLook: Record<string, { icon: LucideIcon; tone: keyof typeof tones }> = {
-  joinedDate: { icon: CalendarCheck, tone: "blue" },
-  workLocation: { icon: MapPin, tone: "green" },
-  mobileNumber: { icon: Phone, tone: "red" },
-  email: { icon: Mail, tone: "blue" },
+/** Which icon each fact in the identity card gets, by field. */
+const factIcon: Record<string, LucideIcon> = {
+  joinedDate: CalendarCheck,
+  workLocation: MapPin,
+  mobileNumber: Phone,
+  email: Mail,
 };
 
 /** Nothing on file. Present, so the field is accounted for, but it recedes. */
@@ -149,12 +162,12 @@ export function UserDetailsPage({ id }: { id: string }) {
      reordering there must not silently relabel anything here. */
   const basic = (fieldName: string) => section("basic").fields.find((config) => config.name === fieldName);
 
-  /* The role leads the band, the department sits under it. */
+  /* The role leads the identity card, the department sits under it. */
   const designation = basic("designation");
   const department = basic("department");
   const userType = basic("userType");
 
-  /** The footer row: when they started, where they sit, how to reach them. */
+  /** The identity card's lower row: when they started, where they sit, how to reach them. */
   const facts = ["joinedDate", "workLocation", "mobileNumber", "email"]
     .map(basic)
     .filter((config): config is FieldConfig => Boolean(config));
@@ -177,9 +190,9 @@ export function UserDetailsPage({ id }: { id: string }) {
   };
 
   const grid = (fields: FieldConfig[]) => (
-    <dl className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+    <dl className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
       {fields.map((config) => (
-        <div key={config.name} className={cn("flex min-w-0 flex-col gap-0.5", config.multiline && "sm:col-span-2 lg:col-span-3")}>
+        <div key={config.name} className={cn("flex min-w-0 flex-col gap-0.5", config.multiline && "sm:col-span-2 xl:col-span-3")}>
           <dt className="text-[11px] text-muted">{config.label.trim()}</dt>
           <dd className="break-words text-[13px] font-semibold text-ink">{shown(config)}</dd>
         </div>
@@ -201,22 +214,30 @@ export function UserDetailsPage({ id }: { id: string }) {
     return (
       <div className="flex flex-col gap-5">
         {config?.choices && (
-          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {config.choices.map((choice) => {
               const held = chosen.has(choice.value);
+              /*
+               * On file reads as a filled tile, missing as an outline — the
+               * same `bg-well` / plain-ring pair Appearance uses for a chosen
+               * and an unchosen theme. The tick keeps its own green: a
+               * document checklist is about completeness, not about which
+               * option is selected.
+               */
               return (
                 <li
                   key={choice.value}
                   className={cn(
                     "flex items-center gap-2 rounded-xl px-3 py-2 text-[13px] ring-1 ring-line",
-                    held ? "bg-surface font-medium text-ink" : "text-subtle"
+                    held ? "bg-well font-medium text-ink" : "text-subtle"
                   )}
                 >
-                  {/* the same tinted square the band's facts use, so a tick reads as a state */}
                   <span
                     className={cn(
                       "flex size-6 shrink-0 items-center justify-center rounded-lg",
-                      held ? tones.green : "bg-well text-subtle"
+                      held
+                        ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400"
+                        : "bg-canvas text-subtle ring-1 ring-line"
                     )}
                   >
                     {held ? <Check size={13} aria-hidden="true" /> : <Minus size={13} aria-hidden="true" />}
@@ -240,10 +261,10 @@ export function UserDetailsPage({ id }: { id: string }) {
     return (
       <div className="flex flex-col gap-3">
         {rows.map((row, index) => (
-          <div key={row.key} className="rounded-2xl bg-canvas p-4 ring-1 ring-line">
+          <div key={row.key} className="rounded-xl bg-well p-4 ring-1 ring-line">
             {/* numbered only when there is a sequence to follow; a lone "1" is noise */}
             {rows.length > 1 && <p className="mb-2 text-xs text-muted">{index + 1}</p>}
-            <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
               {repeater.fields.map((config) => (
                 <div key={config.name} className="flex min-w-0 flex-col gap-0.5">
                   <dt className="text-[11px] text-muted">{config.label.trim()}</dt>
@@ -259,13 +280,22 @@ export function UserDetailsPage({ id }: { id: string }) {
     );
   };
 
-  const block = (id: string, body: ReactNode) => {
-    const title = SECTIONS.find((item) => item.id === id)?.title ?? id;
+  /**
+   * One section as a settings card.
+   *
+   * The heading is `CardHeading`, so the icon chip, the title size and the
+   * description line are the settings page's own and not a second copy of
+   * them. `aria-labelledby` points at the heading the way every card on that
+   * page does, which is what makes each section a named region.
+   */
+  const block = (sectionId: string, body: ReactNode) => {
+    const meta = SECTIONS.find((item) => item.id === sectionId);
+    const headingId = `${sectionId}-heading`;
     return (
-      <section key={id} id={id} className="scroll-mt-20 py-6 first:pt-0 last:pb-0">
-        <h2 className="mb-4 text-sm font-semibold tracking-tight text-ink">{title}</h2>
-        {body}
-      </section>
+      <SettingsCard key={sectionId} id={sectionId} aria-labelledby={headingId} className="scroll-mt-20">
+        <CardHeading id={headingId} icon={meta?.icon ?? UserCog} title={meta?.title ?? sectionId} description={meta?.description} />
+        <div className="mt-4">{body}</div>
+      </SettingsCard>
     );
   };
 
@@ -294,19 +324,18 @@ export function UserDetailsPage({ id }: { id: string }) {
           User not found or unable to load user.
         </p>
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
           {/*
-            Identity band.
-            
-            It had no hierarchy — a portrait, a pill and four equal facts in a
-            flat grey box, every line the same size. The role is what identifies
-            somebody at work after their name, so it leads; the department sits
-            under it; and the facts are a footer row, divided rather than boxed.
-            The page's one large line lives here, and nothing below competes.
+            The identity card: who this is, in one card rather than a masthead.
+
+            It carries no `CardHeading` on purpose. Every other card has one
+            because its body is a list of labelled values that needs naming;
+            this one's body IS the naming — a portrait, the role, the
+            department and the status — and an icon chip reading "Identity"
+            above a photograph would be a label on a label.
           */}
-          <div className="flex flex-col gap-3">
-            {/* the dashboard's lead card: brand-tinted gradient, soft brand shadow */}
-            <div className={cn("flex flex-col gap-5 rounded-2xl p-5 sm:flex-row sm:gap-6 sm:p-6", headline)}>
+          <SettingsCard aria-label="Identity">
+            <div className="flex flex-col gap-5 sm:flex-row sm:gap-6">
               <Portrait refs={state.photo} initials={initials} />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -315,7 +344,7 @@ export function UserDetailsPage({ id }: { id: string }) {
                   </p>
                   <div className="flex shrink-0 items-center gap-2">
                     {userType && (
-                      <span className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-ink-2 ring-1 ring-line">
+                      <span className="rounded-full bg-well px-2.5 py-1 text-[11px] font-medium text-ink-2 ring-1 ring-line">
                         {value(userType)}
                       </span>
                     )}
@@ -326,22 +355,14 @@ export function UserDetailsPage({ id }: { id: string }) {
               </div>
             </div>
 
-            {/* …and its KPI row underneath: one tile per fact, each with its tinted icon */}
-            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {/* the facts as the card's own inner tiles, ruled off rather than boxed away */}
+            <dl className="mt-5 grid grid-cols-1 gap-2 border-t border-line pt-5 sm:grid-cols-2 xl:grid-cols-4">
               {facts.map((config) => {
-                const look = factLook[config.name];
-                const Icon = look?.icon;
+                const Icon = factIcon[config.name];
                 return (
-                  <div
-                    key={config.name}
-                    className={cn("flex min-w-0 flex-col justify-between gap-2 rounded-2xl bg-surface p-3.5 ring-1 ring-line", tileShadow)}
-                  >
-                    <dt className="flex items-center gap-1.5 text-[11px] font-medium text-ink-2">
-                      {Icon && (
-                        <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-lg", tones[look.tone])}>
-                          <Icon size={13} aria-hidden="true" />
-                        </span>
-                      )}
+                  <div key={config.name} className="flex min-w-0 flex-col gap-1.5 rounded-xl bg-well p-3.5 ring-1 ring-line">
+                    <dt className="flex items-center gap-1.5 text-[11px] text-muted">
+                      {Icon && <Icon size={14} aria-hidden="true" className="shrink-0 text-ink-2" />}
                       <span className="truncate">{config.label.trim()}</span>
                     </dt>
                     <dd className="truncate text-[13px] font-semibold text-ink">{shown(config)}</dd>
@@ -349,9 +370,9 @@ export function UserDetailsPage({ id }: { id: string }) {
                 );
               })}
             </dl>
-          </div>
+          </SettingsCard>
 
-          <div className="flex flex-col gap-6 lg:flex-row lg:gap-10">
+          <div className="flex flex-col gap-4 lg:flex-row lg:gap-6">
             {/*
               An index, because the record is long: eight sections and sixty
               fields. Every section stays on the page — hiding them behind tabs
@@ -372,22 +393,22 @@ export function UserDetailsPage({ id }: { id: string }) {
               </ul>
             </nav>
 
-            {/* The record itself: ruled sections, no nested boxes */}
-            <div className="min-w-0 flex-1 divide-y divide-line">
-            {block("basic", grid(section("basic").fields))}
-            {block("personal", grid(section("personal").fields))}
-            {block("education", entries(educationRepeater, "No education recorded."))}
-            {block(
-              "experience",
-              <div className="flex flex-col gap-4">
-                {grid([empExpField])}
-                {entries(experienceRepeater, "No previous employment recorded.")}
-              </div>
-            )}
-            {block("salary", grid(section("salary").fields))}
-            {block("bank", grid(section("bank").fields))}
-            {block("earnings", grid(section("earnings").fields))}
-            {block("checklist", checklist())}
+            {/* The record itself: one card per section, as on the settings page */}
+            <div className="flex min-w-0 flex-1 flex-col gap-4">
+              {block("basic", grid(section("basic").fields))}
+              {block("personal", grid(section("personal").fields))}
+              {block("education", entries(educationRepeater, "No education recorded."))}
+              {block(
+                "experience",
+                <div className="flex flex-col gap-4">
+                  {grid([empExpField])}
+                  {entries(experienceRepeater, "No previous employment recorded.")}
+                </div>
+              )}
+              {block("salary", grid(section("salary").fields))}
+              {block("bank", grid(section("bank").fields))}
+              {block("earnings", grid(section("earnings").fields))}
+              {block("checklist", checklist())}
             </div>
           </div>
         </div>

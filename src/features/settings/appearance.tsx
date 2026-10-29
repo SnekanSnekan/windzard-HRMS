@@ -32,7 +32,15 @@ export function Appearance() {
     <section aria-labelledby="appearance-heading" className="rounded-2xl bg-surface p-4 ring-1 ring-line sm:p-5">
       <CardHeading id="appearance-heading" icon={Palette} title="Appearance" description="Applies immediately and is remembered on this device." />
 
-      <div role="radiogroup" aria-labelledby="appearance-heading" className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {/*
+        Three across from sm, back to one at lg, three again at xl.
+
+        The settings page itself goes two-column at lg, so this card gets
+        NARROWER as the viewport gets wider: ~440px, of which three tiles leave
+        about 100px each for "System (currently Dark)". The breakpoints follow
+        the column the card is actually in, not the window.
+      */}
+      <div role="radiogroup" aria-labelledby="appearance-heading" className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
         {options.map((option, index) => {
           const checked = theme === option.value;
           const Icon = option.icon;

@@ -4,7 +4,12 @@ import { cn } from "@/lib/utils";
 
 type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 
-/** Icon chip and title shared by every card on the settings page and the profile page. */
+/**
+ * Icon chip and title shared by every card on the settings page, the profile
+ * page and the employee record (src/features/users/user-details-page.tsx),
+ * which was redesigned to match this page and imports these two rather than
+ * copying the class strings — so the look cannot drift between them.
+ */
 export function CardHeading({ id, icon: IconComponent, title, description }: { id?: string; icon: Icon; title: string; description?: ReactNode }) {
   return (
     <div className="flex items-start gap-3">
@@ -15,7 +20,11 @@ export function CardHeading({ id, icon: IconComponent, title, description }: { i
         <h2 id={id} className="text-[15px] font-medium leading-8 text-ink">
           {title}
         </h2>
-        {description && <p className="-mt-1 text-xs text-muted">{description}</p>}
+        {/* break-words because this carries the signed-in user's email on the
+            settings page: one unbreakable token with no space to wrap at, so
+            on a phone it ran past the card and widened the page. min-w-0 above
+            lets the box shrink; only this lets the word itself break. */}
+        {description && <p className="-mt-1 text-xs break-words text-muted">{description}</p>}
       </div>
     </div>
   );
