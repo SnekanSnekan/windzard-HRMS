@@ -339,16 +339,21 @@ export function UserDetailsPage({ id }: { id: string }) {
 
             <Tabs defaultValue={RECORD_TABS[0].id} className="min-w-0 gap-4">
               {/*
-                One row that scrolls sideways when it has to, rather than a
-                grid that wraps.
+                Wraps; it does not scroll, and it does not use a grid.
 
-                A grid leaves an orphan on the last row — five triggers at two
-                columns is 2-2-1, and three columns is 3-2 — which is what read
-                as misaligned. A tab strip has no last row to leave ragged: the
-                triggers keep their natural width, nothing is clipped, and on a
-                wide screen they all fit so no scrollbar appears at all.
+                `justify-center` comes from the TabsList base. With
+                `overflow-x-auto` that centres the overflowing row, pushing the
+                FIRST trigger — "Work", the default tab — off the left edge,
+                where no amount of scrolling reaches it: scrollLeft cannot go
+                below zero. That is why Work went missing on a phone.
+
+                A grid was worse in a different way: five equal columns at two
+                across leave an orphan on the last row. Wrapping sizes each
+                trigger to its own label and packs them from the left, so all
+                five are on screen, nothing is hidden behind a scroll, and the
+                last row is short rather than ragged.
               */}
-              <TabsList className="tasks-table-scroll flex w-full gap-2 overflow-x-auto bg-surface group-data-horizontal/tabs:h-auto">
+              <TabsList className="flex w-full flex-wrap justify-start gap-2 bg-surface group-data-horizontal/tabs:h-auto">
                 {RECORD_TABS.map((tab) => {
                   const TabIcon = tab.icon;
                   return (

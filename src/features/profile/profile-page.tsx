@@ -197,17 +197,21 @@ export function ProfilePage() {
 
           <Tabs defaultValue="work" className="min-w-0 gap-4">
             {/*
-              One row that scrolls sideways when it has to, rather than a grid
-              that wraps.
+              Wraps; it does not scroll, and it does not use a grid.
 
-              A grid has to be told how many columns, and it leaves an orphan
-              whenever the count does not divide — which is what read as
-              misaligned, and what had to be re-tuned each time a tab was added
-              or dropped. A strip has no last row to leave ragged: the triggers
-              keep their natural width, nothing is clipped, and on a wide screen
-              they all fit so no scrollbar appears at all.
-            */}
-            <TabsList className="tasks-table-scroll flex w-full gap-2 overflow-x-auto bg-surface group-data-horizontal/tabs:h-auto">
+              `justify-center` comes from the TabsList base. With
+              `overflow-x-auto` that centres the overflowing row, pushing the
+              FIRST trigger — "Work Details", the default tab — off the left edge,
+              where no amount of scrolling reaches it: scrollLeft cannot go
+              below zero. That is why Work went missing on a phone.
+
+              A grid was worse in a different way: five equal columns at two
+              across leave an orphan on the last row. Wrapping sizes each
+              trigger to its own label and packs them from the left, so all
+              five are on screen, nothing is hidden behind a scroll, and the
+              last row is short rather than ragged.
+              */}
+            <TabsList className="flex w-full flex-wrap justify-start gap-2 bg-surface group-data-horizontal/tabs:h-auto">
               <TabsTrigger value="work" className={tabTrigger}>
                 <Briefcase aria-hidden /> Work Details
               </TabsTrigger>
