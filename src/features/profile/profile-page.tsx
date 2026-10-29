@@ -155,7 +155,13 @@ export function ProfilePage() {
           </section>
 
           <Tabs defaultValue="work" className="min-w-0 gap-4">
-            <TabsList className="grid grid-cols-4 gap-2 bg-surface ">
+            {/*
+              Two across on a phone, four from `sm` up. Forced into four equal
+              columns a 360px screen gives each trigger ~84px, and one needs
+              ~134px — px-4 either side, a 16px icon, the gap, then a label as
+              long as "Work Details". The labels were being clipped.
+            */}
+            <TabsList className="grid grid-cols-2 gap-2 bg-surface sm:grid-cols-4">
               <TabsTrigger value="work" className={tabTrigger}>
                 <Briefcase aria-hidden /> Work Details
               </TabsTrigger>

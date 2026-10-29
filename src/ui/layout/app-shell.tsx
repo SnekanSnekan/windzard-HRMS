@@ -145,12 +145,20 @@ function IconRail({ groups, onLogout, badges, isAdmin }: { groups: NavGroup[]; o
       <Link
         href="/dashboard"
         aria-label="Windzard home"
-        className="mb-6 flex size-11 items-center justify-center rounded-full bg-surface shadow-sm ring-1 ring-line"
+        className="mb-6 flex size-11 shrink-0 items-center justify-center rounded-full bg-surface shadow-sm ring-1 ring-line"
       >
         <Image src="/brand/windzard-mark.webp" alt="" width={28} height={22} priority className="h-auto w-7" />
       </Link>
 
-      <nav aria-label="Sections" className="flex flex-1 flex-col items-center gap-3">
+      {/*
+        `min-h-0` with `overflow-y-auto`: a flex child will not shrink below its
+        content without it, so the rail simply grew past the viewport and took
+        Settings and Logout off the bottom of the screen with no way to reach
+        them. An admin has eight group icons; the column needs ~700px before
+        those two, which a laptop viewport does not have once browser chrome is
+        counted, and a phone never does.
+      */}
+      <nav aria-label="Sections" className="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-y-auto">
         {groups.map((group) => {
           const Icon = group.icon;
           const isCurrent = isGroupActive(group, pathname);
@@ -210,7 +218,7 @@ function IconRail({ groups, onLogout, badges, isAdmin }: { groups: NavGroup[]; o
             title={link.label}
             aria-label={link.label}
             aria-current={active ? "page" : undefined}
-            className={`flex size-11 items-center justify-center rounded-full transition-colors ${
+            className={`flex size-11 shrink-0 items-center justify-center rounded-full transition-colors ${
               active ? "bg-brand text-white shadow-[0_8px_18px_-8px_var(--color-brand)]" : "text-ink-2 ring-1 ring-line hover:text-brand"
             }`}
           >
@@ -224,7 +232,7 @@ function IconRail({ groups, onLogout, badges, isAdmin }: { groups: NavGroup[]; o
         title="Toggle navigation panel"
         aria-label="Toggle navigation panel"
         aria-pressed={isPanelOpen}
-        className="hidden size-11 items-center justify-center rounded-full text-ink-2 ring-1 ring-line hover:text-brand md:flex"
+        className="hidden size-11 shrink-0 items-center justify-center rounded-full text-ink-2 ring-1 ring-line hover:text-brand md:flex"
       >
         <PanelLeft size={18} strokeWidth={1.7} />
       </button>
@@ -233,7 +241,7 @@ function IconRail({ groups, onLogout, badges, isAdmin }: { groups: NavGroup[]; o
         onClick={onLogout}
         title="Logout"
         aria-label="Logout"
-        className="flex size-11 items-center justify-center rounded-full text-ink-2 ring-1 ring-line hover:text-brand"
+        className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2 ring-1 ring-line hover:text-brand"
       >
         <LogOut size={18} strokeWidth={1.7} />
       </button>
@@ -378,7 +386,10 @@ function TopBar({ groups }: { groups: NavGroup[] }) {
         <Menu size={18} />
       </button>
 
-      <div className="relative w-full max-w-80">
+      {/* min-w-0 so the search is what narrows on a phone; without it the flex
+          row cannot shrink here and squeezes the round buttons on the right
+          into ovals instead */}
+      <div className="relative w-full min-w-0 max-w-80">
         {/* antdOverride.css forces input width/height/padding with !important,
             so the pill is drawn by the wrapper, not the input. */}
         <div className="flex h-10 items-center gap-2 rounded-full bg-surface pl-4 pr-2 ring-1 ring-line focus-within:ring-2 focus-within:ring-brand-100">
@@ -413,7 +424,7 @@ function TopBar({ groups }: { groups: NavGroup[] }) {
         )}
       </div>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <ThemeToggle className="size-10 rounded-full border-0 bg-surface ring-1 ring-line hover:ring-brand-100" />
         <DropdownMenu>
           <DropdownMenuTrigger

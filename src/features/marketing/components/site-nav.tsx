@@ -88,9 +88,15 @@ export function SiteNav() {
               </li>
             ))}
           </ul>
+          {/*
+            The same two destinations the bar offers above md: Register and
+            Login. Both of these pointed at /login — one of them labelled
+            "Sign in" — so a phone visitor had two buttons that did the same
+            thing and no way at all to reach /register.
+          */}
           <div className="grid grid-cols-2 gap-2">
-            <Link href="/login" prefetch={false} className="rounded-full bg-surface py-2.5 text-center text-[13px] font-medium ring-1 ring-line">
-              Sign in
+            <Link href="/register" prefetch={false} className="rounded-full bg-surface py-2.5 text-center text-[13px] font-medium ring-1 ring-line">
+              Register
             </Link>
             <Link href="/login" prefetch={false} className="rounded-full bg-brand py-2.5 text-center text-[13px] font-semibold text-white">
               Login
