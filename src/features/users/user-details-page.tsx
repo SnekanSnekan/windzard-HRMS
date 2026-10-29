@@ -8,8 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
 import { useResolvedFileUrls } from "@/lib/file-url";
+import { withoutPlaceholder } from "@/lib/display";
 import { ReviewValue } from "@/features/resources/review-value";
-import type { FieldConfig } from "@/features/resources/types";
+import type { FieldConfig, FormValue } from "@/features/resources/types";
 import { useResourceDoc } from "@/features/resources/use-resource";
 import { Button } from "@/ui/button";
 import { Page } from "@/ui/page";
@@ -79,6 +80,7 @@ type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 /** Nothing on file. Present, so the field is accounted for, but it recedes. */
 const Blank = <span className="text-subtle">-</span>;
 
+
 /** profile-page.tsx's round brand-tinted chip. */
 function IconChip({ icon: IconComponent }: { icon: Icon }) {
   return (
@@ -122,7 +124,15 @@ function Card({ className, ...props }: React.ComponentProps<"section">) {
 
 /** profile-page.tsx's tab trigger: brand fill when selected, not a grey chip. */
 const tabTrigger =
-  "h-9 flex-none whitespace-nowrap gap-2 rounded-lg px-3 text-[13px] data-active:bg-brand data-active:text-white data-active:shadow-none dark:data-active:bg-brand dark:data-active:text-white";
+  /*
+   * The unselected state carries the affordance.
+   *
+   * The base trigger is `border-transparent` with dimmed text, so only the
+   * ACTIVE tab had a shape: the other four read as plain labels and nothing
+   * told a first-time reader they could be pressed. They are chips now — a
+   * well fill and a hairline ring — and the active one keeps the brand fill.
+   */
+  "h-9 flex-none whitespace-nowrap gap-2 rounded-lg bg-well px-3 text-[13px] text-ink-2 ring-1 ring-line hover:text-ink data-active:bg-brand data-active:text-white data-active:ring-brand data-active:shadow-none dark:data-active:bg-brand dark:data-active:text-white";
 
 /** The passport photo, or the employee's initials while there is none. */
 function Portrait({ refs, initials }: { refs: string[]; initials: string }) {
@@ -151,7 +161,7 @@ export function UserDetailsPage({ id }: { id: string }) {
 
   const state = toFormState(record ?? null);
   const section = (sectionId: string) => sections.find((item) => item.id === sectionId)?.fields ?? [];
-  const value = (config: FieldConfig) => <ReviewValue field={config} value={state.values[config.name]} empty={Blank} />;
+  const value = (config: FieldConfig) => <ReviewValue field={config} value={withoutPlaceholder(state.values[config.name])} empty={Blank} />;
 
   const name = [record?.firstName, record?.lastName].filter(Boolean).join(" ");
   const initials = [record?.firstName, record?.lastName]
@@ -173,7 +183,7 @@ export function UserDetailsPage({ id }: { id: string }) {
    * links; every other kind goes through ReviewValue as before.
    */
   const shown = (config: FieldConfig) => {
-    const raw = String(state.values[config.name] ?? "").trim();
+    const raw = String(withoutPlaceholder(state.values[config.name]) ?? "").trim();
     if (!raw) return value(config);
     const href = config.kind === "email" ? `mailto:${raw}` : config.kind === "phone" ? `tel:${raw}` : null;
     if (!href) return value(config);

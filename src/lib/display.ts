@@ -54,3 +54,29 @@ export function displayValue(value: unknown): string | number {
 
 /** True when `displayValue` would show the placeholder rather than the value. */
 export const isEmptyDisplay = (value: unknown) => displayValue(value) === EMPTY_DISPLAY;
+
+/**
+ * Legacy placeholder strings, which mean "nothing on file" rather than a value.
+ *
+ * Several Mongoose paths are declared with a literal default instead of being
+ * left unset — five on User alone (`relievedDate`, `relievedReason`, `jobType`,
+ * `workingShift`, `workingFor` are all `default: "nil"`), and most of Task is
+ * `default: "Nil"`. So a record that was never given the field still carries a
+ * word, and a screen that prints stored values prints **nil** at the reader.
+ * `"null"` is included because the legacy "Select One" option posted that
+ * string (see the note in src/features/users/fields.ts).
+ *
+ * Deliberately NOT folded into `displayValue`: that runs on every table cell in
+ * the application, and widening what counts as empty there would change screens
+ * nobody has looked at. This is opt-in, for the record pages that read a stored
+ * document field by field.
+ *
+ * Display only. Nothing is rewritten in the record, and this never feeds a form
+ * value or a request body — the same rule `displayValue` states about dashes.
+ */
+const LEGACY_PLACEHOLDER = /^(nil|null|n\/a)$/i;
+
+/** The value, or "" when it is only a legacy placeholder. */
+export function withoutPlaceholder<T>(value: T): T | "" {
+  return typeof value === "string" && LEGACY_PLACEHOLDER.test(value.trim()) ? "" : value;
+}

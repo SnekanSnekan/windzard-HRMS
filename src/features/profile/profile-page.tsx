@@ -28,6 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fullName } from "@/features/dashboard/lib/metrics";
+import { withoutPlaceholder } from "@/lib/display";
 import { ReviewValue } from "@/features/resources/review-value";
 import { allFields } from "@/features/users/fields";
 import { refId } from "@/features/users/user-model";
@@ -127,7 +128,8 @@ function SectionTitle({ icon: IconComponent, children }: { icon: Icon; children:
 function RefValue({ name, raw }: { name: string; raw: unknown }) {
   const field = allFields.find((item) => item.name === name);
   if (!field) return <>-</>;
-  return <ReviewValue field={field} value={refId(raw)} empty="-" />;
+  /* a stored "nil" is a model default, not an answer (see withoutPlaceholder) */
+  return <ReviewValue field={field} value={withoutPlaceholder(refId(raw))} empty="-" />;
 }
 
 function Verified({ label = "Verified" }: { label?: string }) {
@@ -139,7 +141,9 @@ function Verified({ label = "Verified" }: { label?: string }) {
 }
 
 const tabTrigger =
-  "h-9 flex-none whitespace-nowrap gap-2 rounded-lg px-4 text-[13px] data-active:bg-brand data-active:text-white  data-active:shadow-none dark:data-active:bg-brand dark:data-active:text-white";
+  /* the unselected state carries the affordance: the base trigger is
+     border-transparent with dimmed text, so only the active tab had a shape */
+  "h-9 flex-none whitespace-nowrap gap-2 rounded-lg bg-well px-4 text-[13px] text-ink-2 ring-1 ring-line hover:text-ink data-active:bg-brand data-active:text-white data-active:ring-brand data-active:shadow-none dark:data-active:bg-brand dark:data-active:text-white";
 
 export function ProfilePage() {
   const { user } = useSessionUser();
