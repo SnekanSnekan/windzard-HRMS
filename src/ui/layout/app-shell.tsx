@@ -131,7 +131,29 @@ const badgeLabel = (count: number, isAdmin: boolean) =>
 
 /* ---------- icon rail (reference: round icon buttons, active = filled brand) ---------- */
 
-function IconRail({ groups, onLogout, badges, isAdmin }: { groups: NavGroup[]; onLogout: () => void; badges: Record<string, number>; isAdmin: boolean }) {
+/**
+ * `onNavigate` is given only by the mobile drawer, and only the presses that
+ * actually LEAVE the drawer call it: a single-link group icon and Settings.
+ * Pressing a multi-link icon opens the panel inside the drawer, which is the
+ * drawer doing its job, so that path deliberately does not dismiss it.
+ *
+ * The desktop rail passes nothing: there is no drawer to close, and calling
+ * closeMobileNav there would also shut the desktop panel and clear the active
+ * group as a side effect.
+ */
+function IconRail({
+  groups,
+  onLogout,
+  badges,
+  isAdmin,
+  onNavigate,
+}: {
+  groups: NavGroup[];
+  onLogout: () => void;
+  badges: Record<string, number>;
+  isAdmin: boolean;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const isPanelOpen = useUIStore((state) => state.isPanelOpen);
@@ -189,6 +211,10 @@ function IconRail({ groups, onLogout, badges, isAdmin }: { groups: NavGroup[]; o
                   // marked before navigating, so the count goes the instant it is pressed
                   markSeenOnOpen(group.id);
                   router.push(group.links[0].href);
+                  // Home, Recruitment (Job Postings) and an employee's Tasks go
+                  // straight to a page; on a phone the drawer was left sitting
+                  // over the page they had just asked for.
+                  onNavigate?.();
                 } else {
                   toggleGroup(group.id);
                 }
@@ -215,6 +241,7 @@ function IconRail({ groups, onLogout, badges, isAdmin }: { groups: NavGroup[]; o
           <Link
             key={link.href}
             href={link.href}
+            onClick={onNavigate}
             title={link.label}
             aria-label={link.label}
             aria-current={active ? "page" : undefined}
@@ -251,7 +278,29 @@ function IconRail({ groups, onLogout, badges, isAdmin }: { groups: NavGroup[]; o
 
 /* ---------- navigation panel (reference: tree with guide lines) ---------- */
 
-function NavPanel({ groups, onNavigate }: { groups: NavGroup[]; onNavigate: () => void }) {
+/**
+ * `icons` and `footer` are passed by the phone drawer only.
+ *
+ * On a tablet or desktop the panel sits beside the icon rail, so repeating the
+ * icons there would say the same thing twice. The phone drawer has no room for
+ * two columns — an 80px rail plus a 224px panel is 304px of a 360px screen, and
+ * a rail wide enough to carry its own labels would not fit at all — so there it
+ * is this one list that carries both, with Settings and Logout underneath.
+ */
+function NavPanel({
+  groups,
+  onNavigate,
+  icons = false,
+  footer,
+  badges,
+}: {
+  groups: NavGroup[];
+  onNavigate: () => void;
+  icons?: boolean;
+  footer?: ReactNode;
+  /** Counts the rail draws on its icons; the phone drawer has no rail. */
+  badges?: Record<string, number>;
+}) {
   const pathname = usePathname();
   const activeGroup = useUIStore((state) => state.activeGroup);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -282,8 +331,9 @@ function NavPanel({ groups, onNavigate }: { groups: NavGroup[]; onNavigate: () =
                   onNavigate();
                 }}
                 aria-current={active ? "page" : undefined}
-                className={`rounded-lg px-2 py-1.5 font-semibold ${active ? "text-brand" : "text-ink hover:text-brand"}`}
+                className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 font-semibold ${active ? "text-brand" : "text-ink hover:text-brand"}`}
               >
+                {icons && <group.icon size={16} strokeWidth={1.7} className="shrink-0 text-muted" aria-hidden="true" />}
                 {link.label}
               </Link>
             );
@@ -302,8 +352,16 @@ function NavPanel({ groups, onNavigate }: { groups: NavGroup[]; onNavigate: () =
                   group.id === activeGroup ? "text-brand" : "text-ink"
                 }`}
               >
-                {group.label}
-                <ChevronDown size={14} className={`text-muted transition-transform ${isCollapsed ? "-rotate-90" : ""}`} />
+                <span className="flex min-w-0 items-center gap-2.5">
+                  {icons && <group.icon size={16} strokeWidth={1.7} className="shrink-0 text-muted" aria-hidden="true" />}
+                  <span className="truncate">{group.label}</span>
+                  {Boolean(badges?.[group.id]) && (
+                    <span className="flex min-w-4 shrink-0 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold leading-4 text-white">
+                      {badges![group.id] > 9 ? "9+" : badges![group.id]}
+                    </span>
+                  )}
+                </span>
+                <ChevronDown size={14} className={`shrink-0 text-muted transition-transform ${isCollapsed ? "-rotate-90" : ""}`} />
               </button>
               {!isCollapsed && (
                 <ul className="ml-3.5 border-l border-line pl-3">
@@ -341,12 +399,14 @@ function NavPanel({ groups, onNavigate }: { groups: NavGroup[]; onNavigate: () =
               href={link.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              className={`block rounded-lg px-2 py-1.5 font-semibold ${active ? "text-brand" : "text-ink hover:text-brand"}`}
+              className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 font-semibold ${active ? "text-brand" : "text-ink hover:text-brand"}`}
             >
+              {icons && <link.icon size={16} strokeWidth={1.7} className="shrink-0 text-muted" aria-hidden="true" />}
               {link.label}
             </Link>
           );
         })}
+        {footer}
       </div>
     </div>
   );
@@ -530,9 +590,32 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={closeMobileNav}
               className="absolute inset-0 bg-ink/30"
             />
-            <aside className="wz-slide-in relative flex h-full w-fit bg-canvas shadow-xl">
-              <IconRail groups={groups} onLogout={askLogout} badges={badges} isAdmin={isAdmin} />
-              <NavPanel groups={groups} onNavigate={closeMobileNav} />
+            {/*
+              One labelled column, not the rail beside the panel: every row is
+              its icon and its name together, which is what a phone has room
+              for. Logout rides in the panel's own footer, under Settings,
+              because the rail that used to carry it is not here.
+            */}
+            <aside className="wz-slide-in relative flex h-full w-fit bg-canvas pl-3 shadow-xl">
+              <NavPanel
+                groups={groups}
+                onNavigate={closeMobileNav}
+                icons
+                badges={badges}
+                footer={
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMobileNav();
+                      askLogout();
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 font-semibold text-ink hover:text-brand"
+                  >
+                    <LogOut size={16} strokeWidth={1.7} className="shrink-0 text-muted" aria-hidden="true" />
+                    Logout
+                  </button>
+                }
+              />
               <button
                 type="button"
                 onClick={closeMobileNav}
