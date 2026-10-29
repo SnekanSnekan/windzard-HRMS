@@ -27,6 +27,16 @@ export const useUIStore = create<UIStore>((set) => ({
     ),
   togglePanel: () => set((state) => ({ isPanelOpen: !state.isPanelOpen, activeGroup: null })),
   closePanel: () => set({ isPanelOpen: false }),
-  openMobileNav: () => set({ isMobileNavOpen: true }),
-  closeMobileNav: () => set({ isMobileNavOpen: false, isPanelOpen: false }),
+  /*
+   * `activeGroup: null` is the point of this, not a tidy-up.
+   *
+   * NavPanel expands one group when the panel was opened FROM a rail icon, and
+   * every group when it was opened from the menu button — it tells the two
+   * apart by `activeGroup` being null. Opening the drawer did not clear it, so
+   * after the first rail press the marker stayed set and the phone menu came
+   * back with every group but that one collapsed: headings only, and no sign
+   * of Users, Attendance, Leave Requests or Holidays underneath them.
+   */
+  openMobileNav: () => set({ isMobileNavOpen: true, activeGroup: null }),
+  closeMobileNav: () => set({ isMobileNavOpen: false, isPanelOpen: false, activeGroup: null }),
 }));
