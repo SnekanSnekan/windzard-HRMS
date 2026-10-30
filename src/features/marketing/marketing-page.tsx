@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { BrandMark } from "@/ui/brand-mark";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -78,9 +79,9 @@ export function MarketingPage() {
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(60rem_40rem_at_10%_0%,rgba(148,163,184,0.12),transparent),radial-gradient(40rem_30rem_at_90%_10%,rgba(239,68,68,0.07),transparent)] dark:bg-[radial-gradient(60rem_40rem_at_10%_0%,rgba(30,58,110,0.35),transparent),radial-gradient(40rem_30rem_at_90%_5%,rgba(239,68,68,0.12),transparent)]" />
         <div className="absolute -bottom-40 -left-20 hidden size-[30rem] rounded-full bg-transparent lg:block dark:bg-amber-500/10 dark:blur-3xl" />
-        <Image
-          src="/brand/windzard-mark.webp"
-          alt=""
+        <BrandMark
+          variant="mark"
+          fallback="none"
           width={600}
           height={480}
           priority
@@ -464,7 +465,7 @@ export function MarketingPage() {
 
       <footer className="relative z-10 border-t border-line">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-8 sm:flex-row sm:px-6">
-          <Image src="/brand/windzard-logo.webp" alt="Windzard" width={88} height={46} className="h-auto w-22" />
+          <BrandMark variant="wordmark" alt="Windzard" width={88} height={46} className="h-auto w-22" />
           <p className="text-xs text-muted">© {new Date().getFullYear()} Windzard Technologies Private Limited</p>
           <div className="flex gap-4 text-xs font-medium text-ink-2">
             <Link href="/register" prefetch={false} className="hover:text-brand">

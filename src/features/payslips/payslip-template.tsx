@@ -4,6 +4,7 @@ import { Globe, Mail, Smartphone } from "lucide-react";
 
 import { formatMonth } from "@/lib/dates";
 import { workingShiftOf } from "@/lib/shift";
+import { BrandMark } from "@/ui/brand-mark";
 import type { Payslip, PayslipUser } from "./types";
 
 type PayslipTemplateProps = {
@@ -40,7 +41,7 @@ export const PayslipTemplate = forwardRef<HTMLDivElement, PayslipTemplateProps>(
           <div className="relative z-[100]">
             <div className="relative mb-[15px] flex h-[110px] items-center justify-between">
               <div>
-                <div ><img src="/uploads/windzardtech.png"  width={140}  alt="Logo" /></div>
+                <div ><BrandMark plain variant="letterhead" src="/uploads/windzardtech.png" width={140} alt="Logo" /></div>
               </div>
               <div className="relative z-[2] text-right">
                 <div className="text-[25px] font-bold uppercase leading-[40px] text-[#ffffff]"> WINDZARD TECHNOLOGIES PRIVATE LIMITED</div>

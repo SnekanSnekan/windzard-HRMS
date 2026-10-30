@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
+import { BrandMark } from "@/ui/brand-mark";
 import { NAVY, RED, designOf, type DesignKey } from "./designs";
 import { LETTERHEAD } from "./template";
 
@@ -50,10 +51,12 @@ export function LetterSheet({
       )}
     >
       {/* the logo again, faint, through the middle of the page */}
-      <img
+      <BrandMark
+        plain
+        variant="letterhead"
         src={LETTERHEAD.logo}
         alt=""
-        aria-hidden="true"
+        fallback="none"
         className="pointer-events-none absolute left-1/2 top-1/2 w-[400px] -translate-x-1/2 -translate-y-1/2 select-none"
         // the wordmark carries more ink than a plain monogram, so it sits at the
         // quiet end of the 0.05–0.07 range and stays behind the words

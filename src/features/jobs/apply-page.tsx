@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Briefcase, CalendarClock, CheckCircle2, Loader2, MapPin, Paperclip, Sparkles, UploadCloud, X } from "lucide-react";
@@ -10,6 +9,7 @@ import { formatDateTime } from "@/lib/dates";
 import { http } from "@/lib/http";
 import { uploadApplicationResume, fileLabel } from "@/lib/uploads";
 import { Button } from "@/ui/button";
+import { BrandMark } from "@/ui/brand-mark";
 import { FieldShell, TextArea, TextInput } from "@/ui/form-controls";
 import {
   RESUME_ACCEPT,
@@ -291,8 +291,8 @@ export function ApplyPage({ publicId }: { publicId: string }) {
           }}
         >
           <div className="flex flex-col gap-3 border-b border-line pb-5">
-            <Image
-              src="/brand/windzard-logo.webp"
+            <BrandMark
+              variant="wordmark"
               alt="Windzard"
               width={160}
               height={44}
@@ -416,8 +416,8 @@ export function ApplyPage({ publicId }: { publicId: string }) {
 function Notice({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-xl rounded-[1.75rem] bg-surface p-8 text-center shadow-[0_28px_70px_-38px_rgb(28_28_32/0.35)] ring-1 ring-line">
-      <Image
-        src="/brand/windzard-logo.webp"
+      <BrandMark
+        variant="wordmark"
         alt="Windzard"
         width={160}
         height={44}
@@ -441,9 +441,9 @@ function Shell({ children }: { children: React.ReactNode }) {
       {/* decorative only: brand wash + the logo watermark */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
         <div className="absolute inset-0 bg-[radial-gradient(45rem_30rem_at_12%_-5%,rgba(230,73,76,0.07),transparent),radial-gradient(40rem_28rem_at_92%_8%,rgba(64,64,64,0.06),transparent)]" />
-        <Image
-          src="/brand/windzard-logo.webp"
-          alt=""
+        <BrandMark
+          variant="wordmark"
+          fallback="none"
           width={900}
           height={900}
           priority
@@ -452,8 +452,8 @@ function Shell({ children }: { children: React.ReactNode }) {
       </div>
 
       <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-6 sm:px-8">
-        <Image
-          src="/brand/windzard-logo.webp"
+        <BrandMark
+          variant="wordmark"
           alt="Windzard Technologies"
           width={160}
           height={44}

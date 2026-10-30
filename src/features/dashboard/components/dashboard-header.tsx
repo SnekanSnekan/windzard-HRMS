@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { Check, Download, Plus, Share, SlidersHorizontal } from "lucide-react";
 
 import type { PersonRef } from "@/queries/dashboard";
 import { Avatar } from "@/ui/avatar";
+import { BrandMark } from "@/ui/brand-mark";
 import { shortName } from "../lib/metrics";
 
 type DashboardHeaderProps = {
@@ -58,7 +58,7 @@ export function DashboardHeader({
           </span>
         ))}
         <span className="flex size-9 items-center justify-center rounded-full ring-1 ring-line" title="Windzard">
-          <Image src="/brand/windzard-mark.webp" alt="" width={20} height={16} className="h-auto w-5" />
+          <BrandMark variant="mark" width={20} height={16} className="h-auto w-5" />
         </span>
 
         <div className="ml-auto flex items-center gap-2">

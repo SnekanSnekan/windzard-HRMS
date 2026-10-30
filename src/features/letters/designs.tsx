@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Globe, Mail, MapPin, Phone } from "lucide-react";
 
 import { cn } from "@/lib/cn";
+import { BrandMark } from "@/ui/brand-mark";
 import { LETTERHEAD } from "./template";
 
 /*
@@ -33,7 +34,9 @@ export const DEFAULT_DESIGN: DesignKey = "wave";
 /* ---------------------------------------------------------------- pieces */
 
 function Logo({ width = 92, boxed }: { width?: number; boxed?: boolean }) {
-  const mark = <img src={LETTERHEAD.logo} alt="Windzard Technologies" className="h-auto" style={{ width }} />;
+  const mark = (
+    <BrandMark plain variant="letterhead" src={LETTERHEAD.logo} alt="Windzard Technologies" className="h-auto" style={{ width }} />
+  );
   // the logo is red on charcoal, so on a dark panel it needs a white card
   return boxed ? <div className="rounded-[10px] bg-[#ffffff] px-[10px] py-[7px]">{mark}</div> : mark;
 }

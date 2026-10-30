@@ -1,8 +1,8 @@
 import { CalendarCheck, FileText, Users } from "lucide-react";
-import Image from "next/image";
 import type { ReactNode } from "react";
 
 import { ThemeToggle } from "@/features/theme/theme-toggle";
+import { BrandMark } from "@/ui/brand-mark";
 
 const highlights = [
   { icon: Users, title: "Manage Employees", text: "Keep your team organized" },
@@ -26,9 +26,9 @@ export function LoginLayout({
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
         <div className="absolute inset-0 bg-[radial-gradient(60rem_40rem_at_10%_0%,rgba(148,163,184,0.12),transparent),radial-gradient(40rem_30rem_at_90%_10%,rgba(239,68,68,0.07),transparent)] dark:bg-[radial-gradient(60rem_40rem_at_10%_0%,rgba(30,58,110,0.35),transparent),radial-gradient(40rem_30rem_at_90%_5%,rgba(239,68,68,0.12),transparent)]" />
         <div className="absolute -bottom-40 -left-20 hidden size-[30rem] rounded-full bg-transparent lg:block dark:bg-amber-500/10 dark:blur-3xl" />
-        <Image
-          src="/brand/windzard-mark.webp"
-          alt=""
+        <BrandMark
+          variant="mark"
+          fallback="none"
           width={600}
           height={480}
           priority
@@ -43,7 +43,7 @@ export function LoginLayout({
       <div className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-8 px-5 py-10 sm:px-8 lg:grid-cols-[1fr_minmax(0,28rem)] lg:gap-16 lg:py-16">
         <section className="flex flex-col gap-6 lg:gap-8">
           <div className="flex items-center gap-3 self-start">
-            <Image src="/brand/windzard-mark.webp" alt="" width={64} height={52} priority className="h-12 w-auto sm:h-14" />
+            <BrandMark variant="mark" fallback="none" width={64} height={52} priority className="h-12 w-auto sm:h-14" />
             <div className="leading-none">
               <p className="text-3xl font-extrabold tracking-tight text-[#1b2a41] sm:text-4xl dark:text-white">
                 Wind<span className="text-brand">zard</span>

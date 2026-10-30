@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, LogOut, Menu, PanelLeft, Plus, Search, Settings, User, X } from "lucide-react";
@@ -22,6 +21,7 @@ import { useSessionUser } from "@/queries/dashboard";
 import { cn } from "@/lib/cn";
 import { useUIStore } from "@/stores/ui-store";
 import { Avatar } from "@/ui/avatar";
+import { BrandMark } from "@/ui/brand-mark";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { useDismissOnOutside } from "@/ui/use-dismiss";
@@ -114,17 +114,6 @@ const isGroupActive = (group: NavGroup, pathname: string) =>
  * `aria-label` (see below): a screen reader should hear "Users, 3 waiting",
  * not "Users" followed by a stray "3".
  */
-function NavBadge({ count }: { count: number }) {
-  if (count <= 0) return null;
-  return (
-    <span
-      aria-hidden="true"
-      className="absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold leading-4 text-white ring-2 ring-canvas"
-    >
-      {count > 9 ? "9+" : count}
-    </span>
-  );
-}
 
 /** What a badge means, spoken. Admin counts are a queue; employee counts are news. */
 const badgeLabel = (count: number, isAdmin: boolean) =>
@@ -165,13 +154,13 @@ function IconRail({
   const markSeenOnOpen = useMarkSeenOnOpen();
 
   return (
-    <div className="flex h-full w-20 shrink-0 flex-col items-center gap-3 py-4">
+    <div className="flex h-full w-44 shrink-0 flex-col gap-1.5 px-3 py-4">
       <Link
         href="/dashboard"
         aria-label="Windzard home"
-        className="mb-6 flex size-11 shrink-0 items-center justify-center rounded-full bg-surface shadow-sm ring-1 ring-line"
+        className="mb-6 flex size-11 shrink-0 items-center justify-center self-start rounded-full bg-surface shadow-sm ring-1 ring-line"
       >
-        <Image src="/brand/windzard-mark.webp" alt="" width={28} height={22} priority className="h-auto w-7" />
+        <BrandMark variant="mark" width={28} height={22} priority className="h-auto w-7" />
       </Link>
 
       {/*
@@ -182,7 +171,7 @@ function IconRail({
         those two, which a laptop viewport does not have once browser chrome is
         counted, and a phone never does.
       */}
-      <nav aria-label="Sections" className="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-y-auto">
+      <nav aria-label="Sections" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {groups.map((group) => {
           const Icon = group.icon;
           const isCurrent = isGroupActive(group, pathname);
@@ -232,7 +221,7 @@ function IconRail({
                   toggleGroup(group.id);
                 }
               }}
-              className={`relative flex size-11 items-center justify-center rounded-full transition-colors ${
+              className={`relative flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[13px] font-medium transition-colors ${
                 isCurrent
                   ? "bg-brand text-white shadow-[0_8px_18px_-8px_var(--color-brand)]"
                   : isOpen
@@ -240,8 +229,18 @@ function IconRail({
                     : "text-ink-2 hover:bg-surface hover:text-brand"
               }`}
             >
-              <Icon size={18} strokeWidth={1.7} />
-              <NavBadge count={count} />
+              <Icon size={18} strokeWidth={1.7} className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{group.label}</span>
+              {count > 0 && (
+                <span
+                  aria-hidden="true"
+                  className={`flex min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-4 ${
+                    isCurrent ? "bg-white/25 text-white" : "bg-brand text-white"
+                  }`}
+                >
+                  {count > 9 ? "9+" : count}
+                </span>
+              )}
             </button>
           );
         })}
@@ -258,11 +257,12 @@ function IconRail({
             title={link.label}
             aria-label={link.label}
             aria-current={active ? "page" : undefined}
-            className={`flex size-11 shrink-0 items-center justify-center rounded-full transition-colors ${
-              active ? "bg-brand text-white shadow-[0_8px_18px_-8px_var(--color-brand)]" : "text-ink-2 ring-1 ring-line hover:text-brand"
+            className={`flex h-11 w-full shrink-0 items-center gap-2.5 rounded-xl px-3 text-[13px] font-medium transition-colors ${
+              active ? "bg-brand text-white shadow-[0_8px_18px_-8px_var(--color-brand)]" : "text-ink-2 hover:bg-surface hover:text-brand"
             }`}
           >
-            <Icon size={18} strokeWidth={1.7} />
+            <Icon size={18} strokeWidth={1.7} className="shrink-0" />
+            <span className="truncate">{link.label}</span>
           </Link>
         );
       })}
@@ -272,18 +272,20 @@ function IconRail({
         title="Toggle navigation panel"
         aria-label="Toggle navigation panel"
         aria-pressed={isPanelOpen}
-        className="hidden size-11 shrink-0 items-center justify-center rounded-full text-ink-2 ring-1 ring-line hover:text-brand md:flex"
+        className="hidden h-11 w-full shrink-0 items-center gap-2.5 rounded-xl px-3 text-[13px] font-medium text-ink-2 hover:bg-surface hover:text-brand md:flex"
       >
-        <PanelLeft size={18} strokeWidth={1.7} />
+        <PanelLeft size={18} strokeWidth={1.7} className="shrink-0" />
+        <span className="truncate">{isPanelOpen ? "Hide pages" : "All pages"}</span>
       </button>
       <button
         type="button"
         onClick={onLogout}
         title="Logout"
         aria-label="Logout"
-        className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2 ring-1 ring-line hover:text-brand"
+        className="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-xl px-3 text-[13px] font-medium text-ink-2 hover:bg-surface hover:text-brand"
       >
-        <LogOut size={18} strokeWidth={1.7} />
+        <LogOut size={18} strokeWidth={1.7} className="shrink-0" />
+        <span className="truncate">Logout</span>
       </button>
     </div>
   );
@@ -331,7 +333,7 @@ function NavPanel({
       <Link href="/dashboard" onClick={onNavigate} className="flex h-14 items-center pl-2">
         {/* 104×54 at w-26 left barely a pixel inside the shorter bar, so it is
             scaled to sit in it with a little room */}
-        <Image src="/brand/windzard-logo.webp" alt="Windzard" width={104} height={54} priority className="h-auto w-22" />
+        <BrandMark variant="wordmark" alt="Windzard" width={104} height={54} priority className="h-auto w-22" />
       </Link>
 
       <nav aria-label="Pages" className="flex flex-1 flex-col gap-0.5 overflow-y-auto text-[13px]">
@@ -589,9 +591,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 type="button"
                 aria-label="Close navigation panel"
                 onClick={closePanel}
-                className="fixed inset-0 left-20 z-0 bg-ink/20 lg:hidden"
+                className="fixed inset-0 left-44 z-0 bg-ink/20 lg:hidden"
               />
-              <div className="relative z-10 shadow-xl lg:shadow-none max-lg:absolute max-lg:left-20 max-lg:top-0 max-lg:h-full">
+              <div className="relative z-10 shadow-xl lg:shadow-none max-lg:absolute max-lg:left-44 max-lg:top-0 max-lg:h-full">
                 <NavPanel groups={groups} onNavigate={closePanel} />
               </div>
             </>

@@ -1,8 +1,8 @@
-import Image from "next/image";
 import type { ReactNode } from "react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ThemeToggle } from "@/features/theme/theme-toggle";
+import { BrandMark } from "@/ui/brand-mark";
 
 type AuthLayoutProps = {
   title: string;
@@ -17,9 +17,9 @@ export function AuthLayout({ title, subtitle, children, below }: AuthLayoutProps
     <main className="relative flex min-h-dvh flex-col items-center overflow-hidden bg-canvas px-4 py-8">
       {/* watermark: decorative only, sits behind the cards */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 flex items-center justify-center">
-        <Image
-          src="/brand/windzard-logo.webp"
-          alt=""
+        <BrandMark
+          variant="wordmark"
+          fallback="none"
           width={900}
           height={900}
           priority
@@ -34,7 +34,7 @@ export function AuthLayout({ title, subtitle, children, below }: AuthLayoutProps
       <div className="relative z-10 my-auto flex w-full max-w-md flex-col gap-4 py-8">
         <Card className="w-full">
           <CardHeader className="items-center text-center">
-            <Image src="/brand/windzard-logo.webp" alt="Windzard" width={160} height={44} className="mb-2 h-9 w-auto dark:brightness-0 dark:invert" />
+            <BrandMark variant="wordmark" alt="Windzard" width={160} height={44} className="mb-2 h-9 w-auto dark:brightness-0 dark:invert" />
             <CardTitle className="text-xl">{title}</CardTitle>
             {subtitle && <CardDescription>{subtitle}</CardDescription>}
           </CardHeader>
