@@ -307,6 +307,7 @@ function NavPanel({
   footer,
   badges,
   className,
+  alignToRail = false,
 }: {
   groups: NavGroup[];
   onNavigate: () => void;
@@ -314,6 +315,9 @@ function NavPanel({
   footer?: ReactNode;
   /** Counts the rail draws on its icons; the phone drawer has no rail. */
   badges?: Record<string, number>;
+  /** Line the first page up with the rail's first icon. Only the panel that
+   *  opens beside the rail wants this; the phone drawer has no rail to meet. */
+  alignToRail?: boolean;
   /** Width override. The desktop panel keeps w-56 beside the rail; the phone
    *  drawer is the only navigation on screen, so it is given more room. */
   className?: string;
@@ -327,8 +331,25 @@ function NavPanel({
 
   return (
     <div className={cn("flex h-full w-56 shrink-0 flex-col bg-canvas pb-6 pr-3", className)}>
-      {/* same height as the top bar, so the logo and the search row line up */}
-      <Link href="/dashboard" onClick={onNavigate} className="flex h-14 items-center pl-2">
+      {/*
+        Beside the rail this header is sized so the two columns read as one.
+
+        The rail puts its first icon at 96px (py-4 + the 44px logo chip + mb-6 +
+        gap-3) and the icon is 44 tall, so its middle is at 118. A page row here
+        is 30.7 tall (py-1.5 either side of a 13px line at the inherited 1.25/
+        0.875 ratio), so the header has to be 103 for the middle of "Home" to
+        land on the middle of that icon — otherwise Home floats ~47px above it,
+        which is what it did. `items-start pt-4` then puts the wordmark at 16px,
+        the same y as the logo chip, instead of centring it in the taller box.
+
+        The phone drawer keeps the short header: it has no rail beside it, and
+        103px there is just a hole above the first page.
+      */}
+      <Link
+        href="/dashboard"
+        onClick={onNavigate}
+        className={cn("flex shrink-0 pl-2", alignToRail ? "h-[103px] items-start pt-4" : "h-14 items-center")}
+      >
         {/* 104×54 at w-26 left barely a pixel inside the shorter bar, so it is
             scaled to sit in it with a little room */}
         <BrandMark variant="wordmark" alt="Windzard" width={104} height={54} priority className="h-auto w-22" />
@@ -592,7 +613,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="fixed inset-0 left-20 z-0 bg-ink/20 lg:hidden"
               />
               <div className="relative z-10 shadow-xl lg:shadow-none max-lg:absolute max-lg:left-20 max-lg:top-0 max-lg:h-full">
-                <NavPanel groups={groups} onNavigate={closePanel} />
+                <NavPanel groups={groups} onNavigate={closePanel} alignToRail />
               </div>
             </>
           )}
