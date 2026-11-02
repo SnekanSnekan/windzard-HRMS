@@ -141,27 +141,58 @@ const tasksHref = (status: string | null) => (status === null ? "/tasks" : `/tas
 type Range = "all" | "month" | "last";
 const rangeLabels: Record<Range, string> = { all: "All time", month: "This month", last: "Last month" };
 
-/** The body, so the toggle can name what it opens. */
-const BODY_ID = "work-status-report-body";
+/** Each column's rows, so its header can name what it opens. */
+const columnBodyId = (index: number) => `work-status-report-column-${index}`;
+
+/** One counter row: its label, its count, and a link to the tasks behind it. */
+function StatusRow({
+  label,
+  status,
+  tasks,
+  badge,
+}: {
+  label: string;
+  status: string | null;
+  tasks: Task[];
+  badge: string;
+}) {
+  return (
+    <Link
+      href={tasksHref(status)}
+      className="group flex items-center gap-3 rounded-lg py-3 text-ink outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className="min-w-0 flex-1 leading-snug">{plain(label)}</span>
+      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${badge}`}>
+        {countStatus(tasks, status)}
+      </span>
+      <ChevronRight size={14} className="shrink-0 text-muted group-hover:text-brand" aria-hidden="true" />
+    </Link>
+  );
+}
 
 export function WorkStatusReport() {
   const { user, isAdmin } = useSession();
   const [range, setRange] = useState<Range>("all");
   /*
-   * Collapsed on a phone, always open from `lg`.
+   * One open/closed state per column, not one for the whole report.
    *
-   * The report is five columns of about ten rows each. Side by side on a wide
-   * screen that is one glance; stacked on a phone it is fifty-two rows of
-   * counters below everything else on the page, and scrolling past it was the
-   * only way to reach the bottom.
+   * It used to be a single toggle: the report was either absent or fifty-two
+   * rows of counters stacked under everything else, and finding "Interview
+   * Scheduled" meant scrolling past thirty rows that were not it. Each column
+   * now opens on its own, so a phone shows five headings with their totals and
+   * you open the one you came for.
    *
-   * CSS decides what is visible, not a media query read in JavaScript: the
-   * body carries `lg:grid`, so from `lg` it is shown whatever this state says
-   * and the server and the browser cannot render different things. The toggle
-   * is `lg:hidden` for the same reason — on a wide screen it would be a
-   * focusable control that does nothing.
+   * CSS decides what is visible, not a media query read in JavaScript: each
+   * list carries `lg:flex`, so from `lg` every column is shown whatever this
+   * state says, and the server and the browser cannot render different things.
+   * The headers are buttons only below `lg` for the same reason — on a wide
+   * screen that would be a focusable control that does nothing.
    */
-  const [open, setOpen] = useState(false);
+  const [openColumns, setOpenColumns] = useState<Record<number, boolean>>({});
+  const isOpen = (index: number) => openColumns[index] ?? false;
+  const toggleColumn = (index: number) =>
+    setOpenColumns((current) => ({ ...current, [index]: !(current[index] ?? false) }));
+
   const url = isAdmin ? "/api/tasks/taskStats" : `/api/tasks/taskStats/${user._id}`;
   const { data: all, isLoading } = useQuery({
     queryKey: ["tasks", "taskStats", url],
@@ -204,25 +235,15 @@ export function WorkStatusReport() {
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <button
-          type="button"
-          onClick={() => setOpen((shown) => !shown)}
-          aria-expanded={open}
-          aria-controls={BODY_ID}
-          className="flex size-10 shrink-0 items-center justify-center rounded-full text-ink-2 ring-1 ring-line outline-none hover:ring-brand-100 focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
-        >
-          <ChevronDown size={16} aria-hidden="true" className={cn("transition-transform", open && "rotate-180")} />
-          <span className="sr-only">{open ? "Hide the report" : "Show the report"}</span>
-        </button>
         </div>
       </header>
 
       {isLoading || !tasks ? (
-        <p id={BODY_ID} className={cn("py-8 text-center text-[13px] text-muted", !open && "hidden lg:block")} role="status">
+        <p className="py-8 text-center text-[13px] text-muted" role="status">
           Loading...
         </p>
       ) : (
-        <div id={BODY_ID} className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5", !open && "hidden lg:grid")}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {COLUMNS.map((column, index) => {
             const palette = PALETTES[index];
             const Icon = palette.icon;
@@ -231,9 +252,38 @@ export function WorkStatusReport() {
             const rows = index === 0 ? column : column.slice(1);
             return (
               <section key={index} aria-label={plain(headLabel)} className="flex min-w-0 flex-col overflow-hidden rounded-2xl bg-surface shadow-[0_10px_30px_-20px_rgb(28_28_32/0.3)] ring-1 ring-line">
+                {/*
+                  Two headers, one per breakpoint, because they do different
+                  jobs. Below `lg` the header opens the column — a phone needs
+                  these counters foldable far more than it needs a sixth way to
+                  reach /tasks. From `lg` nothing folds, so it stays the link it
+                  has always been.
+                */}
+                <button
+                  type="button"
+                  onClick={() => toggleColumn(index)}
+                  aria-expanded={isOpen(index)}
+                  aria-controls={columnBodyId(index)}
+                  className={`flex w-full items-center gap-3 px-3.5 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:hidden ${palette.header}`}
+                >
+                  <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${palette.chip}`}>
+                    <Icon className="size-[18px]" />
+                  </span>
+                  <h4 className="min-w-0 flex-1 text-[13px] font-semibold leading-snug text-ink">
+                    {index + 1}. {plain(headLabel)}
+                  </h4>
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${palette.badge}`}>
+                    {countStatus(tasks, headStatus)}
+                  </span>
+                  <ChevronDown
+                    size={15}
+                    aria-hidden="true"
+                    className={cn("shrink-0 text-ink-2 transition-transform", isOpen(index) && "rotate-180")}
+                  />
+                </button>
                 <Link
                   href={tasksHref(headStatus)}
-                  className={`flex items-center gap-3 px-3.5 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${palette.header}`}
+                  className={`hidden items-center gap-3 px-3.5 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:flex ${palette.header}`}
                 >
                   <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${palette.chip}`}>
                     <Icon className="size-[18px]" />
@@ -245,19 +295,26 @@ export function WorkStatusReport() {
                     {countStatus(tasks, headStatus)}
                   </span>
                 </Link>
-                <ul className="flex flex-1 flex-col px-3.5 pb-2 pt-1 text-[13px]">
+                <ul
+                  id={columnBodyId(index)}
+                  className={cn(
+                    "flex-1 flex-col px-3.5 pb-2 pt-1 text-[13px]",
+                    isOpen(index) ? "flex" : "hidden lg:flex"
+                  )}
+                >
+                  {/*
+                    On a phone the header is a button, so the status it names
+                    would otherwise have no link anywhere. Column 1 already
+                    lists its own ("Total tasks"), hence `index > 0`.
+                  */}
+                  {index > 0 && (
+                    <li className="border-b border-line lg:hidden">
+                      <StatusRow label={headLabel} status={headStatus} tasks={tasks} badge={palette.badge} />
+                    </li>
+                  )}
                   {rows.map(([label, status]) => (
                     <li key={label} className="border-b border-line last:border-b-0">
-                      <Link
-                        href={tasksHref(status)}
-                        className="group flex items-center gap-3 rounded-lg py-3 text-ink outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <span className="min-w-0 flex-1 leading-snug">{plain(label)}</span>
-                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${palette.badge}`}>
-                          {countStatus(tasks, status)}
-                        </span>
-                        <ChevronRight size={14} className="shrink-0 text-muted group-hover:text-brand" aria-hidden="true" />
-                      </Link>
+                      <StatusRow label={label} status={status} tasks={tasks} badge={palette.badge} />
                     </li>
                   ))}
                 </ul>

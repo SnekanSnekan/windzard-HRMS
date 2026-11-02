@@ -62,29 +62,60 @@ describe("both menus that use it", () => {
   }
 });
 
-describe("the report collapses on a phone", () => {
+/*
+ * This used to describe one toggle over the whole report. It is now one per
+ * column: five headings with their totals, and you open the one you came for,
+ * instead of a single control that either hid the report or dropped fifty-two
+ * rows of counters under everything else.
+ */
+describe("each column collapses on a phone, on its own", () => {
   const source = () => code("src/features/tasks/components/work-status-report.tsx");
 
   /*
-   * CSS decides what is visible, not a media query read in JavaScript: the
-   * body keeps `lg:grid`, so from `lg` it shows whatever the state says, and
-   * the server and the browser cannot render different things.
+   * CSS decides what is visible, not a media query read in JavaScript: each
+   * list keeps `lg:flex`, so from `lg` every column shows whatever the state
+   * says, and the server and the browser cannot render different things.
    */
-  test("the body is hidden only below lg", () => {
-    assert.match(source(), /hidden lg:grid/, "collapsed on a phone, always open from lg");
-    assert.match(source(), /hidden lg:block/, "the loading line follows the same rule");
+  test("a closed column is hidden only below lg", () => {
+    assert.match(source(), /hidden lg:flex/, "collapsed on a phone, always open from lg");
   });
 
-  test("the toggle is not a dead control on a wide screen", () => {
-    assert.match(source(), /lg:hidden/, "the button must not survive into the always-open layout");
+  test("the whole-report toggle is gone, state and all", () => {
+    const text = source();
+    assert.ok(!/BODY_ID/.test(text), "the single body id went with the single toggle");
+    assert.ok(!/Show the report|Hide the report/.test(text), "and so did its label");
+  });
+
+  test("neither header is a dead control at its own width", () => {
+    const text = source();
+    /* the HEADER's own class, not any `lg:hidden` in the file: the phone-only
+       row below carries one too, and matching that would pass either way */
+    assert.match(
+      text,
+      /text-left[^"`]*lg:hidden \$\{palette\.header\}/,
+      "the toggling header must not survive into the always-open layout"
+    );
+    assert.match(text, /lg:flex \$\{palette\.header\}/, "and the link only appears where nothing folds");
   });
 
   /* A disclosure the assistive tree can follow: it says it is a toggle, and what it opens. */
-  test("the toggle is announced properly", () => {
+  test("each toggle is announced properly", () => {
     const text = source();
-    assert.match(text, /aria-expanded=\{open\}/);
-    assert.match(text, /aria-controls=\{BODY_ID\}/);
-    assert.match(text, /id=\{BODY_ID\}/, "the body must carry the id the button names");
-    assert.match(text, /Show the report|Hide the report/, "the icon-only button needs a name");
+    assert.match(text, /aria-expanded=\{isOpen\(index\)\}/);
+    assert.match(text, /aria-controls=\{columnBodyId\(index\)\}/);
+    assert.match(text, /id=\{columnBodyId\(index\)\}/, "the list must carry the id its button names");
+  });
+
+  /*
+   * From `lg` the header is a link and the first status of columns 2-5 is
+   * promoted into it, so that row is not listed. Below `lg` the header is a
+   * button instead, which would leave that status with no link anywhere.
+   */
+  test("the promoted status keeps a link on a phone", () => {
+    assert.match(
+      source(),
+      /index > 0 && \(\s*<li className="border-b border-line lg:hidden">/,
+      "columns 2-5 list their header's own status below lg"
+    );
   });
 });
