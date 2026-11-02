@@ -212,7 +212,6 @@ export function WorkStatusReport() {
             <h3 id="work-status-report" className="text-lg font-semibold leading-tight text-ink">
               Work Status Report
             </h3>
-            <p className="text-[13px] text-muted">Overview of current work progress and employee activity</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
