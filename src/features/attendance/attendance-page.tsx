@@ -3,6 +3,7 @@
 import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { cn } from "@/lib/cn";
+import { datedFilename } from "@/lib/csv";
 import { DataTable } from "@/ui/data-table";
 import { SearchableSelect } from "@/components/filters/searchable-select";
 import { FieldShell } from "@/ui/form-controls";
@@ -21,7 +22,16 @@ type View = (typeof views)[number];
 const viewLabels: Record<View, string> = { all: "All Attendance", today: "Today", month: "This Month" };
 
 /** AllAttendanceByUser.js table: client pages of 10 */
-function UserAttendanceTable({ endpoint, enabled = true }: { endpoint: string; enabled?: boolean }) {
+function UserAttendanceTable({
+  endpoint,
+  enabled = true,
+  exportAs,
+}: {
+  endpoint: string;
+  enabled?: boolean;
+  /** file stem for the export; the date is appended */
+  exportAs: string;
+}) {
   const { data = [], isLoading } = useAttendanceList(endpoint, enabled);
   return (
     <DataTable
@@ -29,6 +39,8 @@ function UserAttendanceTable({ endpoint, enabled = true }: { endpoint: string; e
       columns={userAttendanceColumns}
       rowKey={(row) => row._id}
       isLoading={enabled && isLoading}
+      // this view holds the whole list already, so the table exports what it has
+      exportCsv={enabled ? { filename: datedFilename(exportAs) } : undefined}
     />
   );
 }
@@ -49,7 +61,13 @@ function OwnAttendance({ userId }: { userId: string }) {
       <div className="rounded-2xl bg-canvas p-3 ring-1 ring-line">
         <DateRangeFilterControls filter={filter} />
       </div>
-      <DataTable rows={rows} columns={userAttendanceColumns} rowKey={(row) => row._id} isLoading={isLoading} />
+      <DataTable
+        rows={rows}
+        columns={userAttendanceColumns}
+        rowKey={(row) => row._id}
+        isLoading={isLoading}
+        exportCsv={{ filename: datedFilename("my-attendance") }}
+      />
     </>
   );
 }
@@ -63,7 +81,7 @@ function MonthByUser({ userId, onUserChange }: { userId: string; onUserChange: (
       <FieldShell id="month-user" label="User" className="sm:max-w-sm">
         <SearchableSelect id="month-user" value={userId} onValueChange={onUserChange} options={options} placeholder="Enter email to filter" searchPlaceholder="Enter email to filter" clearable />
       </FieldShell>
-      <UserAttendanceTable endpoint={attendanceEndpoints.month(userId)} enabled={Boolean(userId)} />
+      <UserAttendanceTable endpoint={attendanceEndpoints.month(userId)} enabled={Boolean(userId)} exportAs="attendance-month" />
     </>
   );
 }
@@ -116,7 +134,7 @@ export function AttendancePage() {
           </div>
 
           {query.view === "all" && <AllAttendance />}
-          {query.view === "today" && <UserAttendanceTable endpoint={attendanceEndpoints.today} />}
+          {query.view === "today" && <UserAttendanceTable endpoint={attendanceEndpoints.today} exportAs="attendance-today" />}
           {query.view === "month" && (
             <MonthByUser userId={query.user} onUserChange={(id) => void setQuery({ user: id || null, ...freshTable })} />
           )}

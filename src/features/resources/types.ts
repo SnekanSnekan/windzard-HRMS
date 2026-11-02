@@ -93,6 +93,20 @@ export type ResourceConfig<T extends Doc = Doc> = {
    * `total`; a screen that filters its own rows (selectRows) must stay client-side.
    */
   server?: boolean;
+  /**
+   * Dropdown filters shown above the table, on top of the search box.
+   *
+   * For a column whose values are a short fixed set — an approval status, a
+   * state — where typing into the search box is the wrong instrument: the
+   * screen shows "Approved" while the record stores "yes", so no amount of
+   * free text finds it. Each filter goes into the URL under its own `key` and
+   * is sent to the API as that query parameter, which the resource's route
+   * reads through its own `filters`.
+   *
+   * Server-driven screens only: a client-side list is already filtered in the
+   * browser by the search box.
+   */
+  selectFilters?: { key: string; label: string; placeholder?: string; choices: { value: string; label: string }[] }[];
   /** narrow the list for this user (e.g. employees see their own requests) */
   selectRows?: (rows: T[], session: Session) => T[];
   /** which buttons this user gets (default: all) */

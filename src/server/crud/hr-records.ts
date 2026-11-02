@@ -241,7 +241,17 @@ function statusFilter(field: string) {
       .map((value) => value.trim().toLowerCase())
       .filter((value) => STATUS_VALUES.has(value));
     if (wanted.length === 0) return {};
-    return { [field]: wanted.length === 1 ? wanted[0] : { $in: wanted } };
+    /*
+     * "inprocessing" is every row the screens label that way, not only the
+     * ones carrying the model's default. A record written before the field had
+     * a default holds "" or nothing, and both tables read any value that is
+     * neither "yes" nor "no" as In Processing — so the filter has to agree, or
+     * the list and the filter disagree about the same row.
+     */
+    const clause = (value: string) => (value === "inprocessing" ? { $nin: ["yes", "no"] } : value);
+    return wanted.length === 1
+      ? { [field]: clause(wanted[0]) }
+      : { $or: wanted.map((value) => ({ [field]: clause(value) })) };
   };
 }
 
@@ -264,7 +274,7 @@ export const hrRecords = {
       ["requestedBy", REQUESTED_BY],
       ["approvedBy", REQUESTED_BY],
     ],
-    searchFields: ["reason", "approvalStatus", "approvalRemarks"],
+    searchFields: ["reason", "approvalStatus", "approvalRemarks", "requestedBy.email", "approvedBy.email", "approvedBy.firstName"],
     sortFields: { startDate: "startDate", endDate: "endDate", approvalStatus: "approvalStatus", updatedAt: "updatedAt" },
     filters: statusFilter("approvalStatus"),
     owner: {
@@ -297,7 +307,7 @@ export const hrRecords = {
       ["approvedBy", "firstName lastName email  mobileNumber userCode"],
       ["payslip"],
     ],
-    searchFields: ["status", "remarks"],
+    searchFields: ["status", "remarks", "requestedBy.email", "approvedBy.email", "approvedBy.firstName"],
     sortFields: { payslipPeriod: "payslipPeriod", status: "status", updatedAt: "updatedAt" },
     filters: statusFilter("status"),
     owner: {
@@ -445,7 +455,16 @@ export const hrRecords = {
       ["salesStatus"],
       ["client", "clientName email mobile"],
     ],
-    searchFields: ["remarks"],
+    searchFields: [
+      "remarks",
+      "client.clientName",
+      "client.email",
+      "client.mobile",
+      "assignedTo.firstName",
+      "assignedTo.email",
+      "assignedBy.firstName",
+      "assignedBy.email",
+    ],
     sortFields: { date: "date", remarks: "remarks" },
     /* the Sales Tasks screen's own filter panel */
     filters: (params: URLSearchParams) => {

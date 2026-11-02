@@ -1,6 +1,7 @@
 import { formatDate, formatTime } from "@/lib/dates";
 import type { TableColumn } from "@/ui/data-table";
 import { formatMonthYear } from "./format";
+import { attendanceStatus } from "./status";
 import type { Attendance } from "./types";
 
 /* Column titles carried byte-for-byte from attendance/page.js and AllAttendanceByUser.js (ICPR). */
@@ -27,8 +28,14 @@ const dateColumn: TableColumn<Attendance> = {
 export const allAttendanceColumns: TableColumn<Attendance>[] = [
   dateColumn,
   { id: "month", header: "Month", value: (row) => formatMonthYear(row.date), searchable: false, className: "whitespace-nowrap" },
-  { id: "userCode", header: "User Code", value: (row) => row.user?.userCode, sortable: true },
-  { id: "email", header: "User", value: (row) => row.user?.email, sortable: true },
+  /*
+   * Not sortable: both live on the populated `user`, and the list is ordered in
+   * MongoDB, which cannot sort on a ref without an aggregation. The headers
+   * carried `sortable: true` and so offered a control that changed the URL and
+   * returned the same page. Date still sorts — it is a field of the record.
+   */
+  { id: "userCode", header: "User Code", value: (row) => row.user?.userCode },
+  { id: "email", header: "User", value: (row) => row.user?.email },
   ...punchColumns,
   { id: "totalWorkingHours", header: "Work Hours", value: (row) => row.totalWorkingHours, className: "tabular-nums" },
   { id: "ipAddress", header: "IP Address", value: (row) => row.ipAddress },
@@ -42,6 +49,5 @@ export const userAttendanceColumns: TableColumn<Attendance>[] = [
   ...punchColumns,
   { id: "totalWorkingHours", header: "Work Hours", value: (row) => row.totalWorkingHours || "-", className: "tabular-nums" },
   { id: "ipAddress", header: "IP Address", value: (row) => row.ipAddress || "-" },
-  // Status is derived, not read: present once office out has stored the working hours
-  { id: "status", header: "Status", value: (row) => (row.totalWorkingHours ? "Present" : "Absent") },
+  { id: "status", header: "Status", value: attendanceStatus },
 ];

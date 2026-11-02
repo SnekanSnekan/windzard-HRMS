@@ -4,6 +4,7 @@ import Client from "@/models/Client";
 import User from "@/models/User";
 import { isAdminType, type Session } from "@/server/auth/session";
 import { literal } from "@/features/resources/list-query";
+import { decodeFilterValues } from "@/features/tasks/filter-values";
 
 /*
  * Task search (blueprint §5: services hold "task search").
@@ -39,6 +40,20 @@ export const TASK_FILTER_KEYS = [
 /** Case-insensitive substring, matched literally. */
 const contains = (value: string) => ({ $regex: literal(value), $options: "i" });
 
+/**
+ * One filter, which may now hold several values — they are OR-ed, so picking
+ * Shortlisted and Joined lists both rather than nothing.
+ *
+ * `$in` takes regexes, so a multi-valued substring filter stays one clause.
+ */
+const containsAny = (values: string[]) =>
+  values.length === 1 ? contains(values[0]) : { $in: values.map((value) => new RegExp(literal(value), "i")) };
+
+/** The same, for the lookup that turns typed text into referenced ids. */
+const matchesAny = (field: string, values: string[]) => ({
+  $or: values.map((value) => ({ [field]: contains(value) })),
+});
+
 /** `[day 00:00, next day 00:00)`, as moment().startOf('day') gave. */
 function dayWindow(value: string) {
   const day = new Date(value);
@@ -70,21 +85,40 @@ export async function buildTaskQuery(
   options: TaskListOptions = {}
 ) {
   const get = (key: string) => searchParams.get(key) ?? "";
+  /** a filter's values; [] when it was not sent */
+  const list = (key: string) => decodeFilterValues(get(key));
   const admin = isAdminType(session.userType);
 
-  const searchAssignedBy = get("searchAssignedBy");
-  const searchAssignedTo = get("searchAssignedTo");
+  const searchAssignedBy = list("searchAssignedBy");
+  // #26: an employee's own id wins; their searchAssignedTo is ignored
+  const searchAssignedTo = admin ? list("searchAssignedTo") : [];
+  const searchClients = list("searchClients");
 
-  const [assignedByUsers, assignedToUsers, clientIds] = await Promise.all([
-    searchAssignedBy ? User.find({ email: contains(searchAssignedBy) }).select("_id") : [],
-    // #26: an employee's own id wins; their searchAssignedTo is ignored
-    admin && searchAssignedTo ? User.find({ email: contains(searchAssignedTo) }).select("_id") : [],
-    get("searchClients") ? Client.find({ clientName: contains(get("searchClients")) }).select("_id") : [],
+  const [assignedByUsers, assignedToUsers, clientDocs] = await Promise.all([
+    searchAssignedBy.length ? User.find(matchesAny("email", searchAssignedBy)).select("_id") : [],
+    searchAssignedTo.length ? User.find(matchesAny("email", searchAssignedTo)).select("_id") : [],
+    searchClients.length ? Client.find(matchesAny("clientName", searchClients)).select("_id") : [],
   ]);
+
+  /*
+   * A filter that matched nobody must still narrow the list.
+   *
+   * These three are typed text resolved to ids, and the clause used to be
+   * added only `if (ids.length)`. So filtering by a client or a colleague who
+   * does not exist dropped the clause entirely and answered with EVERY task —
+   * the one answer that is certainly wrong, and the one that looks like the
+   * filter is being ignored.
+   */
+  const idsIn = (sent: string[], found: { _id: unknown }[]) =>
+    sent.length ? { $in: found.map((doc) => doc._id) } : null;
+
+  const assignedByFilter = idsIn(searchAssignedBy, assignedByUsers);
+  const assignedToFilter = idsIn(searchAssignedTo, assignedToUsers);
+  const clientFilter = idsIn(searchClients, clientDocs);
 
   const created = get("selectedCreatedDate") ? dayWindow(get("selectedCreatedDate")) : null;
   const updated = get("selectedUpdatedDate") ? dayWindow(get("selectedUpdatedDate")) : null;
-  const experienceIn = get("selectedExperienceIn");
+  const experienceIn = list("selectedExperienceIn").filter((value) => value !== "Nil");
 
   /*
    * Whose tasks. An employee is always pinned to their own; an admin may ask
@@ -94,20 +128,22 @@ export async function buildTaskQuery(
 
   return {
     ...(owner ? { assignedTo: owner } : {}),
-    ...(get("searchName") && { candidateName: contains(get("searchName")) }),
-    ...(get("searchEmail") && { candidateEmail: contains(get("searchEmail")) }),
-    ...(get("searchPhone") && { candidatePhone: contains(get("searchPhone")) }),
-    ...(get("searchStatus") && { taskStatus: contains(get("searchStatus")) }),
-    ...(clientIds.length && { client: { $in: clientIds.map((client) => client._id) } }),
-    ...(get("searchLocation") && { candidateLocation: contains(get("searchLocation")) }),
-    ...(get("searchMonth") && { statusInterviewDate: contains(get("searchMonth")) }),
-    ...(assignedByUsers.length && { assignedBy: { $in: assignedByUsers.map((user) => user._id) } }),
+    ...(list("searchName").length && { candidateName: containsAny(list("searchName")) }),
+    ...(list("searchEmail").length && { candidateEmail: containsAny(list("searchEmail")) }),
+    ...(list("searchPhone").length && { candidatePhone: containsAny(list("searchPhone")) }),
+    ...(list("searchStatus").length && { taskStatus: containsAny(list("searchStatus")) }),
+    ...(clientFilter && { client: clientFilter }),
+    ...(list("searchLocation").length && { candidateLocation: containsAny(list("searchLocation")) }),
+    ...(list("searchMonth").length && { statusInterviewDate: containsAny(list("searchMonth")) }),
+    ...(assignedByFilter && { assignedBy: assignedByFilter }),
     // only applied for an admin; for an employee `owner` above already pinned it
-    ...(assignedToUsers.length && { assignedTo: { $in: assignedToUsers.map((user) => user._id) } }),
-    ...(get("searchSourcedFrom") && { sourcedFrom: contains(get("searchSourcedFrom")) }),
-    ...(experienceIn && experienceIn !== "Nil" && { experienceIn }),
-    ...(get("selectedCurrentOrganisation") && { CurrentOrganisation: contains(get("selectedCurrentOrganisation")) }),
-    ...(get("selectedCurrentCtc") && { currentCtc: contains(get("selectedCurrentCtc")) }),
+    ...(assignedToFilter && { assignedTo: assignedToFilter }),
+    ...(list("searchSourcedFrom").length && { sourcedFrom: containsAny(list("searchSourcedFrom")) }),
+    ...(experienceIn.length && { experienceIn: { $in: experienceIn } }),
+    ...(list("selectedCurrentOrganisation").length && {
+      CurrentOrganisation: containsAny(list("selectedCurrentOrganisation")),
+    }),
+    ...(list("selectedCurrentCtc").length && { currentCtc: containsAny(list("selectedCurrentCtc")) }),
     ...(created && { createdAt: created }),
     ...(updated && { updatedAt: updated }),
   } as Record<string, unknown>;

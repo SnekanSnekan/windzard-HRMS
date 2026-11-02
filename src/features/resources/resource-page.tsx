@@ -12,6 +12,7 @@ import {
 
 import { DatePicker } from "@/ui/date-picker";
 import { SearchableSelect } from "@/components/filters/searchable-select";
+import { FieldShell } from "@/ui/form-controls";
 import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
@@ -88,6 +89,30 @@ const resetSalesFilters = () => void setSalesQuery({ from: null, to: null, clien
    * keys and turns them into query parameters; the table is then told the
    * filtered total so its pager is right.
    */
+  /*
+   * Configured dropdown filters (config.selectFilters) live in the URL like
+   * every other list control, so the API receives them, the view can be
+   * shared, and Back works. Keys are per resource, hence the built map.
+   */
+  const selectFilters = config.selectFilters ?? [];
+  /*
+   * `page` is in this map on purpose, not only the filter keys: nuqs ignores a
+   * key its parser map does not know, so without it narrowing the list while
+   * on page 4 would leave ?page=4 in the URL over a result that may now be one
+   * page long — an empty table that looks like "no matches".
+   */
+  const [filterValues, setFilterValues] = useQueryStates(
+    {
+      ...Object.fromEntries(selectFilters.map((filter) => [filter.key, parseAsString.withDefault("")])),
+      page: parseAsInteger,
+    },
+    { history: "replace" }
+  );
+  const setSelectFilter = (key: string, value: string) =>
+    void setFilterValues({ [key]: value || null, page: null });
+  /* the parser map is built at runtime, so the keys are not in its type */
+  const filterValue = (key: string) => String((filterValues as Record<string, unknown>)[key] ?? "");
+
   const [tableState] = useQueryStates({
     q: parseAsString.withDefault(""),
     sort: parseAsString.withDefault(""),
@@ -99,6 +124,10 @@ const resetSalesFilters = () => void setSalesQuery({ from: null, to: null, clien
     for (const key of ["from", "to", "client", "assignedTo", "status"] as const) {
       if (salesFilters[key]) serverParams.set(key, salesFilters[key]);
     }
+  }
+  for (const filter of selectFilters) {
+    const value = filterValue(filter.key);
+    if (value) serverParams.set(filter.key, value);
   }
   const serverEndpoint = `${listEndpoint}?${serverParams}`;
 
@@ -227,6 +256,24 @@ const activeSalesFilters = Object.values(salesFilters).filter(
       }
     >
       {config.above?.(rows, session)}
+
+      {selectFilters.length > 0 && (
+        <div className="flex flex-wrap items-end gap-3 rounded-2xl bg-canvas p-3 ring-1 ring-line">
+          {selectFilters.map((filter) => (
+            <FieldShell key={filter.key} id={`filter-${filter.key}`} label={filter.label} className="sm:max-w-xs">
+              <SearchableSelect
+                id={`filter-${filter.key}`}
+                options={filter.choices}
+                value={filterValue(filter.key)}
+                onValueChange={(value) => setSelectFilter(filter.key, value)}
+                placeholder={filter.placeholder ?? "All"}
+                searchPlaceholder={filter.placeholder ?? "All"}
+                allLabel="All"
+              />
+            </FieldShell>
+          ))}
+        </div>
+      )}
       
 {isSalesTasks && (
   <section className="overflow-hidden rounded-2xl bg-canvas ring-1 ring-line">

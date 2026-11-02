@@ -12,12 +12,14 @@ import {
 } from "@/queries/dashboard";
 import { Card } from "@/ui/card";
 
+import { useDashboardPrefs } from "./prefs-store";
+
 import { WorkStatusReport } from "@/features/tasks/components/work-status-report";
 import { Announcements } from "./components/announcements";
 import { ClientList, ClientTrend, ShareStrip, SourceBars } from "./components/analytics-cards";
 import { DashboardHeader } from "./components/dashboard-header";
 import { RecruiterBoard } from "./components/recruiter-board";
-import { Headline, KpiRow, type Kpi } from "./components/stats-cards";
+import { Headline, KpiRow, type Kpi, type LeaderTile } from "./components/stats-cards";
 import {
   byClient,
   byRecruiter,
@@ -38,7 +40,10 @@ import {
 
 export function DashboardPage() {
   const { user, isAdmin } = useSessionUser();
-  const [timeframeOn, setTimeframeOn] = useState(true);
+  /* kept outside the component: the dashboard unmounts on every navigation,
+     and a switch someone turned off should not turn itself back on */
+  const timeframeOn = useDashboardPrefs((state) => state.timeframeOn);
+  const setTimeframeOn = useDashboardPrefs((state) => state.setTimeframeOn);
   const [clientKey, setClientKey] = useState<string | null>(null);
 
   const tasksQuery = useTaskStats(user, isAdmin);
@@ -107,19 +112,27 @@ export function DashboardPage() {
 
   const topRecruiter = view.recruiters[0];
   const topClient = view.clients[0];
-  const leader = isAdmin
-    ? topRecruiter && {
+  /*
+   * The title and the destination are known from the role alone; only the
+   * figures depend on there being something to rank. Built this way round so a
+   * period with no tasks still produces a tile that says what it is — it used
+   * to produce `undefined`, and the row drew a blank grey rectangle in its
+   * place.
+   */
+  const leader: LeaderTile = isAdmin
+    ? {
         title: "Top recruiter",
-        value: formatNumber(topRecruiter.tasks.length),
-        person: topRecruiter.meta,
-        name: shortName(topRecruiter.meta),
         href: "/tasks",
+        ...(topRecruiter && {
+          value: formatNumber(topRecruiter.tasks.length),
+          person: topRecruiter.meta,
+          name: shortName(topRecruiter.meta),
+        }),
       }
-    : topClient && {
+    : {
         title: "Top client",
-        value: formatNumber(topClient.tasks.length),
-        name: topClient.label,
         href: "/tasks",
+        ...(topClient && { value: formatNumber(topClient.tasks.length), name: topClient.label }),
       };
 
   const shareItems = isAdmin
@@ -168,7 +181,7 @@ export function DashboardPage() {
               )
             }
           />
-            <KpiRow leader={leader || null} userId={user?._id} kpis={kpis} /> 
+            <KpiRow leader={leader} userId={user?._id} kpis={kpis} /> 
         </div>
 
         <ShareStrip items={shareItems} total={view.tasks.length} expandable />

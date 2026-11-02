@@ -1,5 +1,5 @@
 import { TZDate } from "@date-fns/tz";
-import { addDays, endOfMonth, startOfDay, startOfMonth } from "date-fns";
+import { addDays, addMonths, endOfMonth, isValid, parse, startOfDay, startOfMonth } from "date-fns";
 
 import User from "@/models/User";
 import { HttpError, isAdminType, type Session } from "@/server/auth/session";
@@ -56,18 +56,102 @@ export function visibleUserId(session: Session, requestedUserId?: string | null)
   return session._id;
 }
 
+/** The Month box's own format, and the spellings worth accepting beside it. */
+const MONTH_FORMATS = ["MMMM-yyyy", "MMM-yyyy", "yyyy-MM"];
+
+/** Nothing can have this `_id`, so the filter returns an empty page. */
+const MATCH_NOTHING = { _id: { $in: [] as string[] } };
+
+/**
+ * The Month box → a window on `date`.
+ *
+ * This used to be `{ date: { $regex: month } }`, which never matched anything:
+ * `date` is declared `type: Date` on the schema, and a `$regex` against a BSON
+ * date matches no document and raises no error — so choosing a month silently
+ * emptied the table. (The legacy screen filtered the month TEXT of rows it had
+ * already loaded, which is why the same idea worked there.)
+ *
+ * The bounds are built in the app's zone, like `todayWindow` and
+ * `monthWindow`, so a server moved to a UTC box does not shift the month by
+ * 5h30. Unlike `monthWindow` the last day is INCLUDED: that exclusion is
+ * ledger #10, a legacy quirk reproduced deliberately for "this month", and
+ * repeating it in a filter would quietly drop the 30th from every search.
+ *
+ * The box accepts free text, so a value that is not a month matches nothing
+ * rather than being dropped — a filter that is on but ignored is what this
+ * whole function is being fixed for.
+ */
+function monthFilter(value: string): Record<string, unknown> {
+  for (const pattern of MONTH_FORMATS) {
+    const parsed = parse(value, pattern, new Date());
+    if (!isValid(parsed)) continue;
+    const start = startOfMonth(TZDate.tz(TIME_ZONE, parsed.getFullYear(), parsed.getMonth(), 1));
+    return { date: { $gte: plain(start), $lt: plain(addMonths(start, 1)) } };
+  }
+  return MATCH_NOTHING;
+}
+
+/**
+ * The table's own search box → the clauses one row may match on.
+ *
+ * `q` was parsed by `listQuerySchema` and sent by the table, and then nothing
+ * read it: typing in the box refetched and returned the same rows. The table
+ * runs in `manualFiltering` mode on this screen, so it does not filter what it
+ * is given either — the search simply did nothing.
+ *
+ * `date` is not searched: it is a BSON date, and a regex cannot match one.
+ * Everything else on the row is a string, and the person is reached through
+ * their user document the way the email and user-code boxes already do.
+ */
+async function searchClauses(q: string) {
+  const term = new RegExp(literal(q), "i");
+  const users = await User.find({
+    $or: [{ email: term }, { userCode: term }, { firstName: term }, { lastName: term }],
+  }).select("_id");
+
+  const clauses: Record<string, unknown>[] = [
+    { officeIn: term },
+    { officeOut: term },
+    { lunchIn: term },
+    { lunchOut: term },
+    { breakIn: term },
+    { breakOut: term },
+    { totalWorkingHours: term },
+    { ipAddress: term },
+    { status: term },
+  ];
+  if (users.length) clauses.push({ user: { $in: users.map((user) => user._id) } });
+  return clauses;
+}
+
+/** Columns the list may be ordered by: fields of the attendance document itself. */
+export const ATTENDANCE_SORT_FIELDS: Record<string, string> = {
+  date: "date",
+  officeIn: "officeIn",
+  officeOut: "officeOut",
+  totalWorkingHours: "totalWorkingHours",
+  ipAddress: "ipAddress",
+  status: "status",
+};
+
 /**
  * The /attendance list filters, read from the query string.
  *
- * `email`, `code` and `status` keep the legacy "starts with", case-sensitive
- * match; `month` matches the stored date text, as the legacy screen's Month box
- * did. `from`/`to` bound the day. Values are escaped, so none of them can be a
- * regular expression (ledger #16).
+ * `email`, `code` and `status` keep the legacy "starts with" match, now
+ * case-INSENSITIVE. Case sensitivity was not a feature: the Status box offers
+ * "Present" and "absent" — the lower-case spelling the legacy filter used —
+ * while the schema stores "Absent", so `^absent` matched no record and the
+ * Absent filter always came back empty. The same applies to anything typed by
+ * hand into the email and user-code boxes, which accept free text.
+ *
+ * `month` and `q` are explained above. `from`/`to` bound the day. Values are
+ * escaped, so none of them can be a regular expression (ledger #16).
  */
 export async function attendanceSearchFilter(searchParams: URLSearchParams) {
   const get = (key: string) => (searchParams.get(key) ?? "").trim();
-  const startsWith = (value: string) => new RegExp(`^${literal(value)}`);
+  const startsWith = (value: string) => new RegExp(`^${literal(value)}`, "i");
 
+  const q = get("q");
   const email = get("email");
   const code = get("code");
   const month = get("month");
@@ -86,13 +170,14 @@ export async function attendanceSearchFilter(searchParams: URLSearchParams) {
     filter.user = { $in: users.map((user) => user._id) };
   }
   if (status) filter.status = startsWith(status);
-  if (month) filter.date = { $regex: literal(month), $options: "i" };
+  if (month) Object.assign(filter, monthFilter(month));
   if (from || to) {
     filter.createdAt = {
       ...(from ? { $gte: new Date(`${from}T00:00:00.000Z`) } : {}),
       ...(to ? { $lt: new Date(`${to}T23:59:59.999Z`) } : {}),
     };
   }
+  if (q) filter.$or = await searchClauses(q);
   return filter;
 }
 

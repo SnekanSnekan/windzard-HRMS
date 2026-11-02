@@ -10,6 +10,7 @@ import "@/models/User";
 import { HttpError, isAdminType, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import {
+  ATTENDANCE_SORT_FIELDS,
   ATTENDANCE_USER_FIELDS,
   PRESENT,
   assertCanEdit,
@@ -23,7 +24,7 @@ import {
   todayWindow,
   punchSequenceError,
 } from "@/server/services/attendance";
-import { listQuerySchema } from "@/features/resources/list-query";
+import { listQuerySchema, parseSort } from "@/features/resources/list-query";
 import { attendanceCreateSchema, attendanceUpdateSchema } from "@/features/attendance/schemas";
 import { firstIssue } from "@/features/auth/schemas";
 
@@ -51,7 +52,17 @@ export async function GET(request: NextRequest) {
       ...(await attendanceSearchFilter(searchParams)),
     };
 
-    let find = Attendance.find(filter).populate("user", ATTENDANCE_USER_FIELDS).sort({ createdAt: -1 });
+    /*
+     * `query.sort` was parsed and then thrown away — the order was always
+     * `createdAt: -1`, so the sortable column headers on the All Attendance
+     * table changed the URL and returned the same page. `parseSort` maps a
+     * column id through an allow-list, so nothing a caller sends can reach
+     * `.sort()` unchecked, and an unknown column falls back to newest first.
+     */
+    const order = parseSort(query.sort, ATTENDANCE_SORT_FIELDS);
+    let find = Attendance.find(filter)
+      .populate("user", ATTENDANCE_USER_FIELDS)
+      .sort(order ? { [order.field]: order.direction } : { createdAt: -1 });
     if (paged) find = find.skip((query.page - 1) * query.limit).limit(query.limit);
 
     const [attendances, total] = await Promise.all([

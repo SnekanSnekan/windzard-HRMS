@@ -9,6 +9,7 @@ import { Button } from "@/ui/button";
 import { SearchableSelect } from "@/components/filters/searchable-select";
 import { FieldShell, TextInput } from "@/ui/form-controls";
 import { ADMIN_STATUSES, FILTER_CTC, FILTER_SOURCES } from "../constants";
+import { decodeFilterValues, toggleFilterValue } from "../filter-values";
 import type { Task } from "../types";
 import { FILTER_KEYS, type FilterKey, type TaskQuery } from "../use-task-query";
 import { cn } from "@/lib/cn";
@@ -247,6 +248,11 @@ type FilterBoxProps = {
 function FilterBox({ id, label, placeholder, value, onChange, suggestions, pickOnly }: FilterBoxProps) {
   return (
     <FieldShell id={id} label={label}>
+      {/*
+        Every filter here takes several values, OR-ed: Shortlisted AND Joined
+        lists both. Free-text boxes included — typing two names is the same
+        question as picking two statuses. Only the two dates stay single.
+      */}
       <SearchableSelect
         id={id}
         options={suggestions}
@@ -256,6 +262,9 @@ function FilterBox({ id, label, placeholder, value, onChange, suggestions, pickO
         searchPlaceholder={placeholder}
         allowCustomValue={!pickOnly}
         clearable
+        multiple
+        parseValues={decodeFilterValues}
+        toggleValue={toggleFilterValue}
       />
     </FieldShell>
   );

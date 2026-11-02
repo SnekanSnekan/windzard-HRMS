@@ -58,6 +58,60 @@ function withPopulate<T>(find: T, populate: PopulateSpec[]): T {
   return query as T;
 }
 
+/**
+ * The model a reference field points at, or null when the path is not one.
+ *
+ * `options.ref` covers a single reference, `caster.options.ref` an array of
+ * them. Read off the schema rather than configured a second time, so the two
+ * cannot disagree.
+ */
+function referencedModel(model: Model<any>, path: string): Model<any> | null {
+  const schemaPath = model.schema.path(path) as { options?: { ref?: string }; caster?: { options?: { ref?: string } } } | undefined;
+  const ref = schemaPath?.options?.ref ?? schemaPath?.caster?.options?.ref;
+  return ref ? (model.db.model(ref) as Model<any>) : null;
+}
+
+/**
+ * What the search box looks in.
+ *
+ * A plain entry — "reason" — is a field on the document and becomes a regex.
+ * A dotted one — "requestedBy.email" — is a field on a REFERENCED document,
+ * and that is the whole point of this function: the list shows the requester's
+ * email, but the record only stores their id, so a `find` on "requestedBy.email"
+ * matches nothing and typing an email into the box returned an empty table.
+ * Those are resolved first, to ids, and matched with `$in`.
+ *
+ * The `$in` clause is added even when the lookup found nobody. Leaving it out
+ * would be the dangerous case: a resource whose searchable columns are ALL
+ * references would end up with an empty `$or`, no filter at all, and a search
+ * for a name nobody has would answer with the entire list.
+ */
+async function searchFilter(model: Model<any>, searchFields: string[], q: string) {
+  if (!q || !searchFields.length) return {};
+  const pattern = new RegExp(literal(q), "i");
+  const or: Record<string, unknown>[] = searchFields.filter((field) => !field.includes(".")).map((field) => ({ [field]: pattern }));
+
+  /* grouped by path, so client.clientName + client.email cost one lookup */
+  const byPath = new Map<string, string[]>();
+  for (const entry of searchFields.filter((field) => field.includes("."))) {
+    const [path, ...rest] = entry.split(".");
+    byPath.set(path, [...(byPath.get(path) ?? []), rest.join(".")]);
+  }
+
+  for (const [path, fields] of byPath) {
+    const referenced = referencedModel(model, path);
+    if (!referenced) continue;
+    const matches = await referenced
+      .find({ $or: fields.map((field) => ({ [field]: pattern })) })
+      .select("_id")
+      .lean()
+      .exec();
+    or.push({ [path]: { $in: matches.map((doc: { _id: unknown }) => doc._id) } });
+  }
+
+  return or.length ? { $or: or } : {};
+}
+
 export type ResourceRouteConfig = {
   model: Model<any>;
   messages: ResourceMessages;
@@ -65,7 +119,13 @@ export type ResourceRouteConfig = {
   schema: ZodType;
   /** `[path, fields?, nested?]` tuples applied to every read of this resource */
   populate?: PopulateSpec[];
-  /** fields the `q` search looks in */
+  /**
+   * Fields the `q` search looks in.
+   *
+   * A dotted entry searches a POPULATED reference — "requestedBy.email" finds
+   * the requests whose requester's email matches. Use one wherever a column
+   * shows a referenced document, or that column is on screen and unsearchable.
+   */
   searchFields?: string[];
   /** table column id → document field, for `sort` */
   sortFields?: Record<string, string>;
@@ -230,9 +290,7 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
       const filter: Record<string, unknown> = {
         ...ownerFilter(session, owner),
         ...(filters ? filters(searchParams) : {}),
-        ...(query.q && searchFields.length
-          ? { $or: searchFields.map((field) => ({ [field]: new RegExp(literal(query.q), "i") })) }
-          : {}),
+        ...(await searchFilter(model, searchFields, query.q)),
       };
 
       const order = parseSort(query.sort, sortFields);

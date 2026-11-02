@@ -12,18 +12,18 @@ can run on any machine, in any order, as often as you like.
 ```bash
 # the whole offline tier
 node --test tests/attendance/dashboard-pause.test.mjs tests/attendance/punch-availability.test.mjs
-node --import ./tests/api/lib/route-hook.mjs     --test tests/api/by-id-object-id.test.mjs
+node --import ./tests/api/lib/route-hook.mjs     --test tests/api/by-id-object-id.test.mjs \n  tests/attendance/list-filters.test.ts
 # note the driver: this suite asserts the Supabase path, and its `before` hook
 # refuses to run without it (the adapter is stubbed, so nothing leaves the process)
 STORAGE_DRIVER=supabase node --import ./tests/storage/lib/storage-hook.mjs --test tests/storage/hybrid-mock.test.mjs
-node --test tests/storage/storage-preflight.test.mjs tests/auth/login-no-demo-credentials.test.mjs
+node --test tests/storage/storage-preflight.test.mjs tests/auth/login-no-demo-credentials.test.mjs \n  tests/ui/dropdown-radio-close.test.ts
 node --import ./tests/auth/lib/alias-hook.mjs    --test \
-  tests/attendance/record-selection.test.mjs tests/attendance/clock-skew.test.mjs \
+  tests/attendance/record-selection.test.mjs tests/attendance/status-column.test.ts tests/attendance/clock-skew.test.mjs \
   tests/auth/account-state.test.ts tests/auth/email.test.ts tests/auth/file-acl.test.mjs \
   tests/auth/role-permissions.test.mjs tests/auth/request-delete-policy.test.mjs \
   tests/notifications/badges.test.mjs tests/notifications/badge-clear-on-open.test.mjs \
-  tests/tasks/tracker-update.test.ts tests/forms/validation.test.mjs \
-  tests/letters/letter-requirements.test.mjs tests/auth/auth-logger.test.mjs \n  tests/forms/user-record-layout.test.mjs tests/forms/profile-work-fields.test.mjs
+  tests/tasks/tracker-update.test.ts tests/forms/validation.test.mjs tests/ui/leader-tile.test.ts \
+  tests/letters/letter-requirements.test.mjs tests/auth/auth-logger.test.mjs \n  tests/forms/user-record-layout.test.mjs tests/forms/profile-work-fields.test.mjs \n  tests/forms/payslip-request-status.test.ts
 ```
 
 Each suite names its own command in its header comment; the three `--import`

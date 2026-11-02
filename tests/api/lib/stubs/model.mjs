@@ -64,6 +64,26 @@ const model = {
     record("findByIdAndDelete", id);
     return query(() => null);
   },
+
+  /* Enough schema for a route to tell a reference field from a plain one.
+
+     `searchFields` may name a field on a REFERENCED document, such as
+     "requestedBy.email"; the route resolves those by reading `options.ref` off
+     the schema path and querying that model. A test declares the references it
+     cares about in `globalThis.__TEST_REFS__` ({ requestedBy: "User" }); a path
+     left out is reported as a plain field, which is what most of them are. */
+  schema: {
+    path(name) {
+      const ref = (globalThis.__TEST_REFS__ ?? {})[name];
+      return ref ? { options: { ref } } : { options: {} };
+    },
+  },
+
+  /* `model.db.model("User")` — the referenced model is this same stub, so its
+     lookup is recorded in __MODEL_CALLS__ like every other query. */
+  get db() {
+    return { model: () => model };
+  },
 };
 
 export default model;

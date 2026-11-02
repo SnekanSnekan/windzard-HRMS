@@ -236,7 +236,7 @@ export const masterData = {
     label: "holidays",
     schema: holidaySchema,
     populate: [["user", HOLIDAY_USER_FIELDS]],
-    searchFields: ["date", "reason"],
+    searchFields: ["date", "reason", "user.email", "user.firstName", "user.lastName"],
     sortFields: { date: "date", reason: "reason" },
     messages: {
       list: "All Holidays Fetched Successfully",

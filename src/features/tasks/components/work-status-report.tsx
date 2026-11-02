@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatRange, inRange, monthRange } from "@/features/dashboard/lib/metrics";
+import { cn } from "@/lib/cn";
 import { http } from "@/lib/http";
 import { useSession } from "@/features/resources/use-session";
 import type { Task } from "../types";
@@ -140,9 +141,27 @@ const tasksHref = (status: string | null) => (status === null ? "/tasks" : `/tas
 type Range = "all" | "month" | "last";
 const rangeLabels: Record<Range, string> = { all: "All time", month: "This month", last: "Last month" };
 
+/** The body, so the toggle can name what it opens. */
+const BODY_ID = "work-status-report-body";
+
 export function WorkStatusReport() {
   const { user, isAdmin } = useSession();
   const [range, setRange] = useState<Range>("all");
+  /*
+   * Collapsed on a phone, always open from `lg`.
+   *
+   * The report is five columns of about ten rows each. Side by side on a wide
+   * screen that is one glance; stacked on a phone it is fifty-two rows of
+   * counters below everything else on the page, and scrolling past it was the
+   * only way to reach the bottom.
+   *
+   * CSS decides what is visible, not a media query read in JavaScript: the
+   * body carries `lg:grid`, so from `lg` it is shown whatever this state says
+   * and the server and the browser cannot render different things. The toggle
+   * is `lg:hidden` for the same reason — on a wide screen it would be a
+   * focusable control that does nothing.
+   */
+  const [open, setOpen] = useState(false);
   const url = isAdmin ? "/api/tasks/taskStats" : `/api/tasks/taskStats/${user._id}`;
   const { data: all, isLoading } = useQuery({
     queryKey: ["tasks", "taskStats", url],
@@ -154,17 +173,18 @@ export function WorkStatusReport() {
   return (
     <section aria-labelledby="work-status-report" className="rounded-3xl bg-surface p-4 shadow-[0_18px_50px_-30px_rgb(28_28_32/0.25)] ring-1 ring-line sm:p-6">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
+        <div className="flex min-w-0 flex-1 items-center gap-4">
           <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-500 dark:bg-rose-500/20 dark:text-rose-300">
             <FileText size={24} aria-hidden="true" />
           </span>
-          <div>
+          <div className="min-w-0">
             <h3 id="work-status-report" className="text-lg font-semibold leading-tight text-ink">
               Work Status Report
             </h3>
             <p className="text-[13px] text-muted">Overview of current work progress and employee activity</p>
           </div>
         </div>
+        <div className="flex items-center gap-2">
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label="Report period"
@@ -184,14 +204,25 @@ export function WorkStatusReport() {
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+        <button
+          type="button"
+          onClick={() => setOpen((shown) => !shown)}
+          aria-expanded={open}
+          aria-controls={BODY_ID}
+          className="flex size-10 shrink-0 items-center justify-center rounded-full text-ink-2 ring-1 ring-line outline-none hover:ring-brand-100 focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+        >
+          <ChevronDown size={16} aria-hidden="true" className={cn("transition-transform", open && "rotate-180")} />
+          <span className="sr-only">{open ? "Hide the report" : "Show the report"}</span>
+        </button>
+        </div>
       </header>
 
       {isLoading || !tasks ? (
-        <p className="py-8 text-center text-[13px] text-muted" role="status">
+        <p id={BODY_ID} className={cn("py-8 text-center text-[13px] text-muted", !open && "hidden lg:block")} role="status">
           Loading...
         </p>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div id={BODY_ID} className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5", !open && "hidden lg:grid")}>
           {COLUMNS.map((column, index) => {
             const palette = PALETTES[index];
             const Icon = palette.icon;

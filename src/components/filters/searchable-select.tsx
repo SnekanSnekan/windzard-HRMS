@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -30,6 +30,19 @@ export type SearchableSelectProps = {
   allowCustomValue?: boolean;
   /** Called as the person types, so the options can be fetched from the API. */
   onQueryChange?: (query: string) => void;
+  /**
+   * Pick several options at once.
+   *
+   * `value` stays a single string so nothing about the caller's plumbing
+   * changes — it is the encoded list (src/features/tasks/filter-values.ts),
+   * which a comma-free single value encodes to unchanged. The menu then stays
+   * open while picking, since choosing one of three is not the end of the job.
+   */
+  multiple?: boolean;
+  /** required with `multiple`: the encoded string split into its values */
+  parseValues?: (raw: string) => string[];
+  /** required with `multiple`: add or remove one value, returning the new string */
+  toggleValue?: (raw: string, value: string) => string;
 };
 
 const CUSTOM = "custom:";
@@ -55,6 +68,9 @@ export function SearchableSelect({
   searchable = true,
   allowCustomValue,
   onQueryChange,
+  multiple,
+  parseValues,
+  toggleValue,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -75,11 +91,29 @@ export function SearchableSelect({
   const showCustom = Boolean(allowCustomValue && text && !exact);
   const showAll = Boolean(allLabel) && (!text || (allLabel ?? "").toLowerCase().includes(text.toLowerCase()));
 
-  const selected = options.find((option) => option.value === value);
-  const label = selected?.label ?? (allowCustomValue && value ? value : "");
+  const picked = multiple && parseValues ? parseValues(value) : [];
+  const isPicked = (option: string) => (multiple ? picked.includes(option) : option === value);
+
+  const labelFor = (option: string) => options.find((entry) => entry.value === option)?.label ?? option;
+  /*
+   * One pick reads as itself; several read as a count, because four client
+   * names do not fit in the control and a truncated list hides which ones are
+   * on. The full set is ticked in the menu either way.
+   */
+  const label = multiple
+    ? picked.length === 1
+      ? labelFor(picked[0])
+      : picked.length > 1
+        ? `${picked.length} selected`
+        : ""
+    : (options.find((option) => option.value === value)?.label ?? (allowCustomValue && value ? value : ""));
   const display = label || (value === "" && allLabel ? allLabel : "");
 
   const pick = (next: string) => {
+    if (multiple && toggleValue) {
+      onValueChange(toggleValue(value, next));
+      return; // the menu stays open: picking two or three is one gesture
+    }
     onValueChange(next);
     setOpen(false);
   };
@@ -126,7 +160,14 @@ export function SearchableSelect({
                 </CommandItem>
               )}
               {showAll && (
-                <CommandItem value={OPTION} data-checked={value === ""} onSelect={() => pick("")}>
+                <CommandItem
+                  value={OPTION}
+                  data-checked={value === ""}
+                  onSelect={() => {
+                    onValueChange("");
+                    setOpen(false);
+                  }}
+                >
                   <span className="truncate">{allLabel}</span>
                 </CommandItem>
               )}
@@ -134,9 +175,16 @@ export function SearchableSelect({
                 <CommandItem
                   key={option.value}
                   value={OPTION + option.value}
-                  data-checked={option.value === value}
+                  data-checked={isPicked(option.value)}
                   onSelect={() => pick(option.value)}
                 >
+                  {multiple && (
+                    <Check
+                      size={14}
+                      aria-hidden
+                      className={cn("shrink-0 text-brand", !isPicked(option.value) && "invisible")}
+                    />
+                  )}
                   <span className="truncate">{option.label}</span>
                 </CommandItem>
               ))}

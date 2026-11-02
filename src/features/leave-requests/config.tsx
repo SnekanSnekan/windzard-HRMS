@@ -77,6 +77,26 @@ export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveReque
      * that still use it.
      */
     server: true,
+    /*
+     * Approval Status is the one column the search box cannot reach: the
+     * screen reads "Approved" while the record stores "yes", so the three
+     * states are offered as a filter instead. The values are the stored ones,
+     * because the route already reads `?status=` for the sidebar badge count;
+     * this screen just gives a person the same handle.
+     */
+    selectFilters: [
+      {
+        /* the route already reads `?status=` here, via statusFilter("approvalStatus") */
+        key: "status",
+        label: "Approval Status",
+        placeholder: "All",
+        choices: [
+          { value: "yes", label: "Approved" },
+          { value: "no", label: "Not Approved" },
+          { value: "inprocessing", label: "In Processing" },
+        ],
+      },
+    ],
     title: isAdmin ? "Leave Requests" : "Leave Request",
     addLabel: "Add Leave Request",
     modalTitle: { create: "Create Leave Request", update: "Update Leave Request" },

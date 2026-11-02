@@ -4,13 +4,14 @@ import { useMemo, useState } from "react";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { Pencil, Trash2 } from "lucide-react";
 
+import { datedFilename } from "@/lib/csv";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
 import { DataTable } from "@/ui/data-table";
 import { SearchableSelect } from "@/components/filters/searchable-select";
 import { FieldShell } from "@/ui/form-controls";
 import { legacyDeleteConfirm } from "@/features/resources/types";
-import { useResourceList, useResourcePage } from "@/features/resources/use-resource";
+import { fetchAllPages, useResourceList, useResourcePage } from "@/features/resources/use-resource";
 import { listSearchParams } from "@/features/resources/list-query";
 import { DEFAULT_PAGE_SIZE } from "@/components/table/page-sizes";
 import { AttendanceForm } from "./attendance-form";
@@ -126,6 +127,16 @@ export function AllAttendance() {
         rowKey={(row) => row._id}
         isLoading={isLoading}
         server={{ total }}
+        /*
+         * Server-paged, so the table only has the page on screen. `fetchAll`
+         * re-walks the SAME endpoint, which already carries the month, email,
+         * user-code, status and date-range filters — the file is the list
+         * being looked at, in full, not everything in the database.
+         */
+        exportCsv={{
+          filename: datedFilename("attendance"),
+          fetchAll: async () => (await fetchAllPages<Attendance>(endpoint)).filter((row) => row.user),
+        }}
         actions={(row) => (
           <>
             <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => setEditing({ open: true, record: row })}>

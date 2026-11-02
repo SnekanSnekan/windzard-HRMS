@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 
-import { DEFAULT_PAGE_SIZE } from "@/components/table/page-sizes";
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from "@/components/table/page-sizes";
 import { NAV_BADGE_KEY, feedsBadges } from "@/features/notifications/badge-queries";
 import { listSearchParams } from "./list-query";
 import { http } from "@/lib/http";
@@ -61,6 +61,34 @@ export function useResourcePage<T extends Doc = Doc>(endpoint: string, enabled =
     placeholderData: keepPreviousData,
     enabled,
   });
+}
+
+/*
+ * Every row a server-driven list matches, for an export.
+ *
+ * The table holds one page, so the rest has to be fetched — and it has to be
+ * fetched a page at a time, because `listQuerySchema` only accepts a `limit`
+ * that is one of PAGE_SIZES and quietly falls back to the default for anything
+ * else. Asking for "all of them" would therefore return ten rows and look
+ * entirely successful.
+ *
+ * The loop ends on a short page, with `total` as a second brake in case the
+ * server ever keeps answering full ones.
+ */
+const MAX_PAGE_SIZE = PAGE_SIZES[PAGE_SIZES.length - 1];
+
+export async function fetchAllPages<T extends Doc = Doc>(endpoint: string): Promise<T[]> {
+  const url = new URL(endpoint, window.location.origin);
+  url.searchParams.set("limit", String(MAX_PAGE_SIZE));
+
+  const all: T[] = [];
+  for (let page = 1; ; page += 1) {
+    url.searchParams.set("page", String(page));
+    const response = (await http.get<T[]>(`${url.pathname}${url.search}`)) as { data: T[] | null; total?: number };
+    const rows = response.data ?? [];
+    all.push(...rows);
+    if (rows.length < MAX_PAGE_SIZE || all.length >= (response.total ?? all.length)) return all;
+  }
 }
 
 /**

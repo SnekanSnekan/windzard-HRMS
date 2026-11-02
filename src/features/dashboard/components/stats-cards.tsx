@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { EMPTY_DISPLAY } from "@/lib/display";
 import type { PersonRef } from "@/queries/dashboard";
 import { Avatar } from "@/ui/avatar";
 import { formatNumber, formatPercent } from "../lib/metrics";
@@ -162,8 +163,71 @@ function KpiTile({ kpi }: { kpi: Kpi }) {
   );
 }
 
+/**
+ * The leading tile: who is top of the board this period.
+ *
+ * `value` and `name` are optional because the period may have nothing to rank
+ * — a month with no tasks has no top recruiter. That used to be rendered as
+ * `<div className="rounded-2xl bg-well" />`: a blank grey rectangle in the
+ * middle of the row, which reads as a tile that failed to load rather than as
+ * an empty result. The title still says what the tile is, and the value falls
+ * back to the dash every empty value in the app uses.
+ */
+export type LeaderTile = {
+  title: string;
+  href: string;
+  /** absent when there is nothing to rank in this period */
+  value?: string;
+  person?: PersonRef;
+  name?: string;
+};
+
+/**
+ * The leader tile, filled or empty.
+ *
+ * Empty keeps the tile's shape, its chip and its title, and shows the dash —
+ * so the row reads as "top recruiter: nothing yet" instead of losing a tile.
+ * It is not a link when there is nothing to open, and the chip loses its
+ * colour, which is what tells the two states apart at a glance.
+ */
+function Leader({ leader }: { leader: LeaderTile | null }) {
+  const shell = `flex min-w-0 flex-col justify-between gap-2 rounded-2xl bg-surface p-3.5 ring-1 ring-line ${tileShadow}`;
+
+  if (!leader || leader.value === undefined) {
+    return (
+      <div className={shell}>
+        <p className="flex items-center gap-2 text-xs text-ink-2">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-well text-muted">
+            <Star size={14} aria-hidden="true" />
+          </span>
+          {leader?.title ?? "Top recruiter"}
+        </p>
+        <p className="text-xl font-semibold leading-none text-subtle">{EMPTY_DISPLAY}</p>
+        <p className="truncate text-[13px] text-muted">Nothing in this period</p>
+      </div>
+    );
+  }
+
+  return (
+    <Link href={leader.href} className={`${shell} hover:ring-brand`}>
+      <p className="flex items-center gap-2 text-xs text-ink-2">
+        <span className={`flex size-7 shrink-0 items-center justify-center rounded-lg ${tones.blue}`}>
+          <Star size={14} aria-hidden="true" />
+        </span>
+        {leader.title}
+      </p>
+      <p className="text-xl font-semibold leading-none">{leader.value}</p>
+      <p className="flex items-center gap-2 text-[13px] font-medium">
+        {leader.person && <Avatar person={leader.person} size="xs" />}
+        <span className="truncate">{leader.name}</span>
+        <ChevronRight size={14} className="ml-auto shrink-0 text-muted" />
+      </p>
+    </Link>
+  );
+}
+
 type KpiRowProps = {
-  leader: { title: string; value: string; person?: PersonRef; name: string; href: string } | null;
+  leader: LeaderTile | null;
   userId?: string;
   kpis: Kpi[];
 };
@@ -171,27 +235,7 @@ type KpiRowProps = {
 export function KpiRow({ leader, userId, kpis }: KpiRowProps) {
   return (
     <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_repeat(3,minmax(0,1fr))] xl:w-176 xl:shrink-0">
-      {leader ? (
-        <Link
-          href={leader.href}
-          className={`flex min-w-0 flex-col justify-between gap-2 rounded-2xl bg-surface p-3.5 ring-1 ring-line hover:ring-brand ${tileShadow}`}
-        >
-          <p className="flex items-center gap-2 text-xs text-ink-2">
-            <span className={`flex size-7 shrink-0 items-center justify-center rounded-lg ${tones.blue}`}>
-              <Star size={14} aria-hidden="true" />
-            </span>
-            {leader.title}
-          </p>
-          <p className="text-xl font-semibold leading-none">{leader.value}</p>
-          <p className="flex items-center gap-2 text-[13px] font-medium">
-            {leader.person && <Avatar person={leader.person} size="xs" />}
-            <span className="truncate">{leader.name}</span>
-            <ChevronRight size={14} className="ml-auto shrink-0 text-muted" />
-          </p>
-        </Link>
-      ) : (
-        <div className="rounded-2xl bg-well" />
-      )}
+      <Leader leader={leader} />
 
       <PunchCard userId={userId} />
 

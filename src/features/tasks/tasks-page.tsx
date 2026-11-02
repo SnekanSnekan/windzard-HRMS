@@ -4,14 +4,17 @@ import { useState } from "react";
 import type { RowSelectionState } from "@tanstack/react-table";
 import { Download, Pencil, Plus, Trash2, Users } from "lucide-react";
 
+import { downloadCsv } from "@/lib/csv";
 import { http } from "@/lib/http";
+import { notify } from "@/lib/toast";
 import { useSession } from "@/features/resources/use-session";
 import { legacyDeleteConfirm } from "@/features/resources/types";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
 import { Dialog } from "@/ui/dialog";
 import { Page } from "@/ui/page";
-import { taskListUrl, useTaskMutation, useTaskPage } from "./api";
+import { fetchAllTasks, taskListUrl, useTaskMutation, useTaskPage } from "./api";
+import { tasksToCsv } from "./csv";
 import { AddTaskForm, BulkAssignForm } from "./components/assign-forms";
 import { TaskFilters } from "./components/task-filters";
 import { TaskForm } from "./components/task-form";
@@ -22,22 +25,6 @@ import { useRouter } from "next/navigation";
 const NO_TASKS: Task[] = [];
 
 type View = { kind: "edit"; task: Task } | { kind: "create" } | { kind: "add" } | { kind: "bulk" };
-
-/**
- * Ledger #48: "Export as CSV" exported the page's `tasks` state, which was
- * never filled, so the file has the header row only. Kept as is.
- */
-function exportCsv() {
-  const csvData: string[][] = [];
-  const header = ["Name", "Email"];
-  const csvContent = [header, ...csvData].map((row) => row.join(",")).join("\n");
-  const url = URL.createObjectURL(new Blob([csvContent], { type: "text/csv;charset=utf-8;" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.setAttribute("download", "exported-data.csv");
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 /**
  * /tasks, the recruitment pipeline (legacy src/app/tasks/page.js). Admins see
@@ -63,6 +50,24 @@ export function TasksPage() {
   const open = (view: View) => setModal({ open: true, view });
   const close = () => setModal((current) => ({ ...current, open: false }));
   const view = modal.view;
+
+  /*
+   * Ledger #48: this button used to write out a `csvData` array that was
+   * never filled, so the file was the header row and nothing else. It now
+   * exports every task the filters on screen match — not only the page being
+   * looked at, which is the point of exporting.
+   */
+  const [exporting, setExporting] = useState(false);
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      downloadCsv(tasksToCsv(await fetchAllTasks(url)), "exported-data.csv");
+    } catch (error) {
+      notify.error(error instanceof Error ? error : new Error("Could not export the tasks"));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const remove = useTaskMutation((id: string) => http.delete(`/api/tasks/${id}`));
   const removeMany = useTaskMutation((taskIds: string[]) => http.delete("/api/tasks", { taskIds }));
@@ -95,9 +100,9 @@ export function TasksPage() {
 </Button>
           )}
           {isAdmin && (
-            <Button onClick={exportCsv}>
-              <Download size={15} />
-              Export as CSV
+            <Button onClick={exportCsv} loading={exporting}>
+              {!exporting && <Download size={15} />}
+              {exporting ? "Exporting…" : "Export as CSV"}
             </Button>
           )}
           {isAdmin && selectedIds.length > 0 && (

@@ -20,10 +20,14 @@ import {
   type Updater,
 } from "@tanstack/react-table";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, Download, Search } from "lucide-react";
 
 import { cn } from "@/lib/cn";
+import { downloadCsv } from "@/lib/csv";
 import { displayValue } from "@/lib/display";
+import { notify } from "@/lib/toast";
+import { Button } from "@/ui/button";
+import { tableToCsv } from "./table-csv";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, PageSizeSelect } from "@/components/table/page-size-select";
 
 /*
@@ -85,6 +89,19 @@ type DataTableProps<T> = {
    * the same URL keys (q / sort / page / size).
    */
   server?: { total: number };
+  /**
+   * Adds an Export button next to the search box.
+   *
+   * It writes the columns that carry `value`, with their headings, in the
+   * table's own order — the file matches what is on screen because it is
+   * built from the same definition.
+   *
+   * Client mode exports every row the search box currently matches, not just
+   * the page in view. Server mode cannot: `rows` is one page the API sent, so
+   * `fetchAll` has to go and get the rest, and without it the button is not
+   * offered rather than quietly handing over the first ten records.
+   */
+  exportCsv?: { filename: string; fetchAll?: () => Promise<T[]> };
 };
 
 /**
@@ -112,6 +129,7 @@ export function DataTable<T>({
   toolbar,
   emptyState,
   server,
+  exportCsv,
 }: DataTableProps<T>) {
   const [query, setQuery] = useQueryStates({
     q: parseAsString.withDefault(""),
@@ -180,6 +198,28 @@ export function DataTable<T>({
     rowCount: server?.total,
   });
 
+  /*
+   * `getFilteredRowModel` rather than `getRowModel`: the latter is the page
+   * being looked at, and an export of ten rows out of four hundred is the
+   * kind of file someone forwards without noticing.
+   */
+  const [exporting, setExporting] = useState(false);
+  const runExport = async () => {
+    if (!exportCsv) return;
+    setExporting(true);
+    try {
+      const all = exportCsv.fetchAll
+        ? await exportCsv.fetchAll()
+        : table.getFilteredRowModel().rows.map((row) => row.original as T);
+      downloadCsv(tableToCsv(all, columns), exportCsv.filename);
+    } catch (error) {
+      notify.error(error instanceof Error ? error : new Error("Could not export this table"));
+    } finally {
+      setExporting(false);
+    }
+  };
+  const canExport = Boolean(exportCsv && (!server || exportCsv.fetchAll));
+
   const headerGroup = table.getHeaderGroups()[0];
   const pageRows = table.getRowModel().rows;
   const filteredCount = server ? server.total : table.getFilteredRowModel().rows.length;
@@ -222,6 +262,12 @@ export function DataTable<T>({
             className="min-w-0 flex-1 border-0 bg-transparent text-[13px] outline-none placeholder:text-subtle"
           />
         </label>
+        {canExport && (
+          <Button onClick={runExport} loading={exporting} disabled={isLoading}>
+            {!exporting && <Download size={15} />}
+            {exporting ? "Exporting…" : "Export as CSV"}
+          </Button>
+        )}
         {toolbar}
         <p className="ml-auto text-xs text-muted">
           {isLoading ? "Loading…" : `${filteredCount} record${filteredCount === 1 ? "" : "s"}`}

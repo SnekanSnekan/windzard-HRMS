@@ -14,6 +14,14 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["**/*.ts"],
+  /*
+   * The app's own module augmentations, which the root tsconfig picks up
+   * through its project-wide glob but this project's tests-relative include
+   * does not. Without them `session.user._id` — declared in
+   * src/types/next-auth.d.ts and relied on by 33 files — is an error here and
+   * nowhere else, which surfaces the moment a test imports anything that
+   * reaches @/server/auth/session.
+   */
+  "include": ["**/*.ts", "../src/types/**/*.d.ts"],
   "exclude": []
 }

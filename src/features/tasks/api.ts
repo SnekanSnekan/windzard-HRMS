@@ -18,37 +18,72 @@ export function formatDayMonthYear(value: string | null | undefined) {
 }
 
 /**
- * Ledger #16: the routes feed these values to a Mongo $regex, so the raw text
- * was a pattern (`a.b` matched `axb`, `+91` threw). Escaping every regex
- * metacharacter turns the server's regex into a literal, case-insensitive
- * substring match without changing the API.
+ * GET /api/tasks?… (admin) or /api/tasks/{userId}?… (employee), the params
+ * tasks/page.js sends.
+ *
+ * The values go out as typed. They used to be put through `literal` here as
+ * well as in `contains` on the server, and escaping a regex twice does not
+ * make it safer, it makes it wrong: "a.b" left as `a\.b`, which matches a
+ * backslash followed by any character. Every filter value holding a `.`, `+`
+ * or `(` — a CTC of 3.5, "C++", "Acme (India)" — therefore matched nothing,
+ * and the screen looked like the filter had been ignored. Escaping belongs
+ * where the regex is built, which is `buildTaskQuery`, and it is still done
+ * there; ledger #16 is unaffected.
+ *
+ * A filter may now hold several values, encoded by src/features/tasks/
+ * filter-values.ts; the server decodes them before escaping each one.
  */
-export const literal = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** GET /api/tasks?… (admin) or /api/tasks/{userId}?… (employee), the params tasks/page.js sends */
 export function taskListUrl(session: Session, query: TaskQuery) {
   const params = new URLSearchParams({
     page: String(query.page),
     limit: String(query.limit),
-    searchName: literal(query.searchName),
-    searchEmail: literal(query.searchEmail),
-    searchPhone: literal(query.searchPhone),
+    searchName: query.searchName,
+    searchEmail: query.searchEmail,
+    searchPhone: query.searchPhone,
     // Ledger #26: the employee route lets searchAssignedTo replace its own
     // assignedTo filter, so employees never send it (they only see their tasks)
-    searchAssignedTo: session.isAdmin ? literal(query.searchAssignedTo) : "",
-    searchAssignedBy: literal(query.searchAssignedBy),
-    searchStatus: literal(query.searchStatus),
-    searchLocation: literal(query.searchLocation),
-    searchClients: literal(query.searchClients),
+    searchAssignedTo: session.isAdmin ? query.searchAssignedTo : "",
+    searchAssignedBy: query.searchAssignedBy,
+    searchStatus: query.searchStatus,
+    searchLocation: query.searchLocation,
+    searchClients: query.searchClients,
     searchMonth: "",
-    searchSourcedFrom: literal(query.searchSourcedFrom),
+    searchSourcedFrom: query.searchSourcedFrom,
     selectedExperienceIn: query.selectedExperienceIn,
-    selectedCurrentOrganisation: literal(query.selectedCurrentOrganisation),
-    selectedCurrentCtc: literal(query.selectedCurrentCtc),
+    selectedCurrentOrganisation: query.selectedCurrentOrganisation,
+    selectedCurrentCtc: query.selectedCurrentCtc,
     selectedCreatedDate: query.selectedCreatedDate,
     selectedUpdatedDate: query.selectedUpdatedDate,
   }).toString();
   return session.isAdmin ? `/api/tasks?${params}` : `/api/tasks/${session.user._id}?${params}`;
+}
+
+/*
+ * Every task the current filters match, for the CSV export.
+ *
+ * It has to be fetched rather than taken from the table, which holds one page.
+ * And it has to be fetched a page at a time, because `taskPaging` clamps limit
+ * to 100 (src/server/services/tasks.ts) — asking for "all" in one request
+ * silently returns the first hundred, which is the quiet kind of wrong this
+ * export already had once.
+ *
+ * The loop stops on a short page, and `total` is a second brake in case the
+ * server ever keeps answering full ones.
+ */
+const EXPORT_PAGE_SIZE = 100;
+
+export async function fetchAllTasks(listUrl: string): Promise<Task[]> {
+  const url = new URL(listUrl, window.location.origin);
+  url.searchParams.set("limit", String(EXPORT_PAGE_SIZE));
+
+  const all: Task[] = [];
+  for (let page = 1; ; page += 1) {
+    url.searchParams.set("page", String(page));
+    const body = (await http.get<Task[]>(`${url.pathname}${url.search}`)) as TaskPage;
+    const rows = body.data ?? [];
+    all.push(...rows);
+    if (rows.length < EXPORT_PAGE_SIZE || all.length >= (body.total ?? all.length)) return all;
+  }
 }
 
 export const tasksKey = ["tasks"] as const;

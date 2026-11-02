@@ -11,6 +11,7 @@ import { canDeleteRequest } from "@/features/resources/request-status";
 import { str, type ResourceConfig, type Session } from "@/features/resources/types";
 import { Button } from "@/ui/button";
 import { compact, formatDayMonthYear, refId, toMonthInput } from "./format";
+import { DEFAULT_STATUS, STATUS_CHOICES, nextStatus, statusHidden } from "./request-status";
 import { PayslipViewDialog } from "./payslip-view-dialog";
 import type { Doc } from "@/features/resources/use-resource";
 import type { Payslip, PayslipRequest } from "./types";
@@ -118,6 +119,16 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
           },
         },
       },
+      /* Status: admin-only, edit-only, and the rule for it is in ./request-status */
+      {
+        name: "status",
+        label: "Status",
+        kind: "select",
+        span: 6,
+        placeholder: "Select a Status",
+        choices: STATUS_CHOICES,
+        hidden: (values, session) => statusHidden(values.status, session.isAdmin),
+      },
       {
         name: "remarks",
         label: "Remarks",
@@ -132,6 +143,8 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
       payslipPeriod: toMonthInput(record.payslipPeriod),
       approvedBy: refId(record.approvedBy),
       payslip: refId(record.payslip),
+      // the model's own default, so a legacy row with no status still shows one
+      status: record.status || DEFAULT_STATUS,
       remarks: record.remarks ?? "",
     }),
     /*
@@ -143,6 +156,7 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
     toPayload: (values, record, session) => {
       const picked = str(values.approvedBy);
       const approverChanged = Boolean(picked) && picked !== refId(record?.approvedBy);
+
       const common = {
         payslipPeriod: str(values.payslipPeriod) || undefined,
         payslip: session.isAdmin ? str(values.payslip) || undefined : refId(record?.payslip) || undefined,
@@ -155,7 +169,7 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
       return compact({
         ...common,
         approvedBy: approverChanged ? picked : undefined,
-        status: approverChanged ? "yes" : undefined,
+        status: nextStatus(str(values.status), record?.status, approverChanged),
       });
     },
   };
