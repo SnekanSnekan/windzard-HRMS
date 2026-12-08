@@ -250,7 +250,8 @@ export function DataTable<T>({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      {/* a filter with its label on top is taller than the search box: line up the controls, not the centres */}
+      <div className="flex flex-wrap items-center gap-2 has-[[data-labelled-filter]]:items-end">
         <label className="flex h-10 w-full items-center gap-2 rounded-full bg-surface pl-4 pr-3 ring-1 ring-line focus-within:ring-2 focus-within:ring-brand-100 sm:w-72">
           <Search size={15} className="shrink-0 text-muted" />
           <span className="sr-only">Search</span>

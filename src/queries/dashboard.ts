@@ -3,6 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSessionStore } from "@/features/session/session-store";
 import { http } from "@/lib/http";
+import { notify } from "@/lib/toast";
+import { serverNow } from "@/lib/server-clock";
 import {
   attendanceEndpoints,
   isAttendanceQuery,
@@ -73,6 +75,8 @@ export type AttendanceRecord = {
   lunchOut?: string | null;
   breakIn?: string | null;
   breakOut?: string | null;
+  /** earlier finished breaks; breakIn/breakOut hold the latest */
+  breaks?: { breakIn?: string | null; breakOut?: string | null }[] | null;
   buttonDisabledLunchIn?: boolean;
   buttonDisabledLunchOut?: boolean;
   buttonDisabledBreakIn?: boolean;
@@ -209,7 +213,17 @@ export function usePunch(userId?: string) {
        * row existed, the timer paused on the row the employee was looking at
        * and the punch landed on a different one.
        */
-      const record = (await list<AttendanceRecord>(attendanceEndpoints.todayFor(userId ?? ""))).at(-1);
+      /*
+       * The card's own cached row is used when there is one. Re-reading it
+       * first kept every punch button disabled for an extra round trip.
+       *
+       * Only if that row is from today: a tab left open overnight still caches
+       * yesterday's, and the punch must not land on it.
+       */
+      const cachedRow = queryClient.getQueryData<AttendanceRecord[]>(["attendance", "today", userId])?.at(-1);
+      const isToday = cachedRow && new Date(cachedRow.createdAt).toDateString() === serverNow().toDateString();
+      const shown = isToday ? cachedRow : undefined;
+      const record = shown ?? (await list<AttendanceRecord>(attendanceEndpoints.todayFor(userId ?? ""))).at(-1);
       if (!record) throw new Error("No attendance record for today");
 
       const flag = `buttonDisabled${action[0].toUpperCase()}${action.slice(1)}`;
@@ -229,8 +243,8 @@ export function usePunch(userId?: string) {
      * The pause has to bite on the click, not on the response: `workedMs`
      * reads the stamps, so the stamp goes into the cache first and the timer
      * freezes (Lunch In / Break In) or stops (Office Out) immediately. The
-     * mutation above re-reads the record from the server and sends the
-     * server's own view, so this patch only ever front-runs the same write.
+     * mutation above writes to this same row, and the server checks the
+     * punch order itself, so this patch only ever front-runs that write.
      */
     onMutate: async ({ action }: { action: PunchAction }) => {
       if (action === "officeIn") return undefined;
@@ -243,11 +257,21 @@ export function usePunch(userId?: string) {
       const flag = `buttonDisabled${action[0].toUpperCase()}${action.slice(1)}`;
       return patchCachedPunch(queryClient, record._id, { [action]: new Date().toISOString(), [flag]: true });
     },
-    onError: (_error: unknown, _variables, snapshot?: AttendanceSnapshot) => {
+    onError: (error: unknown, _variables, snapshot?: AttendanceSnapshot) => {
       // a refused punch must not leave the timer paused
       rollbackCachedPunch(queryClient, snapshot);
-      return queryClient.invalidateQueries({ queryKey: ["attendance"] });
+      notify.error(error);
+      return queryClient.invalidateQueries({ predicate: isAttendanceQuery });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["attendance"] }),
+    /*
+     * The cache already shows the punch, so the refetch runs in the background:
+     * returning its promise kept every button disabled until all attendance
+     * reads had finished, and Break In looked stuck until a page refresh.
+     * Office In is the exception — its record only exists once refetched.
+     */
+    onSuccess: (_response, { action }) => {
+      const refreshed = queryClient.invalidateQueries({ predicate: isAttendanceQuery });
+      return action === "officeIn" ? refreshed : undefined;
+    },
   });
 }

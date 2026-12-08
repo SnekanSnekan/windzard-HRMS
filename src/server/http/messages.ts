@@ -35,6 +35,15 @@ export const messages = {
     samePassword: "New password must be different from the current one",
   },
 
+  /** the admin "Switch user" menu */
+  accounts: {
+    listOk: "Accounts fetched successfully",
+    listFailed: "Could not load the users",
+    switchOk: "Account switched successfully",
+    switchFailed: "Could not switch account",
+    unavailable: "That account is inactive or no longer exists",
+  },
+
   users: {
     /* two spaces after "All", exactly as the legacy route returned it */
     listOk: "All  users fetched successfully",

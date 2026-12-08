@@ -12,6 +12,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { AccountSwitcher } from "@/features/accounts/account-switcher";
+import { useFollowAccountChange } from "@/features/accounts/use-accounts";
 import { ThemeToggle } from "@/features/theme/theme-toggle";
 import { fullName } from "@/features/dashboard/lib/metrics";
 import { roleLabel } from "@/features/profile/profile-page";
@@ -169,10 +171,20 @@ function IconRail({
       <Link
         href="/dashboard"
         aria-label="Windzard home"
-        className="mb-6 flex size-11 shrink-0 items-center justify-center rounded-full bg-surface shadow-sm ring-1 ring-line"
+        className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface shadow-sm ring-1 ring-line"
       >
         <BrandMark variant="mark" width={28} height={22} priority className="h-auto w-7" />
       </Link>
+      <button
+        type="button"
+        onClick={togglePanel}
+        title="Toggle navigation panel"
+        aria-label="Toggle navigation panel"
+        aria-pressed={isPanelOpen}
+        className="mb-3 hidden size-11 shrink-0 items-center justify-center rounded-full text-ink-2 ring-1 ring-line hover:text-brand md:flex"
+      >
+        <PanelLeft size={18} strokeWidth={1.7} />
+      </button>
 
       {/*
         `min-h-0` with `overflow-y-auto`: a flex child will not shrink below its
@@ -268,16 +280,6 @@ function IconRail({
       })}
       <button
         type="button"
-        onClick={togglePanel}
-        title="Toggle navigation panel"
-        aria-label="Toggle navigation panel"
-        aria-pressed={isPanelOpen}
-        className="hidden size-11 shrink-0 items-center justify-center rounded-full text-ink-2 ring-1 ring-line hover:text-brand md:flex"
-      >
-        <PanelLeft size={18} strokeWidth={1.7} />
-      </button>
-      <button
-        type="button"
         onClick={onLogout}
         title="Logout"
         aria-label="Logout"
@@ -334,21 +336,22 @@ function NavPanel({
       {/*
         Beside the rail this header is sized so the two columns read as one.
 
-        The rail puts its first icon at 96px (py-4 + the 44px logo chip + mb-6 +
-        gap-3) and the icon is 44 tall, so its middle is at 118. A page row here
+        The rail puts its first icon at 140px (py-4 + the 44px logo chip + gap-3 +
+        the 44px panel toggle + mb-3 + gap-3) and the icon is 44 tall, so its
+        middle is at 162. A page row here
         is 30.7 tall (py-1.5 either side of a 13px line at the inherited 1.25/
-        0.875 ratio), so the header has to be 103 for the middle of "Home" to
+        0.875 ratio), so the header has to be 147 for the middle of "Home" to
         land on the middle of that icon — otherwise Home floats ~47px above it,
         which is what it did. `items-start pt-4` then puts the wordmark at 16px,
         the same y as the logo chip, instead of centring it in the taller box.
 
         The phone drawer keeps the short header: it has no rail beside it, and
-        103px there is just a hole above the first page.
+        147px there is just a hole above the first page.
       */}
       <Link
         href="/dashboard"
         onClick={onNavigate}
-        className={cn("flex shrink-0 pl-2", alignToRail ? "h-[103px] items-start pt-4" : "h-14 items-center")}
+        className={cn("flex shrink-0 pl-2", alignToRail ? "h-[147px] items-start pt-4" : "h-14 items-center")}
       >
         {/* 104×54 at w-26 left barely a pixel inside the shorter bar, so it is
             scaled to sit in it with a little room */}
@@ -543,6 +546,7 @@ function TopBar({ groups }: { groups: NavGroup[] }) {
               </div>
             </div>
             <DropdownMenuSeparator />
+            <AccountSwitcher />
             <DropdownMenuItem render={<Link href="/profile" />} className="py-1.5 text-[13px]">
               <User /> Profile
             </DropdownMenuItem>
@@ -579,6 +583,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const closeMobileNav = useUIStore((state) => state.closeMobileNav);
   const { ask: askLogout, dialog: logoutDialog } = useLogoutConfirm();
   useApplyProfileOverrides();
+  useFollowAccountChange();
   const groups = isAdmin ? adminNavigation : employeeNavigation;
 
   /*

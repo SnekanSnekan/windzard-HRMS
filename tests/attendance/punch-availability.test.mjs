@@ -24,7 +24,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const { PUNCH_ACTIONS, PUNCH_REFUSALS, pauseState, punchAvailability } = await import(
+const { PUNCH_ACTIONS, PUNCH_REFUSALS, archiveBreak, pauseState, punchAvailability } = await import(
   "../../src/features/attendance/punch-state.ts"
 );
 const { workedMs, formatDuration } = await import("../../src/features/attendance/worked-time.ts");
@@ -121,15 +121,38 @@ test("Lunch In cannot be punched twice", () => {
   assert.equal(after.lunchOut.reason, PUNCH_REFUSALS.lunchEnded);
 });
 
-test("Break In cannot be punched twice — the inverted-pause path stays shut", () => {
+test("Break In is refused during a break and offered again after it", () => {
   const onBreak = punchAvailability(DAYS["on break"]);
   assert.equal(onBreak.breakIn.allowed, false);
-  assert.equal(onBreak.breakIn.reason, PUNCH_REFUSALS.breakTaken);
+  assert.equal(onBreak.breakIn.reason, PUNCH_REFUSALS.breakOpen);
 
   const after = punchAvailability(DAYS["break over"]);
-  assert.equal(after.breakIn.allowed, false, "a second Break In is what overwrote breakIn with a later stamp");
+  assert.equal(after.breakIn.allowed, true, "breaks are not limited to one a day");
   assert.equal(after.breakOut.allowed, false);
-  assert.equal(after.breakOut.reason, PUNCH_REFUSALS.breakEnded);
+  assert.equal(after.breakOut.reason, PUNCH_REFUSALS.breakInFirst);
+});
+
+test("three breaks in a day: each one pauses the timer and all are deducted", () => {
+  const take = (record, body) => ({ ...record, ...body, ...archiveBreak(record, body) });
+  let day = { officeIn };
+  for (const [from, to] of [[60, 70], [120, 140], [200, 230]]) {
+    assert.equal(punchAvailability(day).breakIn.allowed, true);
+    day = take(day, { breakIn: at(from) });
+    assert.equal(pauseState(day).onBreak, true, "the new break is open, not inverted");
+    assert.equal(workedMs(day, clock(from)), workedMs(day, clock(from + 5)), "and the timer is frozen");
+    day = take(day, { breakOut: at(to) });
+    assert.equal(pauseState(day).onBreak, false);
+  }
+  assert.equal(day.breaks.length, 2, "two earlier breaks kept, the third is the latest");
+  // five hours less 10 + 20 + 30 minutes
+  assert.equal(formatDuration(workedMs(day, clock(300))), "04:00:00");
+});
+
+test("archiveBreak leaves first breaks, open breaks and corrections alone", () => {
+  assert.equal(archiveBreak({ officeIn }, { breakIn: at(60) }), null);
+  assert.equal(archiveBreak({ officeIn, breakIn: at(60) }, { breakIn: at(70) }), null);
+  assert.equal(archiveBreak(DAYS["break over"], { breakIn: at(300), breakOut: at(310) }), null);
+  assert.equal(archiveBreak(DAYS["break over"], { lunchIn: at(300) }), null);
 });
 
 test("lunch and break cannot overlap", () => {
@@ -285,10 +308,9 @@ test("the refusal wording is frozen — these strings go out in the 409 body", (
       endBreakFirst: "End the break before starting lunch",
       lunchInFirst: "Punch Lunch In first",
       lunchEnded: "Lunch has already been ended today",
-      breakTaken: "A break has already been taken today",
+      breakOpen: "End the current break first",
       endLunchFirst: "End lunch before starting a break",
       breakInFirst: "Punch Break In first",
-      breakEnded: "The break has already been ended today",
       // UI only: the route answers a closed day with messages.attendance.alreadyOut
       dayClosed: "The day is closed",
     }

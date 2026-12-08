@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { endOfDay, format, isValid, parse, parseISO, startOfDay } from "date-fns";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { DateRange } from "react-day-picker";
@@ -28,6 +28,29 @@ const chrome =
 const RED_BUTTON = "bg-[#ef4444] text-white hover:bg-[#dc2626]";
 
 export type DatePickerKind = "date" | "datetime" | "month";
+
+/** Roughly how tall each calendar popup is, for a six-week month */
+const POPUP_HEIGHT = { date: 410, datetime: 465, month: 290 } as const;
+
+/**
+ * Scroll the field up so its calendar fits below it.
+ *
+ * The popup opens above the field when there is no room underneath. Calendars
+ * should open below, so room is made first, in whichever page or dialog area
+ * scrolls. The field itself stays clear of the app header. Where nothing can
+ * scroll far enough, opening above remains the fallback.
+ */
+function makeRoomBelow(field: HTMLElement | null, height: number) {
+  if (!field) return;
+  const HEADER = 88;
+  for (let area = field.parentElement; area; area = area.parentElement) {
+    const { top, bottom } = field.getBoundingClientRect();
+    const missing = Math.min(bottom + height - window.innerHeight, top - HEADER);
+    if (missing <= 0) return;
+    const scrolls = area === document.scrollingElement || /auto|scroll/.test(getComputedStyle(area).overflowY);
+    if (scrolls) area.scrollBy({ top: missing, behavior: "instant" });
+  }
+}
 
 const parseValue = (kind: DatePickerKind, value: string) => {
   if (!value) return null;
@@ -103,6 +126,11 @@ function MonthGrid({ value, onPick, min, max }: { value: string; onPick: (month:
 /** One date (or datetime, or month) with a calendar popover. */
 export function DatePicker({ id, kind, value, onValueChange, min, max, invalid, disabled, placeholder, className, name }: Props) {
   const [open, setOpen] = useState(false);
+  const fieldRef = useRef<HTMLDivElement>(null); // the calendar lines up with the whole field, not the icon
+  const openCalendar = () => {
+    makeRoomBelow(fieldRef.current, POPUP_HEIGHT[kind]);
+    setOpen(true);
+  };
   const [text, setText] = useState<string | null>(null); // set while typing a date
   /*
    * A pick waiting to be confirmed with OK.
@@ -135,7 +163,7 @@ export function DatePicker({ id, kind, value, onValueChange, min, max, invalid, 
   const allowed = (day: Date) => (!minDate || endOfDay(day) >= minDate) && (!maxDate || startOfDay(day) <= maxDate);
 
   const calendar = (
-    <PopoverContent align="start" sideOffset={6} className="w-auto gap-3 rounded-2xl bg-popover p-3 shadow-xl">
+    <PopoverContent anchor={fieldRef} align="start" sideOffset={6} className="max-h-(--available-height) w-auto gap-3 overflow-y-auto rounded-2xl bg-popover p-3 shadow-xl">
       {kind === "month" ? (
         <MonthGrid
           value={working}
@@ -205,7 +233,7 @@ export function DatePicker({ id, kind, value, onValueChange, min, max, invalid, 
   );
 
   return (
-    <div className={cn(chrome, disabled && "opacity-60", className)}>
+    <div ref={fieldRef} className={cn(chrome, disabled && "opacity-60", className)}>
       {typed ? (
         <input
           id={id}
@@ -231,7 +259,7 @@ export function DatePicker({ id, kind, value, onValueChange, min, max, invalid, 
           id={id}
           type="button"
           disabled={disabled}
-          onClick={() => setOpen(true)}
+          onClick={openCalendar}
           aria-invalid={invalid || undefined}
           aria-describedby={invalid && id ? `${id}-error` : undefined}
           className={cn("min-w-0 flex-1 truncate py-2 text-left outline-none", value ? "text-ink" : "text-subtle")}
@@ -245,8 +273,9 @@ export function DatePicker({ id, kind, value, onValueChange, min, max, invalid, 
       <Popover
         open={open && !disabled}
         onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setDraft(null);
+          if (next) return openCalendar();
+          setOpen(false);
+          setDraft(null);
         }}
       >
         <PopoverTrigger
@@ -281,6 +310,7 @@ export function DateRangePicker({
   placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const start = parseValue("date", from);
   const end = parseValue("date", to);
   const maxDate = max ? parseValue("date", max) : null;
@@ -288,8 +318,15 @@ export function DateRangePicker({
   const label = start && end ? `${format(start, "dd MMM yyyy")} – ${format(end, "dd MMM yyyy")}` : start ? `${format(start, "dd MMM yyyy")} – …` : placeholder;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) makeRoomBelow(triggerRef.current, POPUP_HEIGHT.date);
+        setOpen(next);
+      }}
+    >
       <PopoverTrigger
+        ref={triggerRef}
         id={id}
         className={cn(chrome, "justify-between text-left outline-none", start ? "text-ink" : "text-subtle", className)}
       >
@@ -319,7 +356,7 @@ export function DateRangePicker({
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={6} className="w-auto max-w-[calc(100vw-1.5rem)] gap-3 overflow-auto rounded-2xl bg-popover p-3 shadow-xl">
+      <PopoverContent align="start" sideOffset={6} className="max-h-(--available-height) w-auto max-w-[calc(100vw-1.5rem)] gap-3 overflow-auto rounded-2xl bg-popover p-3 shadow-xl">
         <Calendar
           mode="range"
           numberOfMonths={2}

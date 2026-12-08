@@ -38,6 +38,11 @@ const attendanceSchema = new mongoose.Schema(
           type: String,
           default: null 
         },
+      // earlier finished breaks; breakIn/breakOut above hold the latest one
+      breaks:{
+          type: [{ _id: false, breakIn: String, breakOut: String }],
+          default: []
+        },
       buttonDisabledOfficeIn:{
           type:Boolean,
           default: true  

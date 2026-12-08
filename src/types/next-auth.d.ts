@@ -21,6 +21,8 @@ declare module "next-auth" {
       _id: string;
       /** "employer" means admin, exactly as isAdminType decides it. */
       userType?: string;
+      /** The admin who opened this account through "Switch user". */
+      actorId?: string;
     } & DefaultSession["user"];
   }
 
@@ -34,5 +36,7 @@ declare module "next-auth/jwt" {
   interface JWT {
     /** Carried so admin checks need no database read per request. */
     userType?: string;
+    /** The admin who opened this account through "Switch user". */
+    actorId?: string;
   }
 }

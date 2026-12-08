@@ -18,11 +18,12 @@ function PopoverContent({
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
+  anchor,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
+    "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
   >) {
   return (
     <PopoverPrimitive.Portal>
@@ -31,6 +32,10 @@ function PopoverContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        anchor={anchor}
+        // Base UI's default moves a popup beside its field when there is little
+        // room below; stay on the vertical axis instead
+        collisionAvoidance={{ fallbackAxisSide: "none" }}
         className="isolate z-50"
       >
         <PopoverPrimitive.Popup

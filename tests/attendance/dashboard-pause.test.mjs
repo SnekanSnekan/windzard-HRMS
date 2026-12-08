@@ -140,17 +140,11 @@ test("an inverted lunch behaves the same way", () => {
   assert.equal(formatDuration(workedMs(record, clock(300))), "05:00:00");
 });
 
-test("Break In is offered once, so the card cannot create an inverted pause", () => {
-  const fresh = pauseState({ officeIn });
-  assert.equal(fresh.breakInDone, false, "a fresh day offers Break In");
-
-  const onBreak = pauseState({ officeIn, breakIn: at(60) });
-  assert.equal(onBreak.breakInDone, true);
-  assert.equal(onBreak.breakOutDone, false, "Break Out is what comes next");
-
-  const afterBreak = pauseState({ officeIn, breakIn: at(60), breakOut: at(75) });
-  assert.equal(afterBreak.breakInDone, true, "Break In must NOT be offered again");
-  assert.equal(afterBreak.breakOutDone, true);
+test("a second break pauses the timer and keeps the first one deducted", () => {
+  const record = { officeIn, breaks: [{ breakIn: at(60), breakOut: at(75) }], breakIn: at(240), breakOut: null };
+  const state = assertLabelMatchesClock(record, { label: "second break open" });
+  assert.equal(state.onBreak, true);
+  assert.equal(formatDuration(workedMs(record, clock(300))), "03:45:00");
 });
 
 test("lunch is offered once, as it always was", () => {
@@ -192,8 +186,6 @@ test("the legacy disable flags alone mark a punch as spent", () => {
     buttonDisabledBreakOut: true,
   });
   assert.equal(state.lunchInDone, true);
-  assert.equal(state.breakInDone, true);
-  assert.equal(state.breakOutDone, true);
   assert.equal(state.onLunch, false, "no stamp means no pause to deduct");
   assert.equal(state.onBreak, false);
 });
@@ -207,12 +199,10 @@ test("no record at all: nothing is open and nothing is spent", () => {
   assert.equal(state.closed, false);
   assert.equal(state.onLunch, false);
   assert.equal(state.onBreak, false);
-  assert.equal(state.breakInDone, false);
 });
 
 test("an empty-string stamp is not a punch", () => {
   // Mongoose defaults these to null, but a blank string has shown up in old rows
   const state = pauseState({ officeIn, breakIn: at(60), breakOut: "   " });
   assert.equal(state.onBreak, true, "a blank breakOut leaves the break open");
-  assert.equal(state.breakOutDone, false, "and Break Out is still the punch to offer");
 });

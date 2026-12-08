@@ -73,6 +73,14 @@ test("the write targets that same record — the regression", async () => {
     !/const \[record\]\s*=\s*await list/.test(mutationFn),
     "usePunch.mutationFn takes the FIRST same-day row again — it must take the one the card shows"
   );
+  assert.ok(
+    mutationFn.includes('const cachedRow = queryClient.getQueryData<AttendanceRecord[]>(["attendance", "today", userId])?.at(-1);'),
+    "the cached row must be the card's own, and the last one"
+  );
+  assert.ok(
+    mutationFn.includes("const shown = isToday ? cachedRow : undefined;"),
+    "yesterday's cached row must never be written to"
+  );
 
   /* the one line that reads today's list, checked whole rather than by a
      regex that has to span its nested parentheses */
@@ -83,7 +91,7 @@ test("the write targets that same record — the regression", async () => {
 
   assert.ok(selection, "usePunch.mutationFn no longer reads today's list at all");
   assert.ok(
-    selection.startsWith("const record = (await list<AttendanceRecord>"),
+    selection.startsWith("const record = shown ?? (await list<AttendanceRecord>"),
     `expected a single-record selection, got: ${selection}`
   );
   assert.ok(

@@ -1,4 +1,5 @@
 import type { Doc } from "@/features/resources/use-resource";
+import type { BreakSpan } from "./worked-time";
 
 /** The user fields the attendance routes populate */
 export type AttendanceUser = {
@@ -20,6 +21,8 @@ export type Attendance = Doc & {
   lunchOut?: string | null;
   breakIn?: string | null;
   breakOut?: string | null;
+  /** earlier finished breaks; breakIn/breakOut hold the latest */
+  breaks?: BreakSpan[] | null;
   buttonDisabledOfficeIn?: boolean;
   buttonDisabledLunchIn?: boolean;
   buttonDisabledLunchOut?: boolean;

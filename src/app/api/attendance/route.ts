@@ -25,6 +25,7 @@ import {
   punchSequenceError,
 } from "@/server/services/attendance";
 import { listQuerySchema, parseSort } from "@/features/resources/list-query";
+import { PUNCH_REFUSALS, archiveBreak } from "@/features/attendance/punch-state";
 import { attendanceCreateSchema, attendanceUpdateSchema } from "@/features/attendance/schemas";
 import { firstIssue } from "@/features/auth/schemas";
 
@@ -179,14 +180,26 @@ export async function PUT(request: NextRequest) {
       const invalid = punchSequenceError(record, body);
       if (invalid) return NextResponse.json({ message: invalid, data: record }, { status: 409 });
     }
+    const archived = archiveBreak(record, body);
     const update = {
       // officeOutUpdate computes totalWorkingHours itself, so a body value cannot override it
-      ...(closing ? { ...body, ...officeOutUpdate(record) } : body),
+      ...body,
+      ...archived,
+      ...(closing ? officeOutUpdate(record) : {}),
       // a punched-in day stays Present whichever punch this is
       ...punchStatus(record, requestedStatus, session),
     };
 
-    const updatedAttendance = await Attendance.findByIdAndUpdate(_id, update, { new: true });
+    /*
+     * Starting another break moves the finished one into `breaks`. The write
+     * only lands if that break is still the latest, so a double-tap cannot
+     * store it twice and deduct it twice.
+     */
+    const unchanged = archived ? { breakIn: record.breakIn, breakOut: record.breakOut } : {};
+    const updatedAttendance = await Attendance.findOneAndUpdate({ _id, ...unchanged }, update, { new: true });
+    if (archived && !updatedAttendance) {
+      return NextResponse.json({ message: PUNCH_REFUSALS.breakOpen, data: record }, { status: 409 });
+    }
     return NextResponse.json({ message: messages.attendance.updateOk, data: updatedAttendance });
   } catch (error) {
     if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });

@@ -5,7 +5,7 @@ import User from "@/models/User";
 import { HttpError, isAdminType, type Session } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import { PUNCH_REFUSALS } from "@/features/attendance/punch-state";
-import { formatDuration, workedMs } from "@/features/attendance/worked-time";
+import { formatDuration, workedMs, type BreakSpan } from "@/features/attendance/worked-time";
 import { literal } from "@/features/resources/list-query";
 
 /*
@@ -116,6 +116,8 @@ async function searchClauses(q: string) {
     { lunchOut: term },
     { breakIn: term },
     { breakOut: term },
+    { "breaks.breakIn": term },
+    { "breaks.breakOut": term },
     { totalWorkingHours: term },
     { ipAddress: term },
     { status: term },
@@ -290,7 +292,7 @@ export function punchStatus(
  * is produced by exactly the function the timer on screen uses.
  */
 export function netWorkedMs(
-  record: { officeIn?: unknown; lunchIn?: unknown; lunchOut?: unknown; breakIn?: unknown; breakOut?: unknown },
+  record: PauseRecord,
   officeOutIso: string
 ): number {
   const iso = (value: unknown) => (typeof value === "string" ? value : null);
@@ -302,6 +304,7 @@ export function netWorkedMs(
       lunchOut: iso(record.lunchOut),
       breakIn: iso(record.breakIn),
       breakOut: iso(record.breakOut),
+      breaks: record.breaks,
     },
     new Date(officeOutIso)
   );
@@ -324,7 +327,7 @@ export const formatWorkedDuration = formatDuration;
  * timestamps and the last value on screen.
  */
 export function officeOutUpdate(
-  record: { officeIn?: unknown; lunchIn?: unknown; lunchOut?: unknown; breakIn?: unknown; breakOut?: unknown }
+  record: PauseRecord
 ) {
   const officeOut = punchStamp();
   return {
@@ -343,6 +346,7 @@ type PauseRecord = {
   lunchOut?: unknown;
   breakIn?: unknown;
   breakOut?: unknown;
+  breaks?: BreakSpan[] | null;
 };
 
 const stamped = (value: unknown) => typeof value === "string" && value.trim() !== "";
@@ -382,12 +386,12 @@ export function punchSequenceError(record: PauseRecord, body: Record<string, unk
     if (stamped(record.lunchOut)) return PUNCH_REFUSALS.lunchEnded;
   }
   if (punching("breakIn")) {
-    if (stamped(record.breakIn)) return PUNCH_REFUSALS.breakTaken;
+    // repeat breaks are fine once the last one has ended (archiveBreak keeps it)
+    if (onBreak) return PUNCH_REFUSALS.breakOpen;
     if (onLunch) return PUNCH_REFUSALS.endLunchFirst;
   }
   if (punching("breakOut")) {
-    if (!stamped(record.breakIn)) return PUNCH_REFUSALS.breakInFirst;
-    if (stamped(record.breakOut)) return PUNCH_REFUSALS.breakEnded;
+    if (!onBreak) return PUNCH_REFUSALS.breakInFirst;
   }
 
   return null;

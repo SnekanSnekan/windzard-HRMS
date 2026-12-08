@@ -3,7 +3,9 @@
  * src/app/api/attendance/** routes. Records are generated around today so the
  * month, today and punch views always have data.
  */
-import { defineMockCollection, defineMockRoute, mockDocs, newMockId, type MockDoc } from "../server";
+import { archiveBreak } from "@/features/attendance/punch-state";
+import type { WorkedTimes } from "@/features/attendance/worked-time";
+import { defineMockCollection, defineMockRoute, mockDocs, newMockId, saveMockCollection, type MockDoc } from "../server";
 
 const ATTENDANCE = "/api/attendance";
 const USERS = "/api/users/allusers";
@@ -197,6 +199,14 @@ defineMockRoute("POST", "/api/attendance", ({ body }) => {
   };
   mockDocs(ATTENDANCE).unshift(doc);
   return { message: "attendance created successfully", data: doc };
+});
+
+// PUT: a repeat Break In keeps the finished break, as the real route does
+defineMockRoute("PUT", "/api/attendance", ({ body }) => {
+  const doc = mockDocs(ATTENDANCE).find((item) => item._id === body._id);
+  if (doc) Object.assign(doc, body, archiveBreak(doc as WorkedTimes, body), { updatedAt: new Date().toISOString() });
+  saveMockCollection(ATTENDANCE);
+  return { message: "Attendance Updated Successfully", data: doc ? populate(doc) : null };
 });
 
 // GET /api/users (active users, password excluded) feeds the attendance filters

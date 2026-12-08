@@ -12,7 +12,6 @@ import {
 
 import { DatePicker } from "@/ui/date-picker";
 import { SearchableSelect } from "@/components/filters/searchable-select";
-import { FieldShell } from "@/ui/form-controls";
 import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
@@ -257,24 +256,6 @@ const activeSalesFilters = Object.values(salesFilters).filter(
     >
       {config.above?.(rows, session)}
 
-      {selectFilters.length > 0 && (
-        <div className="flex flex-wrap items-end gap-3 rounded-2xl bg-canvas p-3 ring-1 ring-line">
-          {selectFilters.map((filter) => (
-            <FieldShell key={filter.key} id={`filter-${filter.key}`} label={filter.label} className="sm:max-w-xs">
-              <SearchableSelect
-                id={`filter-${filter.key}`}
-                options={filter.choices}
-                value={filterValue(filter.key)}
-                onValueChange={(value) => setSelectFilter(filter.key, value)}
-                placeholder={filter.placeholder ?? "All"}
-                searchPlaceholder={filter.placeholder ?? "All"}
-                allLabel="All"
-              />
-            </FieldShell>
-          ))}
-        </div>
-      )}
-      
 {isSalesTasks && (
   <section className="overflow-hidden rounded-2xl bg-canvas ring-1 ring-line">
     <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
@@ -441,6 +422,23 @@ const activeSalesFilters = Object.values(salesFilters).filter(
         server={serverTotal === undefined ? undefined : { total: serverTotal }}
         searchPlaceholder={config.searchPlaceholder}
         emptyText={typeof config.emptyText === "string" ? config.emptyText : undefined}
+        /* the table puts its toolbar on the search row, to the right of the box */
+        toolbar={selectFilters.map((filter) => (
+          <div key={filter.key} data-labelled-filter className="flex w-full flex-col gap-1.5 sm:w-48">
+            <label htmlFor={`filter-${filter.key}`} className="text-xs font-medium text-ink-2">
+              {filter.label}
+            </label>
+            <SearchableSelect
+              id={`filter-${filter.key}`}
+              options={filter.choices}
+              value={filterValue(filter.key)}
+              onValueChange={(value) => setSelectFilter(filter.key, value)}
+              placeholder={filter.placeholder ?? "All"}
+              searchPlaceholder={filter.placeholder ?? "All"}
+              allLabel="All"
+            />
+          </div>
+        ))}
         actions={(row) => (
           <>
             {config.rowActions?.(row, session)}

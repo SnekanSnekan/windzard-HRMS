@@ -29,6 +29,8 @@ const { auth } = NextAuth(authConfig);
 export type Session = {
   _id: string;
   userType?: string;
+  /** Set when an admin opened this account through "Switch user": that admin's id. */
+  actorId?: string;
 };
 
 /**
@@ -166,9 +168,11 @@ export function forgetAccountFreshness(id: string) {
  */
 export async function readSession(_request?: RequestLike): Promise<Session | null> {
   let id: string | undefined;
+  let actorId: string | undefined;
   try {
     const session = await auth();
     id = session?.user?._id ? String(session.user._id) : undefined;
+    actorId = session?.user?.actorId;
   } catch {
     return null;
   }
@@ -176,6 +180,13 @@ export async function readSession(_request?: RequestLike): Promise<Session | nul
 
   const account = await verifyAccountLive(id);
   if (!account.live) return null;
+
+  // a switched session lives only as long as the admin behind it is still one
+  if (actorId) {
+    const actor = await verifyAccountLive(actorId);
+    if (!actor.live || !isAdminType(actor.userType)) return null;
+    return { _id: id, userType: account.userType, actorId };
+  }
 
   return { _id: id, userType: account.userType };
 }

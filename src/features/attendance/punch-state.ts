@@ -16,7 +16,7 @@
  * out-stamp at all — exactly the case where `workedMs` deducts up to `until`.
  */
 
-import type { WorkedTimes } from "./worked-time";
+import type { BreakSpan, WorkedTimes } from "./worked-time";
 
 /** The punch flags the legacy record carries alongside the stamps. */
 export type PunchFlags = {
@@ -45,10 +45,9 @@ export const PUNCH_REFUSALS = {
   endBreakFirst: "End the break before starting lunch",
   lunchInFirst: "Punch Lunch In first",
   lunchEnded: "Lunch has already been ended today",
-  breakTaken: "A break has already been taken today",
+  breakOpen: "End the current break first",
   endLunchFirst: "End lunch before starting a break",
   breakInFirst: "Punch Break In first",
-  breakEnded: "The break has already been ended today",
   dayClosed: "The day is closed",
 } as const;
 
@@ -70,8 +69,6 @@ export type PauseState = {
   /** already punched, so the button must not be offered again */
   lunchInDone: boolean;
   lunchOutDone: boolean;
-  breakInDone: boolean;
-  breakOutDone: boolean;
 };
 
 const stamped = (value: string | null | undefined) => typeof value === "string" && value.trim() !== "";
@@ -79,11 +76,9 @@ const stamped = (value: string | null | undefined) => typeof value === "string" 
 /**
  * Derive the card's state from the record alone.
  *
- * `*Done` is true when either the stamp or the legacy disable flag is set, so
- * a punch is offered at most once. Offering Break In a second time is what
- * produced the inverted pause above: the server refuses the repeat for an
- * employee, but an admin bypasses that guard, so the second stamp landed and
- * overwrote the first.
+ * Lunch is taken once: `*Done` is true when either the stamp or the legacy
+ * disable flag is set. Breaks have no such limit, so only `onBreak` matters
+ * for them; `archiveBreak` keeps the finished one when the next starts.
  */
 export function pauseState(record: (WorkedTimes & PunchFlags) | null | undefined): PauseState {
   if (!record) {
@@ -93,8 +88,6 @@ export function pauseState(record: (WorkedTimes & PunchFlags) | null | undefined
       onBreak: false,
       lunchInDone: false,
       lunchOutDone: false,
-      breakInDone: false,
-      breakOutDone: false,
     };
   }
 
@@ -104,9 +97,25 @@ export function pauseState(record: (WorkedTimes & PunchFlags) | null | undefined
     onBreak: stamped(record.breakIn) && !stamped(record.breakOut),
     lunchInDone: Boolean(record.buttonDisabledLunchIn) || stamped(record.lunchIn),
     lunchOutDone: Boolean(record.buttonDisabledLunchOut) || stamped(record.lunchOut),
-    breakInDone: Boolean(record.buttonDisabledBreakIn) || stamped(record.breakIn),
-    breakOutDone: Boolean(record.buttonDisabledBreakOut) || stamped(record.breakOut),
   };
+}
+
+/**
+ * What a Break In must also write when the record already holds a finished
+ * break, or null when there is nothing to keep.
+ *
+ * `breakIn`/`breakOut` always describe the latest break. The finished one
+ * moves to `breaks` so its time stays deducted, and `breakOut` is cleared so
+ * the new break is open rather than inverted. The server, the optimistic cache
+ * patch and the demo API all use this one function.
+ *
+ * A body that sets `breakOut` too is a correction, not a new break.
+ */
+export function archiveBreak(record: WorkedTimes, body: Record<string, unknown>) {
+  if (typeof body.breakIn !== "string" || !stamped(body.breakIn) || "breakOut" in body) return null;
+  if (!stamped(record.breakIn) || !stamped(record.breakOut)) return null;
+  const breaks: BreakSpan[] = [...(record.breaks ?? []), { breakIn: record.breakIn, breakOut: record.breakOut }];
+  return { breaks, breakOut: null, buttonDisabledBreakOut: false };
 }
 
 /**
@@ -152,7 +161,6 @@ export function punchAvailability(
    * set, stamp absent — with the same sentence.
    */
   const lunchStarted = stamped(record.lunchIn);
-  const breakStarted = stamped(record.breakIn);
 
   if (state.closed) {
     const blocked = refuse(PUNCH_REFUSALS.dayClosed);
@@ -168,14 +176,13 @@ export function punchAvailability(
     lunchOut: state.onLunch
       ? allow
       : refuse(lunchStarted ? PUNCH_REFUSALS.lunchEnded : PUNCH_REFUSALS.lunchInFirst),
-    breakIn: state.breakInDone
-      ? refuse(PUNCH_REFUSALS.breakTaken)
+    // any number of breaks a day, one at a time
+    breakIn: state.onBreak
+      ? refuse(PUNCH_REFUSALS.breakOpen)
       : state.onLunch
         ? refuse(PUNCH_REFUSALS.endLunchFirst)
         : allow,
-    breakOut: state.onBreak
-      ? allow
-      : refuse(breakStarted ? PUNCH_REFUSALS.breakEnded : PUNCH_REFUSALS.breakInFirst),
+    breakOut: state.onBreak ? allow : refuse(PUNCH_REFUSALS.breakInFirst),
     /*
      * Office Out stays available during a pause, matching the server: leaving
      * at lunch is legitimate, and `workedMs` ends an open pause at the close,

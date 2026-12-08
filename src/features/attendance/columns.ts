@@ -6,12 +6,17 @@ import type { Attendance } from "./types";
 
 /* Column titles carried byte-for-byte from attendance/page.js and AllAttendanceByUser.js (ICPR). */
 
+/** Every break of the day in order, so the Work Hours figure can be checked against the row */
+const breakTimes = (row: Attendance, field: "breakIn" | "breakOut") =>
+  [...(row.breaks ?? []).map((span) => span[field]), row[field]].filter(Boolean).map((time) => formatTime(time)).join(", ") ||
+  formatTime(row[field]);
+
 const punchColumns: TableColumn<Attendance>[] = [
   { id: "officeIn", header: "OfficeIn", value: (row) => formatTime(row.officeIn), className: "whitespace-nowrap" },
   { id: "lunchIn", header: "Lunch In", value: (row) => formatTime(row.lunchIn), className: "whitespace-nowrap" },
   { id: "lunchOut", header: "Lunch Out", value: (row) => formatTime(row.lunchOut), className: "whitespace-nowrap" },
-  { id: "breakIn", header: "Break In", value: (row) => formatTime(row.breakIn), className: "whitespace-nowrap" },
-  { id: "breakOut", header: "Break Out", value: (row) => formatTime(row.breakOut), className: "whitespace-nowrap" },
+  { id: "breakIn", header: "Break In", value: (row) => breakTimes(row, "breakIn"), className: "whitespace-nowrap" },
+  { id: "breakOut", header: "Break Out", value: (row) => breakTimes(row, "breakOut"), className: "whitespace-nowrap" },
   { id: "officeOut", header: "OfficeOut", value: (row) => formatTime(row.officeOut), className: "whitespace-nowrap" },
 ];
 

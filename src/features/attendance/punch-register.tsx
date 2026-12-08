@@ -96,6 +96,7 @@ function WorkedTime({ record, now }: { record: Attendance; now: Date | null }) {
     // made Break In leave the timer running
     breakIn: record.breakIn,
     breakOut: record.breakOut,
+    breaks: record.breaks,
   };
 
   // before mount `now` is null, so nothing time-dependent is rendered on the server
@@ -254,6 +255,7 @@ export function PunchRegister({ userId }: { userId?: string }) {
              */
             breakIn: closing.breakIn,
             breakOut: closing.breakOut,
+            breaks: closing.breaks,
           }}
           submitting={update.isPending}
           onConfirm={(extra) => {
@@ -275,6 +277,7 @@ export function PunchRegister({ userId }: { userId?: string }) {
                       lunchOut: closing.lunchOut,
                       breakIn: closing.breakIn,
                       breakOut: closing.breakOut,
+                      breaks: closing.breaks,
                     },
                     out
                   )

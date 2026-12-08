@@ -116,6 +116,8 @@ export const authConfig = {
           ...session.user,
           _id: token.sub,
           userType: token.userType as string | undefined,
+          // set only by the admin "Switch user" menu (src/app/api/users/accounts)
+          actorId: token.actorId as string | undefined,
         };
       }
       return session;

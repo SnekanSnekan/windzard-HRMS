@@ -84,7 +84,12 @@ const EMPLOYEE_WRITE = ["/api/tasks", "/api/leave-requests", "/api/payslip-reque
  * (src/server/crud/hr-records.ts), so this grants editing one's own task and
  * nothing more. DELETE is unaffected: it is checked against EMPLOYEE_DELETE.
  */
-const EMPLOYEE_WRITE_EXACT = ["/api/sales-tasks"];
+const EMPLOYEE_WRITE_EXACT = [
+  "/api/sales-tasks",
+  // an admin who switched into an employee has to be able to switch back; the
+  // route refuses every session that did not begin as an admin's
+  "/api/users/accounts",
+];
 
 /**
  * Employees may delete only their own requests.

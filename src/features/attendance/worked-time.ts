@@ -14,14 +14,19 @@
  * definition, and the test exercises it rather than a lookalike.
  */
 
+/** A finished break, kept when a later one starts. */
+export type BreakSpan = { breakIn?: string | null; breakOut?: string | null };
+
 /** Just the stamps the calculation needs; AttendanceRecord satisfies this. */
 export type WorkedTimes = {
   officeIn?: string | null;
   officeOut?: string | null;
   lunchIn?: string | null;
   lunchOut?: string | null;
+  /** the LATEST break of the day; earlier ones are in `breaks` */
   breakIn?: string | null;
   breakOut?: string | null;
+  breaks?: BreakSpan[] | null;
 };
 
 /**
@@ -52,6 +57,7 @@ export function workedMs(record: WorkedTimes, until: Date): number {
 
   const pauses: Array<[string | null | undefined, string | null | undefined]> = [
     [record.lunchIn, record.lunchOut],
+    ...(record.breaks ?? []).map((span): [string | null | undefined, string | null | undefined] => [span.breakIn, span.breakOut]),
     [record.breakIn, record.breakOut],
   ];
 

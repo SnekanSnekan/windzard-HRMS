@@ -6,6 +6,7 @@ import { http } from "@/lib/http";
 import { isDemoActive } from "@/lib/demo";
 import { notify } from "@/lib/toast";
 import { useResourceList } from "@/features/resources/use-resource";
+import { archiveBreak } from "./punch-state";
 import type { Attendance } from "./types";
 
 /*
@@ -100,7 +101,8 @@ export function patchCachedPunch(
     const next = current.map((row) => {
       if (!row || typeof row !== "object" || (row as { _id?: unknown })._id !== recordId) return row;
       hit = true;
-      return { ...row, ...patch };
+      // a repeat Break In keeps the finished break, exactly as the server will
+      return { ...row, ...patch, ...archiveBreak(row as Attendance, patch) };
     });
     // returning the same reference where the record is absent avoids
     // re-rendering every other attendance view for someone else's punch
@@ -173,6 +175,11 @@ export function useAttendanceWrite() {
         return patchCachedPunch(queryClient, body._id, body);
       },
       ...handlers,
+      // the punch is already in the cache, so the buttons do not wait for the refetch
+      onSuccess: (response: { message?: string }) => {
+        notify.success(response.message);
+        void refresh();
+      },
     }),
   };
 }

@@ -109,13 +109,14 @@ export function PunchCard({ userId }: { userId?: string }) {
 
   /*
    * One rule for which punch may be taken, shared with the register and with
-   * the server's own 409 (punch-state.ts). Break is still offered once per
-   * day: `breakIn` is refused once a break exists, which is what stops an
-   * admin — who bypasses the server's sequence guard — punching Break In twice
-   * and overwriting `breakIn` with a later stamp than `breakOut`.
+   * the server's own 409 (punch-state.ts).
+   *
+   * Break In can be taken any number of times, so it is always available
+   * between breaks. The arrow button suggests it only for the first break;
+   * after that it moves on to Office Out, and more breaks are in the menu.
    */
   const availability = punchAvailability(record);
-  const next = record ? (ACTIONS.find(({ action }) => availability[action].allowed) ?? null) : null;
+  const next = record ? (ACTIONS.find(({ action }) => availability[action].allowed && !(action === "breakIn" && record.breakIn)) ?? null) : null;
 
   const nextLabel = !record ? "Office In" : (next?.label ?? "Done for today");
 
