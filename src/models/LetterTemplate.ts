@@ -37,11 +37,24 @@ const letterTemplateSchema = new mongoose.Schema(
         type: String,
       },
     ],
-    /** the letterhead the letter prints on: wave | corner | curve | band */
+    /** the letterhead the letter prints on: wave | corner | curve | band | custom */
     design: {
       type: String,
       trim: true,
       default: "wave",
+    },
+    /** design "custom": the uploaded image (a storage key) and the room it leaves the words */
+    letterhead: {
+      type: new mongoose.Schema(
+        {
+          file: { type: String, required: true },
+          top: { type: Number, required: true },
+          bottom: { type: Number, required: true },
+          x: { type: Number, required: true },
+        },
+        { _id: false }
+      ),
+      default: null,
     },
     /** the version letters are issued under; exactly one per key */
     isCurrent: {

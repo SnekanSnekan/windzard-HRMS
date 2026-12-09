@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import type { DesignKey } from "./designs";
+import type { Letterhead } from "./letterhead";
 import { InternshipLetter } from "./internship-letter";
 import { OfferLetter } from "./offer-letter";
 import { PREVIEW_INTERNSHIP, PREVIEW_EMPLOYEE_LETTER } from "./preview-record";
@@ -25,12 +25,14 @@ const SHEET_HEIGHT = 1123;
 export function LetterPreview({
   letterKey,
   design,
+  letterhead,
   title,
   body,
   version,
 }: {
   letterKey: LetterKey;
-  design: DesignKey;
+  design: string;
+  letterhead?: Letterhead | null;
   title: string;
   body: string[];
   version: number;
@@ -63,7 +65,7 @@ export function LetterPreview({
           className="absolute left-0 top-0 origin-top-left"
           style={{ width: SHEET_WIDTH, transform: `scale(${scale})` }}
         >
-          <Letter letterKey={letterKey} design={design} title={title} body={body} version={version} />
+          <Letter letterKey={letterKey} design={design} letterhead={letterhead} title={title} body={body} version={version} />
         </div>
       </div>
     </aside>
@@ -73,17 +75,19 @@ export function LetterPreview({
 function Letter({
   letterKey,
   design,
+  letterhead,
   title,
   body,
   version,
 }: {
   letterKey: LetterKey;
-  design: DesignKey;
+  design: string;
+  letterhead?: Letterhead | null;
   title: string;
   body: string[];
   version: number;
 }) {
-  const draft = { key: letterKey, version, title, body, design };
+  const draft = { key: letterKey, version, title, body, design, letterhead };
 
   if (letterKey === LETTER_KEYS.offer)
     return <OfferLetter record={PREVIEW_EMPLOYEE_LETTER.offer} design={design} template={draft} />;

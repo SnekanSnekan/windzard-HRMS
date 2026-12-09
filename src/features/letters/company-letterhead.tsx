@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
+import type { Letterhead } from "./letterhead";
 import { LetterSheet, SHEET_NAVY, SHEET_RED } from "./letter-sheet";
 
 /*
@@ -17,15 +18,17 @@ import { LetterSheet, SHEET_NAVY, SHEET_RED } from "./letter-sheet";
 /** One A4 page of an offer or relieving letter, on the house letterhead. */
 export function LetterPage({
   design,
+  letterhead,
   className,
   children,
 }: {
   design?: string | null;
+  letterhead?: Letterhead | null;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <LetterSheet design={design} className={className}>
+    <LetterSheet design={design} letterhead={letterhead} className={className}>
       {children}
     </LetterSheet>
   );

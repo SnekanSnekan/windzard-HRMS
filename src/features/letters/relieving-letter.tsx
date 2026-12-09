@@ -38,7 +38,7 @@ export function RelievingLetter({
   const paragraphs = fillBody(active.body, values);
 
   return (
-    <LetterPage design={design}>
+    <LetterPage design={design} letterhead={active.letterhead}>
       <LetterInfo>
         <InfoLine label="Employee ID: ">{user?.userCode}</InfoLine>
         <InfoLine label="Employee Name:">{user?.firstName}</InfoLine>

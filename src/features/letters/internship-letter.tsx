@@ -50,7 +50,7 @@ export function InternshipLetter({ record, template }: Props) {
   const signer = record.signedBy;
 
   return (
-    <LetterSheet design={active.design}>
+    <LetterSheet design={active.design} letterhead={active.letterhead}>
       <LetterDate date={longDate(record.createdAt)} place={LETTERHEAD.city} />
 
       <div className="mt-[22px]">

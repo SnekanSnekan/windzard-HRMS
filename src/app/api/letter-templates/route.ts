@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
     }
-    const { key, title, body, design } = parsed.data;
+    const { key, title, body, design, letterhead } = parsed.data;
 
     const latest = await LetterTemplate.findOne({ key }).sort({ version: -1 }).select("version");
     const version = (latest?.version ?? 0) + 1;
@@ -74,6 +74,7 @@ export async function POST(request: NextRequest) {
       title,
       body,
       design,
+      letterhead: letterhead ?? null,
       isCurrent: true,
       updatedBy: session._id,
     });

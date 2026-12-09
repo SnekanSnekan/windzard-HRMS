@@ -53,6 +53,7 @@ const MODULES = [
   "events",
   "sales-tasks",
   "job-posts",
+  "letterheads",
 ];
 
 /** module → [anonymous, employeeNotOwner, employeeOwner, admin] */
@@ -67,6 +68,7 @@ const READ = {
   events: [false, true, true, true],
   "sales-tasks": [false, true, true, true],
   "job-posts": [false, true, true, true],
+  letterheads: [false, true, true, true],
 };
 
 test("every storage module has a declared read policy", () => {
@@ -101,7 +103,7 @@ test("upload: an employee may only write against their own id", () => {
 });
 
 test("upload: employees are shut out of the admin-only document modules", () => {
-  for (const module of ["user-documents", "employee-letters", "payslips"]) {
+  for (const module of ["user-documents", "employee-letters", "payslips", "job-posts", "letterheads"]) {
     assert.equal(canUploadAs(module, OWNER, ownerEmployee), false, `${module} as owner`);
     assert.equal(canUploadAs(module, OTHER, ownerEmployee), false, `${module} for another`);
   }

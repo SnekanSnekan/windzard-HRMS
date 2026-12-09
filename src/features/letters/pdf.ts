@@ -33,7 +33,7 @@ export async function downloadLetterPdf(pages: HTMLElement[], placement: Placeme
   const boxHeight = pageHeight - margin * 2;
 
   for (const [index, page] of pages.entries()) {
-    const canvas = await html2canvas(page, { scale: SCALE, backgroundColor: "#ffffff", logging: false });
+    const canvas = await html2canvas(page, { scale: SCALE, backgroundColor: "#ffffff", logging: false, useCORS: true });
     const image = canvas.toDataURL("image/png");
     const { width: imageWidth, height: imageHeight } = pdf.getImageProperties(image);
 

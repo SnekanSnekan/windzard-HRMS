@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { BrandMark } from "@/ui/brand-mark";
 import { NAVY, RED, designOf, type DesignKey } from "./designs";
+import { customLetterhead, type Letterhead } from "./letterhead";
 import { LETTERHEAD } from "./template";
+import { UploadedLetterhead } from "./uploaded-letterhead";
 
 /*
  * The company letterhead every letter is printed on.
@@ -16,6 +18,10 @@ import { LETTERHEAD } from "./template";
  * Every letter — internship joining, internship completion, offer, relieving —
  * renders its own words inside this one component, so the paper is identical
  * whichever letter goes out, and the design is a single stored choice.
+ *
+ * Design "custom" prints on an image the admin uploaded instead (see
+ * letterhead.ts): the image replaces the art, masthead, contact block and
+ * watermark, and the admin's own margins replace the design's.
  */
 
 export { NAVY as SHEET_NAVY, RED as SHEET_RED };
@@ -31,27 +37,36 @@ const SHEET = { width: "794px", minHeight: "1123px" } as const;
  */
 export function LetterSheet({
   design,
+  letterhead,
   className,
   children,
 }: {
   design?: DesignKey | string | null;
+  /** the uploaded image, used when `design` is "custom" */
+  letterhead?: Letterhead | null;
   className?: string;
   children: ReactNode;
 }) {
   const chosen = designOf(design);
+  const uploaded = customLetterhead(design, letterhead);
+  const room = uploaded ?? chosen.body;
 
   return (
     <div
       data-letter-page
-      data-design={chosen.key}
+      data-design={uploaded ? "custom" : chosen.key}
       style={{ ...SHEET, fontFamily: '"Poppins", sans-serif' }}
       className={cn(
         "relative mx-auto overflow-hidden bg-[#ffffff] text-[13px] leading-[21px] [print-color-adjust:exact]",
         className
       )}
     >
-      {/* the logo again, faint, through the middle of the page */}
-      <BrandMark
+      {uploaded ? (
+        <UploadedLetterhead file={uploaded.file} />
+      ) : (
+        <>
+          {/* the logo again, faint, through the middle of the page */}
+          <BrandMark
         plain
         variant="letterhead"
         src={LETTERHEAD.logo}
@@ -61,19 +76,21 @@ export function LetterSheet({
         // the wordmark carries more ink than a plain monogram, so it sits at the
         // quiet end of the 0.05–0.07 range and stays behind the words
         style={{ opacity: 0.05 }}
-      />
+          />
 
-      <chosen.Frame />
+          <chosen.Frame />
+        </>
+      )}
 
       {/* ---------- the letter itself ---------- */}
       <section
         className="relative flex min-h-full flex-col"
         style={{
           color: SHEET_INK,
-          paddingTop: chosen.body.top,
-          paddingBottom: chosen.body.bottom,
-          paddingLeft: chosen.body.x,
-          paddingRight: chosen.body.x,
+          paddingTop: room.top,
+          paddingBottom: room.bottom,
+          paddingLeft: room.x,
+          paddingRight: room.x,
         }}
       >
         {children}

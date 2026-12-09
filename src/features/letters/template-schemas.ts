@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { DESIGN_KEYS } from "./designs";
+import { CUSTOM_DESIGN, letterheadSchema } from "./letterhead";
 import { LETTER_KEYS, isBodyDriven, type LetterKey } from "./template";
 
 /*
@@ -11,7 +12,7 @@ import { LETTER_KEYS, isBodyDriven, type LetterKey } from "./template";
 const keys = [LETTER_KEYS.joining, LETTER_KEYS.completion, LETTER_KEYS.offer, LETTER_KEYS.relieving] as const;
 
 export const letterKeySchema = z.enum(keys);
-export const letterDesignSchema = z.enum(DESIGN_KEYS);
+export const letterDesignSchema = z.enum([...DESIGN_KEYS, CUSTOM_DESIGN]);
 
 /**
  * A saved edit. The server assigns the version; the body and the design are
@@ -30,11 +31,19 @@ export const letterTemplateSchema = z
       .max(40, "That is more paragraphs than a letter should have")
       .default([]),
     design: letterDesignSchema.optional(),
+    /** the uploaded image, when the design is "custom" */
+    letterhead: letterheadSchema.nullish(),
   })
   .refine((value) => !isBodyDriven(value.key as LetterKey) || value.body.length > 0, {
     error: "The letter needs at least one paragraph",
     path: ["body"],
-  });
+  })
+  .refine((value) => value.design !== CUSTOM_DESIGN || Boolean(value.letterhead?.file), {
+    error: "Upload a letterhead image, or pick one of the designs",
+    path: ["letterhead"],
+  })
+  // a built-in design carries no image, so a stale upload is not kept with it
+  .transform((value) => (value.design === CUSTOM_DESIGN ? value : { ...value, letterhead: null }));
 
 export const letterSnapshotSchema = z.object({
   templateKey: letterKeySchema,

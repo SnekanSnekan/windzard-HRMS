@@ -12,12 +12,13 @@
  *   photo       5MB   employee passport photo. Unchanged.
  *   document   10MB   payslips, employee letters, user documents. Unchanged.
  *   attachment 25MB   Task, Sales Task, Notice and Event attachments.
+ *   letterhead  5MB   an uploaded letter background: PNG or JPG only.
  *
  * `attachment` exists so those four modules can be raised without also raising
  * payslips and employee documents, which shared the `document` kind.
  */
 
-export type UploadKind = "resume" | "photo" | "document" | "attachment";
+export type UploadKind = "resume" | "photo" | "document" | "attachment" | "letterhead";
 
 const MB = 1024 * 1024;
 
@@ -60,6 +61,12 @@ export const UPLOAD_LIMITS: Record<UploadKind, { maxBytes: number; extensions: s
     extensions: OFFICE_EXTENSIONS,
     mimeTypes: OFFICE_MIME_TYPES,
   },
+  /** A letterhead image the letters print on. PNG and JPG are what the PDF export handles cleanly. */
+  letterhead: {
+    maxBytes: 5 * MB,
+    extensions: ["png", "jpg", "jpeg"],
+    mimeTypes: ["image/png", "image/jpeg"],
+  },
 };
 
 /** Which limit set each storage module is held to. */
@@ -75,6 +82,8 @@ export const MODULE_UPLOAD_KIND = {
   "sales-tasks": "attachment",
   // job posting images: the same image types and 5 MB ceiling as photos
   "job-posts": "photo",
+  // uploaded letterheads for the letter templates
+  letterheads: "letterhead",
 } as const satisfies Record<string, UploadKind>;
 
 export type UploadModule = keyof typeof MODULE_UPLOAD_KIND;

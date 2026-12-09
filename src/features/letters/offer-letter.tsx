@@ -47,7 +47,7 @@ export function OfferLetter({
 
   return (
     <>
-      <LetterPage design={design}>
+      <LetterPage design={design} letterhead={active.letterhead}>
         <LetterInfo>
           <InfoLine label="Employee Id: ">{user?.userCode}</InfoLine>
           <InfoLine label="Employee Name:">
@@ -79,7 +79,7 @@ export function OfferLetter({
       </LetterPage>
 
       {/* Page 2 (the legacy PDF's second capture; a page break when printing) */}
-      <LetterPage design={design} className="break-before-page">
+      <LetterPage design={design} letterhead={active.letterhead} className="break-before-page">
         <h4 className="text-left text-[18px] font-semibold" style={{ color: SHEET_NAVY }}>Annexure - 1</h4>
         <h4 className="mb-[10px] text-left text-[18px] font-semibold" style={{ color: SHEET_NAVY }}>Compensation Details</h4>
 

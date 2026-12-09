@@ -1,4 +1,5 @@
 import { workingShiftOf } from "@/lib/shift";
+import type { Letterhead } from "./letterhead";
 import {
   letterKind,
   letterAmount,
@@ -70,6 +71,8 @@ export type LetterTemplate = {
   body: string[];
   /** the letterhead this letter prints on; absent means the default */
   design?: string;
+  /** the uploaded image and its margins, when `design` is "custom" */
+  letterhead?: Letterhead | null;
 };
 
 export const DEFAULT_TEMPLATES: Record<LetterKey, LetterTemplate> = {
