@@ -3,8 +3,9 @@ import type { NextRequest } from "next/server";
 
 import { connectDB } from "@/config/dbConfig";
 import JobApplication from "@/models/JobApplication";
-import "@/models/Job";
+import Job from "@/models/Job";
 import { applicationStatusSchema } from "@/features/jobs/schemas";
+import { jobApplicationStatuses } from "@/features/jobs/lib";
 import { HttpError, requireAdmin } from "@/server/auth/session";
 import { isObjectId } from "@/server/http/object-id";
 import { messages } from "@/server/http/messages";
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ applica
   }
 }
 
-/** Applied → Shortlisted / Rejected / Hired. Nothing else about an application is editable. */
+/** Moves the application to another of its job's statuses. Nothing else about an application is editable. */
 export async function PUT(request: NextRequest, ctx: { params: Promise<{ applicationId: string }> }) {
   try {
     const { applicationId } = await ctx.params;
@@ -58,6 +59,15 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ applica
     const parsed = applicationStatusSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) {
       return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+    }
+
+    const application = await JobApplication.findById(applicationId).select("job").lean<{ job?: unknown }>();
+    if (!application) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
+
+    // only a status this job offers, so a stale screen cannot set a removed one
+    const job = await Job.findById(application.job).select("applicationStatuses").lean<{ applicationStatuses?: string[] }>();
+    if (!jobApplicationStatuses(job).includes(parsed.data.status)) {
+      return NextResponse.json({ message: `"${parsed.data.status}" is not a status of this job` }, { status: 400 });
     }
 
     const updated = await JobApplication.findByIdAndUpdate(applicationId, { status: parsed.data.status }, { new: true });

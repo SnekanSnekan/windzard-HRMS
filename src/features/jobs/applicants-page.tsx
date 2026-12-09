@@ -14,8 +14,7 @@ import { Button } from "@/ui/button";
 import { DataTable, type TableColumn } from "@/ui/data-table";
 import { Page } from "@/ui/page";
 import { ApplicationDialog } from "./application-dialog";
-import { APPLICATION_DOT, type Job, type JobApplication } from "./lib";
-import { APPLICATION_STATUSES } from "./schemas";
+import { jobApplicationStatuses, statusDot, type Job, type JobApplication } from "./lib";
 
 /*
  * Admin: the candidates for ONE job, reached from that job's Application
@@ -29,7 +28,7 @@ import { APPLICATION_STATUSES } from "./schemas";
 const LIST = "/api/job-applications";
 
 export function StatusBadge({ value }: { value?: string }) {
-  const dot = APPLICATION_DOT[(value ?? "Applied") as keyof typeof APPLICATION_DOT] ?? "bg-subtle";
+  const dot = statusDot(value);
   return (
     <span className="inline-flex items-center gap-2 whitespace-nowrap">
       <span className={cn("size-1.5 rounded-full", dot)} aria-hidden="true" />
@@ -38,13 +37,14 @@ export function StatusBadge({ value }: { value?: string }) {
   );
 }
 
-const statusChoices = APPLICATION_STATUSES.map((value) => ({ value, label: value }));
-
 export function ApplicantsPage({ jobId }: { jobId: string }) {
   const router = useRouter();
   const [open, setOpen] = useState<JobApplication | null>(null);
 
   const { data: job } = useResourceDoc<Job>("/api/jobs", jobId);
+  // this job's own list; the filter, the badges and the dialog all follow it
+  const statuses = jobApplicationStatuses(job);
+  const statusChoices = statuses.map((value) => ({ value, label: value }));
 
   const [filters, setFilters] = useQueryStates({
     status: parseAsString.withDefault(""),
@@ -120,7 +120,10 @@ export function ApplicantsPage({ jobId }: { jobId: string }) {
       />
 
       <ApplicationDialog
-        application={open}
+        // the refreshed row, so a status change shows in the open dialog at once
+        application={(open && rows.find((row) => row._id === open._id)) ?? open}
+        jobId={jobId}
+        statuses={statuses}
         listEndpoint={endpoint}
         open={open !== null}
         onOpenChange={(next) => !next && setOpen(null)}

@@ -15,8 +15,10 @@
  */
 import { DEFAULT_PAGE_SIZE } from "@/components/table/page-sizes";
 import { parseSort } from "@/features/resources/list-query";
+import { jobApplicationStatuses, type Job } from "@/features/jobs/lib";
 import {
   applicationStatusSchema,
+  applicationStatusesSchema,
   firstJobIssue,
   jobApplicationSchema,
   jobSchema,
@@ -188,6 +190,8 @@ defineMockRoute("GET", "/api/public/jobs/:publicId", ({ params }) => {
     ["_id", job._id],
     ...fields.map((field) => [field, job[field]]),
     ["department", departmentRef(job.department)],
+    // demo uploads are data: URLs, already viewable
+    ["imageUrl", job.image ?? null],
   ]);
   return { message: "Job fetched successfully", data };
 });
@@ -313,7 +317,13 @@ defineMockRoute("POST", APPLICATIONS, ({ body }) => {
   }
 
   const now = new Date().toISOString();
-  const doc: MockDoc = { ...parsed.data, status: "Applied", _id: newMockId(), createdAt: now, updatedAt: now };
+  const doc: MockDoc = {
+    ...parsed.data,
+    status: jobApplicationStatuses(job as Job)[0],
+    _id: newMockId(),
+    createdAt: now,
+    updatedAt: now,
+  };
   docs.unshift(doc);
   saveMockCollection(APPLICATIONS);
 
@@ -328,15 +338,44 @@ defineMockRoute("GET", `${APPLICATIONS}/:id`, ({ params }) => {
   return { message: "Application fetched successfully", data: { ...doc, job: jobRef(doc.job) } };
 });
 
-/** Applied → Shortlisted / Rejected / Hired. Nothing else is editable. */
+/** Moves the application to another of its job's statuses. Nothing else is editable. */
 defineMockRoute("PUT", `${APPLICATIONS}/:id`, ({ params, body }) => {
   const parsed = applicationStatusSchema.safeParse(body);
   if (!parsed.success) throw new MockError(parsed.error.issues[0]?.message ?? "Invalid request", 400);
 
   const doc = mockDocs(APPLICATIONS).find((item) => item._id === params.id);
   if (!doc) throw new MockError("No data found", 404);
+  const job = mockDocs(JOBS).find((item) => item._id === doc.job);
+  if (!jobApplicationStatuses(job as Job | undefined).includes(parsed.data.status)) {
+    throw new MockError(`"${parsed.data.status}" is not a status of this job`, 400);
+  }
 
   Object.assign(doc, { status: parsed.data.status, updatedAt: new Date().toISOString() });
   saveMockCollection(APPLICATIONS);
   return { message: "Application updated successfully", data: { ...doc, job: jobRef(doc.job) } };
+});
+
+/** A job's applicant statuses; one still held by applicants cannot be removed. */
+defineMockRoute("PUT", `${JOBS}/:id/statuses`, ({ params, body }) => {
+  const parsed = applicationStatusesSchema.safeParse(body);
+  if (!parsed.success) throw new MockError(parsed.error.issues[0]?.message ?? "Invalid request", 400);
+
+  const job = mockDocs(JOBS).find((item) => item._id === params.id);
+  if (!job) throw new MockError("No data found", 404);
+
+  const statuses = parsed.data.statuses;
+  const removed = jobApplicationStatuses(job as Job).filter((name) => !statuses.includes(name));
+  const holders = mockDocs(APPLICATIONS).filter((item) => item.job === job._id && removed.includes(String(item.status)));
+  if (holders.length > 0) {
+    const name = String(holders[0].status);
+    const count = holders.filter((item) => item.status === name).length;
+    throw new MockError(
+      `${count} applicant${count === 1 ? " is" : "s are"} still marked "${name}". Move them to another status before removing it.`,
+      409
+    );
+  }
+
+  Object.assign(job, { applicationStatuses: statuses, updatedAt: new Date().toISOString() });
+  saveMockCollection(JOBS);
+  return { message: "Applicant statuses updated successfully", data: { ...job, department: departmentRef(job.department) } };
 });

@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
 
+import { DEFAULT_APPLICATION_STATUSES } from "@/features/jobs/schemas";
+
 /*
  * A job opening, and the public posting that goes with it.
  *
@@ -50,6 +52,19 @@ const jobSchema = new mongoose.Schema(
     deadline: {
       type: Date,
       default: null,
+    },
+    /** optional picture shown on the public apply page: a storage key */
+    image: {
+      type: String,
+      default: null,
+    },
+    /**
+     * This job's applicant statuses, in order (the admin edits them on the
+     * applicants page). The first is what a new application starts as.
+     */
+    applicationStatuses: {
+      type: [String],
+      default: () => [...DEFAULT_APPLICATION_STATUSES],
     },
     /** open | closed */
     status: {

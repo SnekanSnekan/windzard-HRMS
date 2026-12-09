@@ -31,6 +31,7 @@ export const STORAGE_MODULES = [
   "notices",
   "events",
   "sales-tasks",
+  "job-posts",
 ] as const;
 
 export type StorageModule = (typeof STORAGE_MODULES)[number];
@@ -51,6 +52,9 @@ const MODULE_BUCKET: Record<StorageModule, string> = {
   notices: ATTACHMENTS_BUCKET,
   events: ATTACHMENTS_BUCKET,
   "sales-tasks": ATTACHMENTS_BUCKET,
+  // job posting images; the public apply page reaches them only through a
+  // link the server signs for an open job
+  "job-posts": ATTACHMENTS_BUCKET,
 };
 
 export const bucketFor = (module: StorageModule) => MODULE_BUCKET[module];

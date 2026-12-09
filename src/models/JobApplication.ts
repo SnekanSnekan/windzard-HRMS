@@ -48,7 +48,7 @@ const jobApplicationSchema = new mongoose.Schema(
     location: { type: String, trim: true },
     additionalDetails: { type: String, trim: true },
 
-    /** Applied | Shortlisted | Rejected | Hired */
+    /** one of the job's applicationStatuses; the route sets the job's first one on create */
     status: {
       type: String,
       trim: true,

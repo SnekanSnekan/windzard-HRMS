@@ -27,6 +27,7 @@ export type StorageModule =
   | "notices"
   | "events"
   | "sales-tasks"
+  | "job-posts"
   | "user-photos"
   | "user-documents"
   | "employee-letters"

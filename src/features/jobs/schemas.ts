@@ -23,12 +23,44 @@ const text = (max: number) => legacyNumber(z.string().trim().max(max).optional()
 
 export const JOB_STATUSES = ["open", "closed"] as const;
 export const EMPLOYMENT_TYPES = ["Full Time", "Part Time", "Internship", "Contract", "Temporary"] as const;
-export const APPLICATION_STATUSES = ["Applied", "Shortlisted", "Rejected", "Hired"] as const;
+/**
+ * The statuses a new job starts with. Each job keeps its own list
+ * (`applicationStatuses`), which the admin edits from the applicants page;
+ * a job saved before that list existed uses these.
+ */
+export const DEFAULT_APPLICATION_STATUSES = ["Applied", "Shortlisted", "Rejected", "Hired"] as const;
+/** @deprecated a job's statuses are its own now; see jobApplicationStatuses() in lib.ts */
+export const APPLICATION_STATUSES = DEFAULT_APPLICATION_STATUSES;
+export const MAX_APPLICATION_STATUSES = 20;
 
 export type JobStatus = (typeof JOB_STATUSES)[number];
-export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
+/** Any name the admin gave a status on that job, not a fixed set. */
+export type ApplicationStatus = string;
 
 /* ---------------- job (admin) ---------------- */
+
+/**
+ * The job's picture: a key in the job-posts module, a legacy URL, or a demo
+ * preview. "" or null removes it.
+ */
+const jobImage = z
+  .union([
+    z.literal(""),
+    z.null(),
+    z
+      .string()
+      .trim()
+      // a demo upload is the image itself as a data: URL (5 MB encodes to about 7 million characters)
+      .max(7_500_000, "Image must be 5 MB or smaller")
+      .refine((value) => {
+        const kind = classifyFileRef(value);
+        if (kind === "ephemeral") return true;
+        if (value.length > 2048) return false;
+        return kind === "legacy" || (kind === "supabase" && value.startsWith("job-posts/"));
+      }, "Image upload did not complete"),
+  ])
+  .optional()
+  .transform((value) => (value === undefined ? undefined : value || null));
 
 export const jobSchema = z.object({
   role: z.string({ error: "Job role is required" }).trim().min(1, "Job role is required").max(160),
@@ -41,6 +73,7 @@ export const jobSchema = z.object({
   // kept as sent, like every other date in this codebase; "" clears it
   deadline: z.union([z.string().trim().max(64), z.null()]).optional(),
   status: z.enum(JOB_STATUSES).optional(),
+  image: jobImage,
 });
 
 /* ---------------- application (public) ---------------- */
@@ -129,9 +162,34 @@ export const jobApplicationSchema = z.object({
   additionalDetails: text(2000),
 });
 
-/** Admin: the only thing an admin changes on an application. */
+/** One status name: trimmed, inner spaces collapsed, 1 to 40 characters. */
+const statusName = z
+  .string({ error: "Status name is required" })
+  .transform((value) => value.trim().replace(/\s+/g, " "))
+  .pipe(z.string().min(1, "Status name is required").max(40, "A status name can be at most 40 characters"));
+
+/**
+ * Admin: the only thing an admin changes on an application. Whether the name
+ * is one of that job's statuses is checked by the route, which has the job.
+ */
 export const applicationStatusSchema = z.object({
-  status: z.enum(APPLICATION_STATUSES),
+  status: statusName,
+});
+
+/**
+ * Admin: a job's whole status list, in order. The first one is what a new
+ * application starts as. Names are unique regardless of case, so "Hired" and
+ * "hired" cannot both exist and split one stage into two.
+ */
+export const applicationStatusesSchema = z.object({
+  statuses: z
+    .array(statusName)
+    .min(1, "Keep at least one status")
+    .max(MAX_APPLICATION_STATUSES, `A job can have at most ${MAX_APPLICATION_STATUSES} statuses`)
+    .refine(
+      (names) => new Set(names.map((name) => name.toLowerCase())).size === names.length,
+      "Each status name can be used only once"
+    ),
 });
 
 export type JobInput = z.infer<typeof jobSchema>;

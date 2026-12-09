@@ -5,6 +5,7 @@ import { connectDB } from "@/config/dbConfig";
 import Job from "@/models/Job";
 import JobApplication from "@/models/JobApplication";
 import { jobApplicationSchema } from "@/features/jobs/schemas";
+import { jobApplicationStatuses } from "@/features/jobs/lib";
 import { classifyFileRef } from "@/lib/file-ref";
 import { StorageError, verifyStoredObject } from "@/server/storage/service";
 import { HttpError, requireAdmin } from "@/server/auth/session";
@@ -52,9 +53,10 @@ export async function POST(request: NextRequest) {
     await connectDB();
 
     // the posting must still be open; a closed or unknown job accepts nothing
-    const job = await Job.findOne({ _id: parsed.data.job, status: "open" }).select("_id deadline").lean<{
+    const job = await Job.findOne({ _id: parsed.data.job, status: "open" }).select("_id deadline applicationStatuses").lean<{
       _id: unknown;
       deadline?: Date | null;
+      applicationStatuses?: string[];
     }>();
     if (!job) {
       return NextResponse.json({ message: "This job is no longer accepting applications" }, { status: 404 });
@@ -93,10 +95,10 @@ export async function POST(request: NextRequest) {
 
     /*
      * `status` is deliberately not taken from the body — the schema has no such
-     * key, so a candidate cannot post themselves in as Hired. It comes from the
-     * model default.
+     * key, so a candidate cannot post themselves in as Hired. It is the job's
+     * first status, which is "Applied" unless the admin changed the list.
      */
-    const created = await JobApplication.create(parsed.data);
+    const created = await JobApplication.create({ ...parsed.data, status: jobApplicationStatuses(job)[0] });
 
     // the candidate is told nothing about the record beyond "it arrived"
     return NextResponse.json({ data: { _id: created._id }, message: "Application submitted successfully" }, { status: 200 });

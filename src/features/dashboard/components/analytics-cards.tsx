@@ -107,10 +107,14 @@ export function ShareStrip({ items, total, expandable = false, detailsToggle = t
                 {item.person ? (
                   <Avatar person={item.person} size="sm" />
                 ) : (
-                  <span className="size-7 shrink-0 rounded-full bg-hatch ring-1 ring-line" />
+                  <>
+                    {/* below lg the status name needs this space more than the swatch does */}
+                    <span className="-mr-2 h-7 w-2 shrink-0 lg:mr-0 lg:w-7 lg:rounded-full lg:bg-hatch lg:ring-1 lg:ring-line" />
+                    <span className="block min-w-0 truncate font-medium first-letter:uppercase">{item.label}</span>
+                  </>
                 )}
-                <span className="truncate font-semibold">{formatNumber(item.count)}</span>
-                <span className="ml-auto shrink-0 text-xs text-muted">{formatPercent(share, 2)}</span>
+                <span className="shrink-0 font-semibold">{formatNumber(item.count)}</span>
+                <span className={`ml-auto shrink-0 text-xs text-muted ${item.person ? "" : "sm:max-lg:hidden"}`}>{formatPercent(share, 2)}</span>
                 {interactive && (
                   <button
                     type="button"

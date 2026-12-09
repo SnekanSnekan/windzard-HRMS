@@ -4,6 +4,8 @@ import type { NextRequest } from "next/server";
 import { connectDB } from "@/config/dbConfig";
 import Job from "@/models/Job";
 import "@/models/Department";
+import { classifyFileRef } from "@/lib/file-ref";
+import { signObject } from "@/server/storage/service";
 
 /*
  * The one route a candidate can reach without logging in: the posting behind
@@ -16,7 +18,7 @@ import "@/models/Department";
  * posting fields explicitly, so nothing internal can leak by being added to
  * the model later.
  */
-const PUBLIC_FIELDS = "role description requirements experience location employmentType deadline status publicId createdAt";
+const PUBLIC_FIELDS = "role description requirements experience location employmentType deadline status publicId createdAt image";
 
 export async function GET(_request: NextRequest, ctx: { params: Promise<{ publicId: string }> }) {
   try {
@@ -33,7 +35,16 @@ export async function GET(_request: NextRequest, ctx: { params: Promise<{ public
       return NextResponse.json({ data: null, message: "This job posting is no longer available" }, { status: 404 });
     }
 
-    return NextResponse.json({ data: job, message: "Job fetched successfully" });
+    /*
+     * The image lives in private storage. This route already decided the
+     * posting is public, so it signs a short-lived link for it here; the
+     * storage key itself is not sent.
+     */
+    const { image, ...posting } = job as typeof job & { image?: string | null };
+    const kind = classifyFileRef(image);
+    const imageUrl = kind === "supabase" ? await signObject(image as string).catch(() => null) : kind === "legacy" ? image : null;
+
+    return NextResponse.json({ data: { ...posting, imageUrl }, message: "Job fetched successfully" });
   } catch (error) {
     console.error("public job fetch failed:", error);
     return NextResponse.json({ data: null, message: "Could not load this job posting" }, { status: 500 });

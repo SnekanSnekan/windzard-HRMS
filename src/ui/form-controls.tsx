@@ -325,7 +325,8 @@ export function FileField({ id, value, onValueChange, prompt = "Click To Upload 
 
     setUploading(true);
     try {
-      const urls = await uploadFiles(allowed, { module });
+      // demo mode: a job image is opened on the public page, where a blob: URL from this tab would be dead
+      const urls = await uploadFiles(allowed, { module, durable: module === "job-posts" });
       onValueChange(multiple ? [...value, ...urls] : urls);
     } catch (error) {
       notify.error(error);

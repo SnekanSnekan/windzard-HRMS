@@ -46,6 +46,16 @@ export const jobFields: FieldConfig[] = [
     choices: JOB_STATUSES.map((value) => ({ value, label: value === "open" ? "Open" : "Closed" })),
     hint: "A closed job stops accepting applications and its link stops working",
   },
+  {
+    name: "image",
+    label: "Job Image",
+    kind: "files",
+    single: true,
+    module: "job-posts",
+    span: 12,
+    prompt: "Click to upload or drag an image here (JPG, PNG, WEBP, up to 5 MB)",
+    hint: "Shown on the application page, below the heading",
+  },
   { name: "description", label: "Job Description", kind: "notes", multiline: true, rows: 6, span: 12, placeholder: "What the role involves" },
   { name: "requirements", label: "Requirements", kind: "notes", multiline: true, rows: 6, span: 12, placeholder: "Skills and qualifications you expect" },
 ];

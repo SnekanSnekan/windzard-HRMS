@@ -19,6 +19,8 @@ import type { ParsedKey, StorageModule } from "./paths";
  *   user-photos        any signed-in user  (rendered in list views)
  *   tasks / notices / events / sales-tasks
  *                      any signed-in user  (matches the existing GET rules)
+ *   job-posts          any signed-in user  (job images; admins upload them,
+ *                      and the public page gets a server-signed link)
  *
  * Deletion is admin-only for every module, without exception.
  */
@@ -35,6 +37,7 @@ const READ_POLICY: Record<StorageModule, ReadPolicy> = {
   notices: "authenticated",
   events: "authenticated",
   "sales-tasks": "authenticated",
+  "job-posts": "authenticated",
 };
 
 /** May this session read the object this key names? */
@@ -63,6 +66,6 @@ export function canDeleteObject(session: Session | null | undefined): boolean {
 export function canUploadAs(module: StorageModule, ownerId: string, session: Session): boolean {
   if (isAdminType(session.userType)) return true;
   // employees may not write into the admin-only document modules at all
-  if (module === "user-documents" || module === "employee-letters" || module === "payslips") return false;
+  if (module === "user-documents" || module === "employee-letters" || module === "payslips" || module === "job-posts") return false;
   return ownerId === session._id;
 }

@@ -31,6 +31,7 @@ const MODULES = [
   "notices",
   "events",
   "sales-tasks",
+  "job-posts",
 ].join("|");
 
 const SUPABASE_KEY = new RegExp(

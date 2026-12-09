@@ -73,6 +73,8 @@ export const MODULE_UPLOAD_KIND = {
   notices: "attachment",
   events: "attachment",
   "sales-tasks": "attachment",
+  // job posting images: the same image types and 5 MB ceiling as photos
+  "job-posts": "photo",
 } as const satisfies Record<string, UploadKind>;
 
 export type UploadModule = keyof typeof MODULE_UPLOAD_KIND;

@@ -60,6 +60,7 @@ function formValues(record: Job | null): FormValues {
     status: record?.status ?? "open",
     description: record?.description ?? "",
     requirements: record?.requirements ?? "",
+    image: record?.image ? [record.image] : [],
   };
 }
 
@@ -72,7 +73,10 @@ export function JobsPage() {
 
   const close = () => setModal((state) => ({ ...state, open: false }));
 
-  const submit = async (values: FormValues) => {
+  const submit = async (formValues: FormValues) => {
+    // the upload field holds a list; a job keeps one image, and "" removes it
+    const image = Array.isArray(formValues.image) ? (formValues.image[0] ?? "") : (formValues.image ?? "");
+    const values = { ...formValues, image };
     const record = modal.record;
     if (record) await update.mutateAsync({ ...values, _id: record._id });
     else await create.mutateAsync(values);

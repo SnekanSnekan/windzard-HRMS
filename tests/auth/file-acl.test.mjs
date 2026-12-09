@@ -52,6 +52,7 @@ const MODULES = [
   "notices",
   "events",
   "sales-tasks",
+  "job-posts",
 ];
 
 /** module → [anonymous, employeeNotOwner, employeeOwner, admin] */
@@ -65,6 +66,7 @@ const READ = {
   notices: [false, true, true, true],
   events: [false, true, true, true],
   "sales-tasks": [false, true, true, true],
+  "job-posts": [false, true, true, true],
 };
 
 test("every storage module has a declared read policy", () => {

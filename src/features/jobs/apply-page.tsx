@@ -94,6 +94,8 @@ export function ApplyPage({ publicId }: { publicId: string }) {
   const [submitted, setSubmitted] = useState(false);
   const [failure, setFailure] = useState<string>("");
   const fileInput = useRef<HTMLInputElement>(null);
+  // a missing or expired image is left out rather than shown broken
+  const [imageFailed, setImageFailed] = useState(false);
 
   const {
     data: job,
@@ -245,6 +247,16 @@ export function ApplyPage({ publicId }: { publicId: string }) {
               Join Windzard Technologies and work with a team that puts people first. Tell us about yourself — it takes
               only a minute.
             </p>
+            {job.imageUrl && !imageFailed && (
+              // a stored upload behind a short-lived signed link, so a plain img rather than next/image
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={job.imageUrl}
+                alt={job.role ? `${job.role} at Windzard Technologies` : "Windzard Technologies"}
+                onError={() => setImageFailed(true)}
+                className="mt-1 max-h-80 w-full max-w-md rounded-[1.25rem] object-cover ring-1 ring-line"
+              />
+            )}
           </div>
 
           <div className="rounded-[1.5rem] bg-surface p-6 shadow-[0_20px_50px_-34px_rgb(28_28_32/0.3)] ring-1 ring-line">
