@@ -28,6 +28,8 @@ import { attendanceEndpoints, useAttendanceDelete, useAttendanceList } from "./u
 const statusChoices = [
   { value: "Present", label: "Present" },
   { value: "absent", label: "Absent" },
+  // a day left open is closed at the next Office In (closeStaleSessions in src/server/services/attendance.ts)
+  { value: "Auto Closed", label: "Auto Closed" },
 ];
 
 const unique = (values: (string | undefined)[]) => [...new Set(values.filter((value): value is string => Boolean(value)))];
