@@ -407,7 +407,7 @@ function UploadChoice({
       role="radio"
       aria-checked={selected}
       aria-label={letterhead?.file ? "Uploaded letterhead" : "Upload a letterhead (PDF, PNG or JPG)"}
-      title="Your own letterhead: PDF, PNG or JPG"
+      title="Your own letterhead: PDF, PNG or JPG (from Word, save as PDF first)"
       disabled={disabled || uploading}
       onClick={onSelect}
       className={cn(

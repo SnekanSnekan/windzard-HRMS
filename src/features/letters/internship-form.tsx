@@ -35,9 +35,11 @@ const workingFor = (mode: "create" | "edit"): FieldConfig => ({
   label: "WORKING FOR",
   kind: "select",
   span: 3,
+  // printed on the letter as {{company}}, so a letter cannot go out without it
+  required: true,
+  requiredMessage: "Working for is required",
   placeholder: "Select One",
   choices: [
-    { value: "null", label: "Select One" },
     { value: "Windzard Technologies Private Limited", label: " Windzard Technologies Private Limited" },
     { value: "Windzard Ecommerce Private Limited", label: " Windzard Ecommerce Private Limited" },
     { value: "Ternate Souls", label: mode === "create" ? " Ternate Souls " : " Ternate Souls" },
@@ -150,7 +152,8 @@ export function InternshipForm({ record, submitting, onSubmit, onCancel }: Props
       user: refId(record?.user),
       completionDate: toDateInput(record?.completionDate),
       remarks: record?.remarks ?? "",
-      workingFor: record?.workingFor ?? "",
+      // "null" is what the old "Select One" option stored: treat it as not chosen
+      workingFor: record?.workingFor && record.workingFor !== "null" ? record.workingFor : "",
       department: refId(record?.department),
       stipend: String(record?.stipend ?? ""),
       institutionName: record?.institutionName ?? "",

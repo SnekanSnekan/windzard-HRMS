@@ -9,6 +9,11 @@
  * sit behind the words, and the server has no PDF renderer, so the first page
  * is drawn here with pdf.js, which is loaded only when a PDF is actually picked.
  *
+ * Word files are not converted here. A browser-side Word renderer
+ * (docx-preview) was tried against the real company letterhead and misplaced
+ * its floating shapes and text boxes, so a .docx is refused with the one step
+ * that gives an exact result: Save As PDF in Word, then upload the PDF.
+ *
  * "Fit": the picture is scaled to fill an A4 page. An A4-shaped picture fills
  * it exactly; any other shape keeps its proportions, sits at the top (where a
  * masthead belongs) and centred across, on white.
@@ -23,7 +28,10 @@ const MAX_INPUT_BYTES = 20 * 1024 * 1024;
 /** The stored image stays under the letterheads module's 5 MB limit. */
 const MAX_OUTPUT_BYTES = 4.8 * 1024 * 1024;
 
-export const LETTERHEAD_PICK_ACCEPT = ".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg";
+const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+/* .docx/.doc are offered so the admin who picks one is told what to do, not silently filtered out */
+export const LETTERHEAD_PICK_ACCEPT = `.pdf,.png,.jpg,.jpeg,.docx,.doc,application/pdf,image/png,image/jpeg,${DOCX_TYPE},application/msword`;
 
 export class LetterheadImageError extends Error {}
 
@@ -32,6 +40,8 @@ type Source = { image: CanvasImageSource; width: number; height: number; notes: 
 const extensionOf = (name: string) => (name.includes(".") ? (name.split(".").pop() ?? "") : "").toLowerCase();
 
 const isPdf = (file: File) => file.type === "application/pdf" || extensionOf(file.name) === "pdf";
+const isDocx = (file: File) => file.type === DOCX_TYPE || extensionOf(file.name) === "docx";
+const isLegacyWord = (file: File) => file.type === "application/msword" || extensionOf(file.name) === "doc";
 const isImage = (file: File) =>
   ["image/png", "image/jpeg"].includes(file.type) || ["png", "jpg", "jpeg"].includes(extensionOf(file.name));
 
@@ -95,6 +105,11 @@ const toBlob = (canvas: HTMLCanvasElement, type: string, quality?: number) =>
  * anything the admin should know about how it was fitted.
  */
 export async function toLetterheadImage(file: File): Promise<{ file: File; notes: string[] }> {
+  if (isDocx(file) || isLegacyWord(file)) {
+    throw new LetterheadImageError(
+      `${file.name} is a Word file. In Word, use File → Save As → PDF (or Export → Create PDF), then upload the PDF so the letterhead comes out exactly as designed.`
+    );
+  }
   if (!isPdf(file) && !isImage(file)) {
     throw new LetterheadImageError(`${file.name} — pick a PDF, PNG or JPG`);
   }

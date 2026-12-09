@@ -172,7 +172,9 @@ export const employeeLetterSchema = z.object({
 
 export const internshipSchema = z.object({
   user: requiredRef("User"),
-  workingFor: str(200),
+  // the letter prints it as {{company}} ("For …"), so it cannot be left out;
+  // "null" is what the old "Select One" option posted
+  workingFor: required("Working for", 200).refine((value) => value !== "null", "Working for is required"),
   internshipLetterType: required("Letter type", 120),
   /* see the cross-field rule below: a completion letter needs this date */
   institutionName: str(200),
