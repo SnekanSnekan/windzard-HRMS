@@ -66,8 +66,13 @@ const approvalLabel = (value?: string) => (value === "yes" ? "Approved" : value 
 const filled = (entries: [string, string][]) => Object.fromEntries(entries.filter(([, value]) => value !== ""));
 
 
-/** Admin ("employer") and employee screens differ in endpoint, one column and the delete button. */
-export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveRequest> {
+/**
+ * One config for both scopes. `allRows` = the caller holds LV-REQ:view (every
+ * request, the "Leave Requests" screen); without it they see their own through
+ * SS-LV ("Leave Request"). The title and the approver column follow the scope;
+ * every button follows its own permission.
+ */
+export function leaveRequestsConfig(allRows: boolean): ResourceConfig<LeaveRequest> {
   return {
     endpoint: "/api/leave-requests",
     // Employees read their own requests: GET /api/leave-requests/{userId}
@@ -97,7 +102,7 @@ export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveReque
         ],
       },
     ],
-    title: isAdmin ? "Leave Requests" : "Leave Request",
+    title: allRows ? "Leave Requests" : "Leave Request",
     addLabel: "Add Leave Request",
     modalTitle: { create: "Create Leave Request", update: "Update Leave Request" },
     modalSize: "xl",
@@ -106,11 +111,11 @@ export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveReque
       { id: "startDate", header: "Start Date ", value: (row) => formatDayMonthYear(row.startDate), className: "whitespace-nowrap" },
       { id: "endDate", header: "EndD ate", value: (row) => formatDayMonthYear(row.endDate), className: "whitespace-nowrap" },
       { id: "reason", header: "Reason", value: (row) => row.reason },
-      // admin columns show the approver's email, staff columns the first name
+      // the all-requests screen shows the approver's email, the own-requests screen the first name
       {
         id: "approvedBy",
         header: " Approved By",
-        value: (row) => (isAdmin ? row.approvedBy?.email : row.approvedBy?.firstName) || "Nil",
+        value: (row) => (allRows ? row.approvedBy?.email : row.approvedBy?.firstName) || "Nil",
       },
       { id: "approvalRemarks", header: " Approval Remarks", value: (row) => row.approvalRemarks || "Nil" },
       {
@@ -172,7 +177,7 @@ export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveReque
           { value: "yes", label: "Yes" },
           { value: "no", label: "No" },
         ],
-        hidden: (_values, session) => !session.isAdmin,
+        hidden: (_values, session) => !session.can("LV-REQ", "approve"),
       },
       {
         name: "approvalRemarks",
@@ -181,7 +186,7 @@ export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveReque
         multiline: true,
         rows: 3,
         placeholder: "Input your Description Here",
-        hidden: (_values, session) => !session.isAdmin,
+        hidden: (_values, session) => !session.can("LV-REQ", "approve"),
       },
     ],
     toFormValues: (record) => {
@@ -216,11 +221,11 @@ export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveReque
         // Create: the requester is the signed-in user; no approver yet
         return { ...filled(entries), requestedBy: session.user._id };
       }
-      // Update: an admin's save stamps them as the approver (as today). An
-      // employee editing their own request keeps the original approver (ledger #46).
+      // Update: an approver's save stamps them as the approver (as today). Anyone
+      // else editing a request keeps the original approver (ledger #46).
       return {
         ...Object.fromEntries(entries),
-        ...(session.isAdmin ? { approvedBy: session.user._id } : {}),
+        ...(session.can("LV-REQ", "approve") ? { approvedBy: session.user._id } : {}),
       };
     },
     /*
@@ -230,11 +235,18 @@ export function leaveRequestsConfig(isAdmin: boolean): ResourceConfig<LeaveReque
      * enforces the identical rule in resourceItemRoute's DELETE, so hiding the
      * button is a convenience and not the control.
      */
-    can: () => ({ create: true, update: true, delete: true }),
+    module: "LV-REQ",
+    can: (session) => ({
+      create: session.canAny(["LV-REQ:create", "SS-LV:create"]),
+      // approving is done in the edit form (Approval Status)
+      update: session.canAny(["LV-REQ:edit", "LV-REQ:approve", "SS-LV:edit"]),
+      delete: session.canAny(["LV-REQ:delete", "SS-LV:delete"]),
+    }),
     canDeleteRow: (row, session) =>
       canDeleteRequest(
         { ownerId: row.requestedBy, status: row.approvalStatus },
-        { userId: session.user._id, isAdmin: session.isAdmin }
+        // LV-REQ:delete removes any request in any state; SS-LV only one's own while pending
+        { userId: session.user._id, isAdmin: session.can("LV-REQ", "delete") }
       ),
   };
 }

@@ -35,8 +35,10 @@ function query(result) {
   return chain;
 }
 
-const record = (op, argument) => {
-  globalThis.__MODEL_CALLS__.push({ op, argument });
+/* `payload` is the write's data (an update or a created document), so a test
+   can assert which fields actually reached the database. */
+const record = (op, argument, payload) => {
+  globalThis.__MODEL_CALLS__.push({ op, argument, ...(payload === undefined ? {} : { payload }) });
 };
 
 const model = {
@@ -56,9 +58,14 @@ const model = {
     record("countDocuments", filter);
     return Promise.resolve(rows().length);
   },
-  findByIdAndUpdate(id) {
-    record("findByIdAndUpdate", id);
-    return query(() => null);
+  findByIdAndUpdate(id, update) {
+    record("findByIdAndUpdate", id, update);
+    // __TEST_UPDATED__ lets a test have the write "find" its row (default: none, 404)
+    return query(() => globalThis.__TEST_UPDATED__ ?? null);
+  },
+  create(data) {
+    record("create", null, data);
+    return Promise.resolve({ _id: "6ae0493ac8ef97de4e253fff", ...data });
   },
   findByIdAndDelete(id) {
     record("findByIdAndDelete", id);

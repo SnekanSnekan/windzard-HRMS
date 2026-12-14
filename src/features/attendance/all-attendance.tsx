@@ -10,6 +10,7 @@ import { Confirm } from "@/ui/confirm";
 import { DataTable } from "@/ui/data-table";
 import { SearchableSelect } from "@/components/filters/searchable-select";
 import { FieldShell } from "@/ui/form-controls";
+import { useCan } from "@/features/rbac/use-permissions";
 import { legacyDeleteConfirm } from "@/features/resources/types";
 import { fetchAllPages, useResourceList, useResourcePage } from "@/features/resources/use-resource";
 import { listSearchParams } from "@/features/resources/list-query";
@@ -44,6 +45,8 @@ export function AllAttendance() {
   const { data: users = [] } = useResourceList<AttendanceUser & { _id: string }>("/api/users");
   const dateFilter = useDateRangeFilter();
   const remove = useAttendanceDelete();
+  const canEdit = useCan("AT-ATT", "edit");
+  const canDelete = useCan("AT-ATT", "delete");
   const [editing, setEditing] = useState<{ open: boolean; record: Attendance | null }>({ open: false, record: null });
 
   const [filters, setFilters] = useQueryStates({
@@ -137,13 +140,17 @@ export function AllAttendance() {
          */
         exportCsv={{
           filename: datedFilename("attendance"),
+          module: "AT-ATT",
           fetchAll: async () => (await fetchAllPages<Attendance>(endpoint)).filter((row) => row.user),
         }}
         actions={(row) => (
           <>
-            <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => setEditing({ open: true, record: row })}>
-              <Pencil size={14} />
-            </Button>
+            {canEdit && (
+              <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => setEditing({ open: true, record: row })}>
+                <Pencil size={14} />
+              </Button>
+            )}
+            {canDelete && (
             <Confirm
               title={legacyDeleteConfirm.title}
               okText={legacyDeleteConfirm.okText}
@@ -154,6 +161,7 @@ export function AllAttendance() {
                 <Trash2 size={14} />
               </Button>
             </Confirm>
+            )}
           </>
         )}
       />

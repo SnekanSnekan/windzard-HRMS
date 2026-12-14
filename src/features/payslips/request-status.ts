@@ -33,7 +33,7 @@ export const STATUS_CHOICES = [
 /**
  * Whether the Status box is shown.
  *
- * Admin only — `adminFields: ["status", …]` on the server strips it from an
+ * Deciders only (PY-REQ:approve) — `adminFields: ["status", …]` on the server strips it from an
  * employee's body anyway (src/server/crud/hr-records.ts), so this hides a
  * control whose value would be dropped.
  *
@@ -43,8 +43,8 @@ export const STATUS_CHOICES = [
  * own default, and letting an admin file an already-approved request would be
  * inventing behaviour nobody asked for.
  */
-export const statusHidden = (value: unknown, isAdmin: boolean): boolean =>
-  !isAdmin || !String(value ?? "").trim();
+export const statusHidden = (value: unknown, canDecide: boolean): boolean =>
+  !canDecide || !String(value ?? "").trim();
 
 /**
  * The status to send, or undefined to leave it alone.

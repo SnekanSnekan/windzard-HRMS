@@ -41,9 +41,10 @@ const deleteRoute = await import("../../src/app/api/files/[...key]/route.ts");
 
 const mock = globalThis.__MOCK_STORAGE__;
 
-const ADMIN = { _id: "6adf45fd460a54377d5435b3", userType: "employer" };
-const EMPLOYEE = { _id: "6adf45fd460a54377d5435b4", userType: "employee" };
-const OTHER = { _id: "6adf45fd460a54377d5435b5", userType: "employee" };
+const { adminSession, employeeSession } = await import("../api/lib/sessions.mjs");
+const ADMIN = adminSession("6adf45fd460a54377d5435b3");
+const EMPLOYEE = employeeSession("6adf45fd460a54377d5435b4");
+const OTHER = employeeSession("6adf45fd460a54377d5435b5");
 
 const as = (session) => {
   globalThis.__TEST_SESSION__ = session;

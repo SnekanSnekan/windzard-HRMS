@@ -15,6 +15,7 @@ import { fullName } from "@/features/dashboard/lib/metrics";
 import { roleLabel } from "@/features/profile/profile-page";
 import { useSessionUser, type SessionUser } from "@/queries/dashboard";
 import { Avatar } from "@/ui/avatar";
+import { useCan } from "@/features/rbac/use-permissions";
 import { useSwitchAccount, useSwitchableAccounts } from "./use-accounts";
 
 /** Admin first, then the other roles by name. */
@@ -26,16 +27,17 @@ function groupByRole(users: SessionUser[]) {
 
 /**
  * "Switch user" in the account menu: one row per role, its people in a submenu.
- * Shown only to an admin, or to an admin who has switched into another account;
- * the server decides which (src/app/api/users/accounts/route.ts).
+ * Shown to a holder of AD-USR:edit, or to one who has switched into another
+ * account; the server decides which (src/app/api/users/accounts/route.ts).
  */
 export function AccountSwitcher() {
-  const { user, isAdmin } = useSessionUser();
+  const { user } = useSessionUser();
+  const canSwitch = useCan("AD-USR", "edit");
   const { data, isPending, isError } = useSwitchableAccounts();
   const switchAccount = useSwitchAccount();
 
-  // an employee's menu has no switcher, so it shows neither a loader nor an error for one
-  if (!data && !isAdmin) return null;
+  // without AD-USR:edit the menu has no switcher, so it shows neither a loader nor an error for one
+  if (!data && !canSwitch) return null;
 
   const admin = data && data.actorId !== user._id ? data.users.find((account) => account._id === data.actorId) : undefined;
   const switchingTo = switchAccount.isPending ? switchAccount.variables : undefined;

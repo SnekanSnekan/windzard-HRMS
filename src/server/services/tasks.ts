@@ -2,7 +2,7 @@ import { addDays, startOfDay } from "date-fns";
 
 import Client from "@/models/Client";
 import User from "@/models/User";
-import { isAdminType, type Session } from "@/server/auth/session";
+import { can, type Session } from "@/server/auth/session";
 import { literal } from "@/features/resources/list-query";
 import { decodeFilterValues } from "@/features/tasks/filter-values";
 
@@ -68,6 +68,9 @@ export const TASK_POPULATE = [
   { path: "experienceIn", select: "name" },
 ];
 
+/** TK-TSK:view: every task, not just those assigned to the caller. */
+export const canSeeAllTasks = (session: Session) => can(session, "TK-TSK", "view");
+
 export type TaskListOptions = {
   /** when set, only this user's tasks (the `[taskId]` route's segment) */
   assignedTo?: string | null;
@@ -76,8 +79,9 @@ export type TaskListOptions = {
 /**
  * Builds the Mongo filter for the task list.
  *
- * `session` decides whose tasks are visible: an admin sees everyone's, an
- * employee only their own, whatever the request asked for.
+ * `session` decides whose tasks are visible: TK-TSK:view sees everyone's,
+ * anyone else (SS-TSK:view, checked by the route) only their own, whatever the
+ * request asked for.
  */
 export async function buildTaskQuery(
   searchParams: URLSearchParams,
@@ -87,7 +91,7 @@ export async function buildTaskQuery(
   const get = (key: string) => searchParams.get(key) ?? "";
   /** a filter's values; [] when it was not sent */
   const list = (key: string) => decodeFilterValues(get(key));
-  const admin = isAdminType(session.userType);
+  const admin = canSeeAllTasks(session);
 
   const searchAssignedBy = list("searchAssignedBy");
   // #26: an employee's own id wins; their searchAssignedTo is ignored

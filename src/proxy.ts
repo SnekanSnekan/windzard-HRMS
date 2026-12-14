@@ -58,8 +58,21 @@ export async function proxy(request: NextRequest) {
   // The API is always authenticated and role-checked here, in every mode. The demo
   // cookie is never a credential: a demo session never calls the API.
   if (pathname.startsWith("/api/")) {
-    const denied = authorize(request.method, pathname, await readSession(request));
-    return denied ? NextResponse.json({ message: denied.message }, { status: denied.status }) : NextResponse.next();
+    const session = await readSession(request);
+    const denied = authorize(request.method, pathname, session);
+    /*
+     * RBAC blueprint §9.5 shape, with the top-level `message` every existing
+     * client reads kept beside it. X-Permissions-Version tells the browser
+     * when to refetch /api/me/permissions (§10).
+     */
+    const response = denied
+      ? NextResponse.json(
+          { message: denied.message, error: { code: denied.code, message: denied.message, details: denied.details ?? {} } },
+          { status: denied.status }
+        )
+      : NextResponse.next();
+    if (session) response.headers.set("X-Permissions-Version", String(session.access.version));
+    return response;
   }
 
   // only in a demo build: the cookie is visitor-writable, so outside one it is

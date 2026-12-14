@@ -33,6 +33,7 @@ export function InternshipsPage() {
   return (
     <LettersPage<Internship>
       endpoint="/api/internships"
+      module="LT-ISS"
       title="Internships"
       // Add / Edit open as full pages, like Add User
       editorRoute="/internships"

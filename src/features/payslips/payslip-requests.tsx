@@ -6,7 +6,7 @@ import { ExternalLink } from "lucide-react";
 import { formatMonth } from "@/lib/dates";
 import { cn } from "@/lib/cn";
 import { ResourcePage } from "@/features/resources/resource-page";
-import { useSession } from "@/features/resources/use-session";
+import { useCan } from "@/features/rbac/use-permissions";
 import { canDeleteRequest } from "@/features/resources/request-status";
 import { str, type ResourceConfig, type Session } from "@/features/resources/types";
 import { Button } from "@/ui/button";
@@ -49,16 +49,18 @@ function ViewPayslipButton({ row }: { row: PayslipRequest }) {
 const userEmail = (doc: Doc) => (typeof doc.email === "string" ? doc.email : "");
 
 /**
- * /payslip-requests (admin "Requests", employee "Payslip Request"). Admins see
- * every request, can pick the approver, the payslip and remarks, and delete;
- * employees see their own requests and only the month. Strings verbatim from
+ * /payslip-requests ("Requests" with PY-REQ:view, "Payslip Request" for the
+ * self-service SS-PSL scope). Deciding a request — picking the approver, the
+ * payslip, remarks and the status — is PY-REQ:approve; everyone else sets only
+ * the month. Strings verbatim from
  * payslip-requests/page.js and PayslipRequestForm.js (ICPR).
  */
-export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipRequest> {
-  const adminOnly = (_values: unknown, session: Session) => !session.isAdmin;
+export function payslipRequestsConfig(allRows: boolean): ResourceConfig<PayslipRequest> {
+  const deciderOnly = (_values: unknown, session: Session) => !session.can("PY-REQ", "approve");
   return {
     endpoint: ENDPOINT,
-    title: isAdmin ? "Requests" : "Payslip Request",
+    module: "PY-REQ",
+    title: allRows ? "Requests" : "Payslip Request",
     description: "Payslips",
     addLabel: "Add Request",
     modalTitle: { create: "Create Request", update: "Update Request" },
@@ -76,9 +78,13 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
      * (src/server/crud/resource-route.ts), so this only hides a button that
      * would be refused anyway.
      */
-    can: () => ({ create: true, update: true, delete: true }),
+    can: (session) => ({
+      create: session.canAny(["PY-REQ:create", "SS-PSL:create"]),
+      update: session.canAny(["PY-REQ:edit", "PY-REQ:approve", "SS-PSL:edit"]),
+      delete: session.canAny(["PY-REQ:delete", "SS-PSL:delete"]),
+    }),
     canDeleteRow: (row, session) =>
-      canDeleteRequest({ ownerId: row.requestedBy, status: row.status }, { userId: session.user._id, isAdmin: session.isAdmin }),
+      canDeleteRequest({ ownerId: row.requestedBy, status: row.status }, { userId: session.user._id, isAdmin: session.can("PY-REQ", "delete") }),
     columns: [
       { id: "requestedBy", header: "Requested User", value: (row) => row.requestedBy?.email || "Nil", sortable: true },
       { id: "payslipPeriod", header: "Period", value: (row) => formatDayMonthYear(row.payslipPeriod) },
@@ -100,7 +106,7 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
         kind: "select",
         placeholder: "Select a User",
         span: 6,
-        hidden: adminOnly,
+        hidden: deciderOnly,
         options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: userEmail, fields: ["_id", "email", "firstName", "lastName"] },
       },
       {
@@ -109,7 +115,7 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
         kind: "select",
         placeholder: "Select a Playslip",
         span: 6,
-        hidden: adminOnly,
+        hidden: deciderOnly,
         options: {
           endpoint: "/api/payslips",
           value: (doc) => doc._id,
@@ -119,7 +125,7 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
           },
         },
       },
-      /* Status: admin-only, edit-only, and the rule for it is in ./request-status */
+      /* Status: deciders only (PY-REQ:approve), edit-only, and the rule for it is in ./request-status */
       {
         name: "status",
         label: "Status",
@@ -127,7 +133,7 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
         span: 6,
         placeholder: "Select a Status",
         choices: STATUS_CHOICES,
-        hidden: (values, session) => statusHidden(values.status, session.isAdmin),
+        hidden: (values, session) => statusHidden(values.status, session.can("PY-REQ", "approve")),
       },
       {
         name: "remarks",
@@ -136,7 +142,7 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
         multiline: true,
         rows: 3,
         placeholder: "Input your Description Here",
-        hidden: adminOnly,
+        hidden: deciderOnly,
       },
     ],
     toFormValues: (record) => ({
@@ -159,9 +165,9 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
 
       const common = {
         payslipPeriod: str(values.payslipPeriod) || undefined,
-        payslip: session.isAdmin ? str(values.payslip) || undefined : refId(record?.payslip) || undefined,
+        payslip: session.can("PY-REQ", "approve") ? str(values.payslip) || undefined : refId(record?.payslip) || undefined,
         // untouched on create → the schema default "nil"
-        remarks: session.isAdmin ? (record ? str(values.remarks) : str(values.remarks) || undefined) : undefined,
+        remarks: session.can("PY-REQ", "approve") ? (record ? str(values.remarks) : str(values.remarks) || undefined) : undefined,
       };
       if (!record) {
         return compact({ ...common, requestedBy: session.user?._id, approvedBy: picked || undefined });
@@ -176,8 +182,8 @@ export function payslipRequestsConfig(isAdmin: boolean): ResourceConfig<PayslipR
 }
 
 export function PayslipRequestsScreen() {
-  const { isAdmin } = useSession();
-  const config = useMemo(() => payslipRequestsConfig(isAdmin), [isAdmin]);
+  const allRows = useCan("PY-REQ", "view");
+  const config = useMemo(() => payslipRequestsConfig(allRows), [allRows]);
   return <ResourcePage config={config} />;
 }
 

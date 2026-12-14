@@ -19,6 +19,7 @@ import { http } from "@/lib/http";
 import { cn } from "@/lib/utils";
 import { serverNow } from "@/lib/server-clock";
 import { formatDuration, useSessionUser, workedMs, type AttendanceRecord } from "@/queries/dashboard";
+import { useCan } from "@/features/rbac/use-permissions";
 import { Select, type SelectOption } from "@/ui/form-controls";
 
 const dayStatuses = ["Completed", "Pending", "Continuing Tomorrow"] as const;
@@ -46,7 +47,9 @@ const personName = (task: Task) => task.candidateName && task.candidateName !== 
  * an optional summary and the overall status. Confirm only ends the attendance.
  */
 export function OfficeOutDrawer({ open, onClose, record, submitting, onConfirm }: Props) {
-  const { user, isAdmin } = useSessionUser();
+  const { user } = useSessionUser();
+  // the full status list goes with the all-tasks scope, as on the task form
+  const allTasks = useCan("TK-TSK", "view");
   const queryClient = useQueryClient();
   // the Office Out time is taken when the drawer opens
   /*
@@ -68,9 +71,9 @@ export function OfficeOutDrawer({ open, onClose, record, submitting, onConfirm }
   });
 
   const statusOptions = useMemo<SelectOption[]>(() => {
-    const list = (isAdmin ? ADMIN_STATUSES : EMPLOYEE_STATUSES) as readonly string[];
+    const list = (allTasks ? ADMIN_STATUSES : EMPLOYEE_STATUSES) as readonly string[];
     return list.map((status) => ({ value: status, label: status.trim() }));
-  }, [isAdmin]);
+  }, [allTasks]);
 
   // PUT /api/tasks and the status tracker entry, as the Tasks page's edit form does
   const changeStatus = useMutation({

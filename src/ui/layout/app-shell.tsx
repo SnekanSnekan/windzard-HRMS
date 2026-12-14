@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, LogOut, Menu, PanelLeft, Plus, Search, Settings, User, X } from "lucide-react";
@@ -29,7 +29,11 @@ import { Dialog } from "@/ui/dialog";
 import { useDismissOnOutside } from "@/ui/use-dismiss";
 import { iconPressOpensPage } from "@/features/notifications/seen-store";
 import { useMarkSectionSeen, useMarkSeenOnOpen, useNavBadges } from "@/features/notifications/use-nav-badges";
-import { accountLinks, adminNavigation, employeeNavigation, utilityNavigation, type NavGroup } from "./navigation";
+import { QUEUE_BADGE_GROUPS } from "@/features/notifications/seen-store";
+import { usePermissions } from "@/features/rbac/use-permissions";
+import { canAny } from "@/lib/rbac/can";
+import { RouteGuard } from "@/ui/rbac/route-guard";
+import { accountLinks, navigationFor, utilityNavigation, type NavGroup } from "./navigation";
 
 const isAccountPath = (pathname: string) => pathname === "/settings" || pathname === "/profile";
 
@@ -128,9 +132,9 @@ function NavBadge({ count }: { count: number }) {
   );
 }
 
-/** What a badge means, spoken. Admin counts are a queue; employee counts are news. */
-const badgeLabel = (count: number, isAdmin: boolean) =>
-  count <= 0 ? "" : isAdmin ? `, ${count} waiting` : `, ${count} new`;
+/** What a badge means, spoken. An approver's queue is waiting work; everything else is news. */
+const badgeLabel = (count: number, groupId: string) =>
+  count <= 0 ? "" : QUEUE_BADGE_GROUPS.has(groupId) ? `, ${count} waiting` : `, ${count} new`;
 
 /* ---------- icon rail (reference: round icon buttons, active = filled brand) ---------- */
 
@@ -148,13 +152,11 @@ function IconRail({
   groups,
   onLogout,
   badges,
-  isAdmin,
   onNavigate,
 }: {
   groups: NavGroup[];
   onLogout: () => void;
   badges: Record<string, number>;
-  isAdmin: boolean;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
@@ -193,8 +195,18 @@ function IconRail({
         them. An admin has eight group icons; the column needs ~700px before
         those two, which a laptop viewport does not have once browser chrome is
         counted, and a phone never does.
+
+        `w-full` + `overflow-x-hidden` + no scrollbar: centred in the rail, the
+        nav was only as wide as an icon (44px), so the badge poking out at
+        -right-0.5 and the active icon's shadow made it scroll sideways and a
+        little scrollbar appeared under the icons, letting the whole column be
+        dragged left and right. At the rail's full 80px nothing overflows
+        sideways; `py-1` keeps the active shadow from being clipped.
       */}
-      <nav aria-label="Sections" className="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-y-auto">
+      <nav
+        aria-label="Sections"
+        className="flex min-h-0 w-full flex-1 flex-col items-center gap-3 overflow-y-auto overflow-x-hidden py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {groups.map((group) => {
           const Icon = group.icon;
           const isCurrent = isGroupActive(group, pathname);
@@ -206,8 +218,8 @@ function IconRail({
             <button
               key={group.id}
               type="button"
-              title={count > 0 ? `${group.label}${badgeLabel(count, isAdmin)}` : group.label}
-              aria-label={`${group.label}${badgeLabel(count, isAdmin)}`}
+              title={count > 0 ? `${group.label}${badgeLabel(count, group.id)}` : group.label}
+              aria-label={`${group.label}${badgeLabel(count, group.id)}`}
               aria-current={isCurrent ? "page" : undefined}
               aria-expanded={single ? undefined : isOpen}
               onClick={() => {
@@ -336,11 +348,11 @@ function NavPanel({
       {/*
         Beside the rail this header is sized so the two columns read as one.
 
-        The rail puts its first icon at 140px (py-4 + the 44px logo chip + gap-3 +
-        the 44px panel toggle + mb-3 + gap-3) and the icon is 44 tall, so its
-        middle is at 162. A page row here
+        The rail puts its first icon at 144px (py-4 + the 44px logo chip + gap-3 +
+        the 44px panel toggle + mb-3 + gap-3 + the nav's py-1) and the icon is 44
+        tall, so its middle is at 166. A page row here
         is 30.7 tall (py-1.5 either side of a 13px line at the inherited 1.25/
-        0.875 ratio), so the header has to be 147 for the middle of "Home" to
+        0.875 ratio), so the header has to be 151 for the middle of "Home" to
         land on the middle of that icon — otherwise Home floats ~47px above it,
         which is what it did. `items-start pt-4` then puts the wordmark at 16px,
         the same y as the logo chip, instead of centring it in the taller box.
@@ -351,7 +363,7 @@ function NavPanel({
       <Link
         href="/dashboard"
         onClick={onNavigate}
-        className={cn("flex shrink-0 pl-2", alignToRail ? "h-[147px] items-start pt-4" : "h-14 items-center")}
+        className={cn("flex shrink-0 pl-2", alignToRail ? "h-[151px] items-start pt-4" : "h-14 items-center")}
       >
         {/* 104×54 at w-26 left barely a pixel inside the shorter bar, so it is
             scaled to sit in it with a little room */}
@@ -458,6 +470,10 @@ function NavPanel({
 function TopBar({ groups }: { groups: NavGroup[] }) {
   const router = useRouter();
   const { user } = useSessionUser();
+  const { access } = usePermissions();
+  const canOpenTasks = canAny(access, ["TK-TSK:view", "SS-TSK:view"]);
+  // the role the user holds, where the permissions name one; the user type otherwise
+  const role = access?.roles?.[0]?.name ?? roleLabel(user);
   const openMobileNav = useUIStore((state) => state.openMobileNav);
   const { ask: askLogout, dialog: logoutDialog } = useLogoutConfirm();
   const [query, setQuery] = useState("");
@@ -541,7 +557,7 @@ function TopBar({ groups }: { groups: NavGroup[] }) {
                 <p className="truncate text-[13px] font-medium text-foreground">{fullName(user)}</p>
                 <p className="truncate text-xs text-muted-foreground">{user.email}</p>
                 <span className="mt-1 inline-block rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
-                  {roleLabel(user)}
+                  {role}
                 </span>
               </div>
             </div>
@@ -559,6 +575,7 @@ function TopBar({ groups }: { groups: NavGroup[] }) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {canOpenTasks && (
         <Link
           href="/tasks"
           title="Tasks"
@@ -567,6 +584,7 @@ function TopBar({ groups }: { groups: NavGroup[] }) {
         >
           <Plus size={18} />
         </Link>
+        )}
       </div>
       {logoutDialog}
     </header>
@@ -576,7 +594,7 @@ function TopBar({ groups }: { groups: NavGroup[] }) {
 /* ---------- shell ---------- */
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { isAdmin } = useSessionUser();
+  const { access } = usePermissions();
   const isPanelOpen = useUIStore((state) => state.isPanelOpen);
   const closePanel = useUIStore((state) => state.closePanel);
   const isMobileNavOpen = useUIStore((state) => state.isMobileNavOpen);
@@ -584,7 +602,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { ask: askLogout, dialog: logoutDialog } = useLogoutConfirm();
   useApplyProfileOverrides();
   useFollowAccountChange();
-  const groups = isAdmin ? adminNavigation : employeeNavigation;
+  // ONE navigation tree; a link shows only with a permission that opens it (RBAC blueprint §10)
+  const groups = useMemo(() => navigationFor(access), [access]);
 
   /*
    * Tapping the page closes the navigation panel.
@@ -607,7 +626,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex">
         {/* Tablet and desktop: rail always, panel on demand */}
         <aside ref={sidebarRef} className="sticky top-0 z-30 hidden h-screen shrink-0 md:flex">
-          <IconRail groups={groups} onLogout={askLogout} badges={badges} isAdmin={isAdmin} />
+          <IconRail groups={groups} onLogout={askLogout} badges={badges} />
           {isPanelOpen && (
             <>
               {/* Tablet: the panel floats over the content */}
@@ -674,7 +693,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <div className="min-w-0 flex-1 px-4 pb-6 md:pl-1 md:pr-6">
           <TopBar groups={groups} />
-          <main>{children}</main>
+          <main>
+            <RouteGuard>{children}</RouteGuard>
+          </main>
         </div>
       </div>
       {logoutDialog}

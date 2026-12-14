@@ -92,6 +92,21 @@ const userSchema = new Schema({
       type: String,
       default: 'employee'
     },
+    /*
+     * RBAC role assignments (src/models/Role.ts). Effective permissions are the
+     * union of these roles. Written by the RBAC migration and, later, only by
+     * the user-roles API. Empty on a record created before the migration ran;
+     * the resolver then falls back to the system role for `userType`.
+     */
+    roleIds: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Role" }],
+      default: undefined,
+    },
+    /** Optimistic concurrency for role assignments (rule R14). */
+    rolesRevision: {
+      type: Number,
+      default: 1,
+    },
     address:{
       type: String,
 

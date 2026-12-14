@@ -6,7 +6,9 @@ import Task from "@/models/Task";
 import User from "@/models/User";
 import Client from "@/models/Client";
 import Experience from "@/models/Experience";
-import { HttpError, isAdminType, requireUser } from "@/server/auth/session";
+import { HttpError, requireAnyPermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
+import { canSeeAllTasks } from "@/server/services/tasks";
 import { messages } from "@/server/http/messages";
 
 void User;
@@ -17,8 +19,8 @@ void Experience;
 export async function GET(request: NextRequest) {
   try {
     await connectDB();
-    const session = await requireUser(request);
-    const scope = isAdminType(session.userType) ? {} : { assignedTo: session._id };
+    const session = await requireAnyPermission(request, ["TK-TSK:view", "SS-TSK:view"]);
+    const scope = canSeeAllTasks(session) ? {} : { assignedTo: session._id };
 
     const allTaskStats = await Task.find(scope)
       .populate("assignedTo", "firstName lastName email")
@@ -29,7 +31,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ message: "All Task Stats Fetched Successfully", data: allTaskStats });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("task stats failed:", error);
     return NextResponse.json({ message: messages.errors.loadFailed }, { status: 500 });
   }

@@ -3,6 +3,7 @@ import { isDemoActive } from "@/lib/demo";
 import { recordServerDate } from "@/lib/server-clock";
 import { toast } from "sonner";
 import { handleMockRequest } from "@/mocks/server";
+import { notePermissionDenied, notePermissionsVersion } from "@/features/rbac/version-signal";
 
 /** Every API route answers `{ message, data }` (blueprint §7). */
 export type Envelope<T> = { message?: string; data: T };
@@ -15,7 +16,7 @@ export class ApiError extends Error {
   }
 }
 
-type Method = "GET" | "POST" | "PUT" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /**
  * The server says the session is gone (cookie expired, user deactivated): drop the
@@ -53,6 +54,10 @@ async function request<T>(method: Method, url: string, body?: unknown): Promise<
   });
   recordServerDate(response.headers.get("date"), sentAt, Date.now(), response.headers.has("age"));
 
+  // RBAC: a newer permissions version, or a 403, makes usePermissions() refetch
+  notePermissionsVersion(response.headers.get("x-permissions-version"));
+  if (response.status === 403) notePermissionDenied();
+
   const payload = (await response.json().catch(() => ({}))) as Partial<Envelope<T>>;
   if (response.status === 401) expireSession();
   if (!response.ok) {
@@ -65,5 +70,6 @@ export const http = {
   get: <T>(url: string) => request<T>("GET", url),
   post: <T>(url: string, body: unknown) => request<T>("POST", url, body),
   put: <T>(url: string, body: unknown) => request<T>("PUT", url, body),
+  patch: <T>(url: string, body: unknown) => request<T>("PATCH", url, body),
   delete: <T>(url: string, body?: unknown) => request<T>("DELETE", url, body),
 };

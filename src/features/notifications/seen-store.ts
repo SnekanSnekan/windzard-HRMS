@@ -96,6 +96,9 @@ export const iconPressOpensPage = (group: { links: unknown[] }) => group.links.l
 /** nav group ids from src/ui/layout/navigation.ts */
 export const BADGE_GROUPS = { people: "people", payroll: "payroll", tasks: "tasks", requests: "requests" } as const;
 
+/** The groups whose badge is an approver's queue ("waiting") rather than news ("new"). */
+export const QUEUE_BADGE_GROUPS: ReadonlySet<string> = new Set([BADGE_GROUPS.people, BADGE_GROUPS.payroll]);
+
 /**
  * Which nav section the current path belongs to, or null.
  *
@@ -130,14 +133,18 @@ export type BadgeRow = {
  * Split out of the hook so the behaviour can be tested directly: the rules
  * below are the whole feature, and they are easier to get wrong than to read.
  *
- *   ADMIN     a queue — how many requests are still `inprocessing`, shown
+ * Which rule applies is decided per request kind by permission, not by user
+ * type (RBAC blueprint §10): `queues.leave` = LV-REQ:approve, `queues.payslip`
+ * = PY-REQ:approve, `ownTasks` = the self-service task scope.
+ *
+ *   APPROVER  a queue — how many requests are still `inprocessing`, shown
  *             while any of them is new since the section was last opened.
  *             Opening it silences the badge; a request arriving or changing
  *             brings the queue count back, and processing them all clears it
  *             for good. On a browser that has never opened the section the
  *             queue always shows (see `queue` above).
  *
- *   EMPLOYEE  news — rows that changed since that section was last opened.
+ *   OWN ROWS  news — rows that changed since that section was last opened.
  *             Each section keeps its own marker, so reading Tasks cannot
  *             silence Requests. Opening a section sets its marker to now,
  *             which takes its count to zero and keeps it there across
@@ -145,32 +152,32 @@ export type BadgeRow = {
  *             again.
  */
 export function computeBadges(input: {
-  isAdmin: boolean;
+  /** per request kind: the caller approves them (a queue) or not (news about their own) */
+  queues: { leave: boolean; payslip: boolean };
+  /** the caller's tasks are their own (SS-TSK), so changes to them are news */
+  ownTasks: boolean;
   leave: BadgeRow[];
   payslip: BadgeRow[];
   tasks: BadgeRow[];
   seen: Record<string, number>;
 }): Record<string, number> {
-  const { isAdmin, leave, payslip, tasks, seen } = input;
+  const { queues, ownTasks, leave, payslip, tasks, seen } = input;
+  const badges: Record<string, number> = {};
+  const put = (group: string, count: number) => {
+    if (count) badges[group] = count;
+  };
 
-  if (isAdmin) {
-    const awaitingLeave = queue(leave, seen[BADGE_GROUPS.people]);
-    const awaitingPayslip = queue(payslip, seen[BADGE_GROUPS.payroll]);
-    return {
-      ...(awaitingLeave ? { [BADGE_GROUPS.people]: awaitingLeave } : {}),
-      ...(awaitingPayslip ? { [BADGE_GROUPS.payroll]: awaitingPayslip } : {}),
-    };
-  }
+  if (queues.leave) put(BADGE_GROUPS.people, queue(leave, seen[BADGE_GROUPS.people]));
+  if (queues.payslip) put(BADGE_GROUPS.payroll, queue(payslip, seen[BADGE_GROUPS.payroll]));
 
   const decided = (row: BadgeRow) => (row.approvalStatus ?? row.status ?? PENDING) !== PENDING;
 
-  const taskUpdates = countUnseen(tasks, seen[BADGE_GROUPS.tasks]);
-  const requestUpdates =
-    countUnseen(leave.filter(decided), seen[BADGE_GROUPS.requests]) +
-    countUnseen(payslip.filter(decided), seen[BADGE_GROUPS.requests]);
+  if (ownTasks) put(BADGE_GROUPS.tasks, countUnseen(tasks, seen[BADGE_GROUPS.tasks]));
+  put(
+    BADGE_GROUPS.requests,
+    (queues.leave ? 0 : countUnseen(leave.filter(decided), seen[BADGE_GROUPS.requests])) +
+      (queues.payslip ? 0 : countUnseen(payslip.filter(decided), seen[BADGE_GROUPS.requests]))
+  );
 
-  return {
-    ...(taskUpdates ? { [BADGE_GROUPS.tasks]: taskUpdates } : {}),
-    ...(requestUpdates ? { [BADGE_GROUPS.requests]: requestUpdates } : {}),
-  };
+  return badges;
 }

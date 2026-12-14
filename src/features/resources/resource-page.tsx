@@ -222,7 +222,19 @@ const salesFilterOptions = (
 const activeSalesFilters = Object.values(salesFilters).filter(
   Boolean
 ).length;
-  const can = { create: true, update: true, delete: true, ...config.can?.(session) };
+  /*
+   * Buttons follow the screen's module (RBAC blueprint §10): New → create,
+   * Edit → edit, Delete → delete. A config with a self-service twin (leave,
+   * payslip requests) decides in its own `can`, which wins.
+   */
+  const moduleCan = config.module
+    ? {
+        create: session.can(config.module, "create"),
+        update: session.can(config.module, "edit"),
+        delete: session.can(config.module, "delete"),
+      }
+    : { create: true, update: true, delete: true };
+  const can = { ...moduleCan, ...config.can?.(session) };
   const { create, update, remove } = useResourceMutations(config.endpoint, listEndpoint);
   // `editing` is reset on every Add, so Add after Edit always creates (ledger #37)
   const [modal, setModal] = useState<{ open: boolean; record: T | null }>({ open: false, record: null });

@@ -3,7 +3,8 @@ import type { NextRequest } from "next/server";
 
 import { connectDB } from "@/config/dbConfig";
 import Task from "@/models/Task";
-import { HttpError, isAdminType, requireUser } from "@/server/auth/session";
+import { HttpError, can, requireAnyPermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import { taskSchema } from "@/features/tasks/schemas";
 
@@ -11,7 +12,7 @@ import { taskSchema } from "@/features/tasks/schemas";
 export async function POST(request: NextRequest) {
   try {
     await connectDB();
-    const session = await requireUser(request);
+    const session = await requireAnyPermission(request, ["TK-TSK:create", "SS-TSK:create"]);
 
     const body = await request.json().catch(() => ({}));
     const parsed = taskSchema.safeParse(body);
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { files, ...rest } = parsed.data;
-    const admin = isAdminType(session.userType);
+    const admin = can(session, "TK-TSK", "create");
 
     const newlyCreatedTasks = await Task.create({
       ...rest,
@@ -28,13 +29,13 @@ export async function POST(request: NextRequest) {
       files: Array.isArray(files) && files.length ? files[0] : "nil",
       createdBy: session._id,
       assignedBy: session._id,
-      // an employee can only create work for themselves
+      // without TK-TSK:create, work can only be created for oneself
       assignedTo: admin ? (rest.assignedTo ?? session._id) : session._id,
     });
 
     return NextResponse.json({ message: "Tasks added successfully", newlyCreatedTasks });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("employee task create failed:", error);
     return NextResponse.json({ message: messages.errors.createFailed }, { status: 500 });
   }

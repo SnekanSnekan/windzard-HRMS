@@ -287,9 +287,10 @@ export const hrRecords = {
       employeeDelete: true,
       /* ...but only while it is undecided: approvalStatus is "yes"/"no" once reviewed */
       employeeDeleteStatusField: "approvalStatus",
-      // an employee must never approve their own leave (§8)
-      adminFields: ["approvalStatus", "approvalRemarks", "approvedBy"],
+      // deciding a leave is LV-REQ:approve; an employee never approves their own (§8)
+      approvalFields: ["approvalStatus", "approvalRemarks", "approvedBy"],
     },
+    rbac: { module: "LV-REQ", self: "SS-LV" },
     messages: {
       /* the legacy leave-request list really does answer "All Client …" */
       list: "All Client Fetched Successfully",
@@ -320,8 +321,10 @@ export const hrRecords = {
       employeeDelete: true,
       /* ...but only while it is undecided: status is "yes"/"no" once reviewed */
       employeeDeleteStatusField: "status",
-      adminFields: ["status", "approvedBy", "payslip"],
+      // deciding a payslip request (and attaching the payslip) is PY-REQ:approve
+      approvalFields: ["status", "approvedBy", "payslip"],
     },
+    rbac: { module: "PY-REQ", self: "SS-PSL" },
     messages: {
       list: "All Payslips Requests Fetched Successfully",
       create: "Payslip Requests Created Successfully",
@@ -342,6 +345,7 @@ export const hrRecords = {
      * were already admin-only and stay that way (no employeeCreate/Update).
      */
     owner: { field: "user" },
+    rbac: { module: "PY-PSL", self: "SS-PSL" },
 
     populate: [
       [
@@ -372,6 +376,7 @@ export const hrRecords = {
      * were already admin-only and stay that way (no employeeCreate/Update).
      */
     owner: { field: "user" },
+    rbac: { module: "LT-ISS", self: "SS-LTR" },
 
     populate: [
       [
@@ -411,6 +416,7 @@ export const hrRecords = {
      * were already admin-only and stay that way (no employeeCreate/Update).
      */
     owner: { field: "user" },
+    rbac: { module: "LT-ISS", self: "SS-LTR" },
 
     /*
      * `designation` and `workLocation` are selected AND populated, which is the
@@ -491,8 +497,10 @@ export const hrRecords = {
       // a sales task belongs to whoever it is assigned to
       field: "assignedTo",
       employeeUpdate: true,
+      // (re)assigning is SL-TSK:edit, not an approval
       adminFields: ["assignedTo", "assignedBy"],
     },
+    rbac: { module: "SL-TSK", self: "SS-SLS" },
     messages: {
       /* §7 ICPR: the old route's literal, singular "Task" and all (route.js:21) */
       list: "All Sales Task Fetched Successfully",

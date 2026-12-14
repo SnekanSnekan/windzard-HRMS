@@ -4,14 +4,15 @@ import type { NextRequest } from "next/server";
 import { connectDB } from "@/config/dbConfig";
 import LetterSnapshot from "@/models/LetterSnapshot";
 import User from "@/models/User";
-import { HttpError, requireAdmin, requireUser } from "@/server/auth/session";
+import { HttpError, requirePermission, requireUser } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
+import { errorBody } from "@/server/http/error-body";
 import { letterSnapshotSchema } from "@/features/letters/template-schemas";
 
 void User;
 
 const fail = (error: unknown, log: string, fallback: string) => {
-  if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+  if (error instanceof HttpError) return NextResponse.json(errorBody(error, { withData: true }), { status: error.status });
   console.error(`${log}:`, error);
   return NextResponse.json({ data: null, message: fallback }, { status: 500 });
 };
@@ -43,16 +44,16 @@ export async function POST(request: NextRequest) {
   try {
     await connectDB();
     /*
-     * Admin-only, matching the proxy.
+     * LT-ISS:create, matching the proxy (route-permissions.ts).
      *
      * This was `requireUser`, which reads as "any signed-in user may issue a
      * letter", but `/api/letter-snapshots` is not in EMPLOYEE_WRITE, so the
      * proxy answered an employee 403 before the route ever ran. The route's
      * apparent permission could not take effect; issuing a letter is an admin
-     * action, so the two layers now agree on that. GET is unchanged — an
+     * action (now the LT-ISS:create permission), so the two layers agree. GET is unchanged — an
      * employee may still read the letters issued to them.
      */
-    const session = await requireAdmin(request);
+    const session = await requirePermission(request, "LT-ISS", "create");
 
     const parsed = letterSnapshotSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) {

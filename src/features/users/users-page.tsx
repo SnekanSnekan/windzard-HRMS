@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FilterX, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { http } from "@/lib/http";
@@ -17,8 +17,12 @@ import { Confirm } from "@/ui/confirm";
 import { DataTable, type TableColumn } from "@/ui/data-table";
 import { Dialog } from "@/ui/dialog";
 import { Page } from "@/ui/page";
+import { isDemoActive } from "@/lib/demo";
+import { rbacApi, rbacKeys } from "@/features/rbac/api";
+import { RoleChips } from "@/features/rbac/user-access-panel";
+import { useCan } from "@/features/rbac/use-permissions";
 import { UserForm } from "./user-form";
-import { userTypeLabel } from "./user-type";
+import { useUserRecordAccess } from "./user-access";
 import type { UserDoc } from "./user-model";
 import { useRouter } from "next/navigation";
 const LIST = "/api/users/allusers";
@@ -36,7 +40,6 @@ const columns: TableColumn<UserDoc>[] = [
   { id: "mobileNumber", header: "Phone", value: (row) => row.mobileNumber },
   { id: "email", header: "Email", value: (row) => row.email || "-" },
   { id: "department", header: "Department", value: (row) => refName(row.department) || "-" },
-  { id: "userType", header: "User Type", value: (row) => userTypeLabel(row.userType) || "-" },
   { id: "joinedDate", header: "Joined Date", value: (row) => (row.joinedDate ? joinedDate(row.joinedDate) : "-") },
   {
     id: "activeStatus",
@@ -72,6 +75,18 @@ const statusOptions = [
  * PUT update) and DELETE /api/users/:id, as in the legacy screen.
  */
 export function UsersPage() {
+  const rights = useUserRecordAccess();
+  if (rights.isLoading || !rights.view) return null;
+  return <UsersList rights={rights} />;
+}
+
+/** Role ids on a list row, when the API includes them. */
+const rowRoleIds = (row: UserDoc): string[] | null => {
+  const ids = (row as UserDoc & { roleIds?: unknown }).roleIds;
+  return Array.isArray(ids) ? ids.map(String) : null;
+};
+
+function UsersList({ rights }: { rights: ReturnType<typeof useUserRecordAccess> }) {
   const queryClient = useQueryClient();
   const { data: departments = [] } = useResourceList("/api/departments");
   /*
@@ -100,6 +115,29 @@ export function UsersPage() {
   const { data: page, isLoading, isFetching } = useResourcePage<UserDoc>(endpoint);
   const rows = page?.rows ?? [];
   const total = page?.total ?? 0;
+
+  /*
+   * Role chips, when cheap: only if the list rows already carry `roleIds` and
+   * the caller may read the roles list (one request, cached with the RBAC
+   * screens). Otherwise no column at all rather than a column of blanks.
+   */
+  const canSeeRoles = useCan("AD-ROL", "view");
+  const demo = isDemoActive();
+  const rolesQuery = useQuery({ queryKey: rbacKeys.roles(), queryFn: rbacApi.roles, enabled: canSeeRoles && !demo, retry: false });
+  const tableColumns = useMemo(() => {
+    const roles = rolesQuery.data;
+    if (!roles || !rows.some((row) => rowRoleIds(row))) return columns;
+    const byId = new Map(roles.map((role) => [role._id, role]));
+    const held = (row: UserDoc) => (rowRoleIds(row) ?? []).map((id) => byId.get(id)).filter((role) => role !== undefined);
+    const roleColumn: TableColumn<UserDoc> = {
+      id: "roles",
+      header: "Roles",
+      value: (row) => held(row).map((role) => role.name).join(", ") || "-",
+      cell: (row) => <RoleChips roles={held(row)} />,
+    };
+    const at = columns.findIndex((column) => column.id === "department") + 1;
+    return [...columns.slice(0, at), roleColumn, ...columns.slice(at)];
+  }, [rolesQuery.data, rows]);
 
   const departmentOptions = useMemo(
     () => departments.map((doc) => ({ value: String(doc._id), label: String(doc.name ?? doc._id) })),
@@ -144,10 +182,12 @@ export function UsersPage() {
     <Page
       title="Users"
       actions={
-        <Button variant="primary" onClick={() => router.push("/allusers/new")}>
-          <Plus size={15} />
-          Add User
-        </Button>
+        rights.create && (
+          <Button variant="primary" onClick={() => router.push("/allusers/new")}>
+            <Plus size={15} />
+            Add User
+          </Button>
+        )
       }
     >
       <p className="text-xs text-muted" aria-live="polite">
@@ -155,7 +195,7 @@ export function UsersPage() {
       </p>
       <DataTable
         rows={rows}
-        columns={columns}
+        columns={tableColumns}
         rowKey={(row) => row._id}
         isLoading={isLoading}
         server={{ total }}
@@ -205,11 +245,16 @@ export function UsersPage() {
             </div>
           ) : undefined
         }
-        actions={(row) => (
+        actions={
+          rights.edit || rights.remove
+            ? (row) => (
           <>
+            {rights.edit && (
             <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => router.push(`/allusers/${row._id}/edit`)}>
               <Pencil size={14} />
             </Button>
+            )}
+            {rights.remove && (
             <Confirm
               title={legacyDeleteConfirm.title}
               okText={legacyDeleteConfirm.okText}
@@ -220,8 +265,11 @@ export function UsersPage() {
                 <Trash2 size={14} />
               </Button>
             </Confirm>
+            )}
           </>
-        )}
+        )
+            : undefined
+        }
       />
 
       <Dialog

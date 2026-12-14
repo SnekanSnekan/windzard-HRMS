@@ -2,7 +2,7 @@
 
 import type { ComponentType, ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Minus, Pencil, User } from "lucide-react";
+import { ArrowLeft, Check, KeyRound, Minus, Pencil, User } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -17,6 +17,8 @@ import { Page } from "@/ui/page";
 import { educationRepeater, empExpField, experienceRepeater, sections, type Repeater } from "./fields";
 import { RECORD_TABS, fieldIcon, identityFields, workFields, type RecordCard } from "./record-layout";
 import { toFormState, type UserDoc } from "./user-model";
+import { DOCUMENT_FIELDS, useUserRecordAccess } from "./user-access";
+import { UserAccessPanel } from "@/features/rbac/user-access-panel";
 
 /*
  * One employee, read only — what a row in the Users table opens.
@@ -67,6 +69,11 @@ import { toFormState, type UserDoc } from "./user-model";
  * dashes — but a record page is a different question: "this employee has no
  * PAN on file" is information, and a missing row only looks like a missing
  * feature.
+ *
+ * What is DRAWN follows the caller's permissions (./user-access.ts): the
+ * page needs HR-EMP:view, Edit needs HR-EMP:edit, the Salary tab HR-PAY:view,
+ * the Documents tab and the PAN / Aadhaar rows HR-DOC:view, and the Access
+ * tab (roles and effective permissions) AD-USR:view.
  *
  * Permissions are the API's, not this page's: GET /api/users/:id refuses an
  * employee asking for somebody else, and strips bank, Aadhaar, PAN and salary
@@ -155,12 +162,23 @@ function Portrait({ refs, initials }: { refs: string[]; initials: string }) {
   );
 }
 
+/** Tab ids from ./record-layout gated by a permission, and the extra Access tab. */
+const ACCESS_TAB = "access";
+
 export function UserDetailsPage({ id }: { id: string }) {
+  const rights = useUserRecordAccess();
+  if (rights.isLoading || !rights.view) return null;
+  return <UserDetails id={id} rights={rights} />;
+}
+
+function UserDetails({ id, rights }: { id: string; rights: ReturnType<typeof useUserRecordAccess> }) {
   const router = useRouter();
   const { data: record, isLoading, isError } = useResourceDoc<UserDoc>("/api/users", id);
 
   const state = toFormState(record ?? null);
-  const section = (sectionId: string) => sections.find((item) => item.id === sectionId)?.fields ?? [];
+  const hiddenDocs = new Set<string>(rights.docView ? [] : DOCUMENT_FIELDS);
+  const section = (sectionId: string) => (sections.find((item) => item.id === sectionId)?.fields ?? []).filter((config) => !hiddenDocs.has(config.name));
+  const tabs = RECORD_TABS.filter((tab) => (tab.id === "pay" ? rights.payView : tab.id === "documents" ? rights.docView : true));
   const value = (config: FieldConfig) => <ReviewValue field={config} value={withoutPlaceholder(state.values[config.name])} empty={Blank} />;
 
   const name = [record?.firstName, record?.lastName].filter(Boolean).join(" ");
@@ -174,7 +192,6 @@ export function UserDetailsPage({ id }: { id: string }) {
   const basic = (fieldName: string) => section("basic").find((config) => config.name === fieldName);
   const designation = basic("designation");
   const department = basic("department");
-  const userType = basic("userType");
   const active = String(state.values.activeStatus ?? "") === "active";
 
   /**
@@ -294,7 +311,7 @@ export function UserDetailsPage({ id }: { id: string }) {
           <Button type="button" variant="outline" onClick={() => router.push("/allusers")}>
             <ArrowLeft size={15} /> Back to Users
           </Button>
-          {record && (
+          {record && rights.edit && (
             <Button type="button" variant="primary" onClick={() => router.push(`/allusers/${id}/edit`)}>
               <Pencil size={15} /> Edit
             </Button>
@@ -325,11 +342,6 @@ export function UserDetailsPage({ id }: { id: string }) {
                   </>
                 )}
               </p>
-              {userType && (
-                <Badge variant="secondary" className="mt-1.5 bg-surface text-ink">
-                  {value(userType)}
-                </Badge>
-              )}
             </div>
             <Badge variant="secondary" className="gap-1.5 bg-surface px-3 py-1 text-ink">
               <span className={cn("size-1.5 rounded-full", active ? "bg-green-500" : "bg-subtle")} aria-hidden />
@@ -347,7 +359,7 @@ export function UserDetailsPage({ id }: { id: string }) {
               {details(identityFields(section("basic")), false)}
             </Card>
 
-            <Tabs defaultValue={RECORD_TABS[0].id} className="min-w-0 gap-4">
+            <Tabs defaultValue={tabs[0]?.id ?? ACCESS_TAB} className="min-w-0 gap-4">
               {/*
                 Wraps; it does not scroll, and it does not use a grid.
 
@@ -364,7 +376,7 @@ export function UserDetailsPage({ id }: { id: string }) {
                 last row is short rather than ragged.
               */}
               <TabsList className="flex w-full flex-wrap justify-start gap-2 bg-surface group-data-horizontal/tabs:h-auto">
-                {RECORD_TABS.map((tab) => {
+                {tabs.map((tab) => {
                   const TabIcon = tab.icon;
                   return (
                     <TabsTrigger key={tab.id} value={tab.id} className={tabTrigger}>
@@ -372,9 +384,27 @@ export function UserDetailsPage({ id }: { id: string }) {
                     </TabsTrigger>
                   );
                 })}
+                {rights.accessView && (
+                  <TabsTrigger value={ACCESS_TAB} className={tabTrigger}>
+                    <KeyRound aria-hidden /> Access
+                  </TabsTrigger>
+                )}
               </TabsList>
 
-              {RECORD_TABS.map((tab) => (
+              {rights.accessView && (
+                <TabsContent value={ACCESS_TAB} className="flex flex-col gap-4">
+                  <Card aria-labelledby="access-heading">
+                    <div className="mb-4">
+                      <SectionTitle icon={KeyRound} id="access-heading">
+                        Users &amp; access
+                      </SectionTitle>
+                    </div>
+                    <UserAccessPanel userId={id} />
+                  </Card>
+                </TabsContent>
+              )}
+
+              {tabs.map((tab) => (
                 <TabsContent key={tab.id} value={tab.id} className="flex flex-col gap-4">
                   {tab.cards.map((card) => (
                     <Card key={card.id} aria-labelledby={`${card.id}-heading`}>

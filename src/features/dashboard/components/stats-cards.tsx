@@ -19,6 +19,7 @@ import type { PersonRef } from "@/queries/dashboard";
 import { Avatar } from "@/ui/avatar";
 import { formatNumber, formatPercent } from "../lib/metrics";
 import { PunchCard } from "./punch-card";
+import { useCan } from "@/features/rbac/use-permissions";
 
 /* ---------- small shared bits ---------- */
 
@@ -233,11 +234,13 @@ type KpiRowProps = {
 };
 
 export function KpiRow({ leader, userId, kpis }: KpiRowProps) {
+  // punching in and out is SS-ATT:create
+  const canPunch = useCan("SS-ATT", "create");
   return (
     <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_repeat(3,minmax(0,1fr))] xl:w-176 xl:shrink-0">
       <Leader leader={leader} />
 
-      <PunchCard userId={userId} />
+      {canPunch && <PunchCard userId={userId} />}
 
       <div className="col-span-2 grid grid-cols-3 gap-2 sm:col-span-3">
         {kpis.map((kpi) => (

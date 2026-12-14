@@ -5,7 +5,8 @@ import { connectDB } from "@/config/dbConfig";
 import StatusTracker from "@/models/StatusTracker";
 import Task from "@/models/Task";
 import User from "@/models/User";
-import { HttpError, requireUser } from "@/server/auth/session";
+import { HttpError, requireAnyPermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import { isObjectId } from "@/server/http/object-id";
 
@@ -18,11 +19,11 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/tasks/tr
     const { taskId } = await ctx.params;
 
     await connectDB();
-    await requireUser(request);
+    await requireAnyPermission(request, ["TK-TSK:view", "SS-TSK:view"]);
 
     // authentication first, then the id: a malformed task id reached the
     // driver and surfaced as 500. Row visibility on this route is unchanged —
-    // any signed-in user may read a task's history, as today.
+    // any holder of a task view permission may read a task's history, as today.
     if (!isObjectId(taskId)) {
       return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
     }
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/tasks/tr
 
     return NextResponse.json({ message: "All Status Trackers Fetched Successfully", data: entries });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("status tracker by task failed:", error);
     return NextResponse.json({ message: messages.errors.loadFailed }, { status: 500 });
   }

@@ -11,6 +11,8 @@ import { Confirm } from "@/ui/confirm";
 import { DataTable, type TableColumn } from "@/ui/data-table";
 import { Dialog } from "@/ui/dialog";
 import { Page } from "@/ui/page";
+import { useCan } from "@/features/rbac/use-permissions";
+import type { ModuleKey } from "@/lib/rbac/catalogue";
 
 export type LetterFormProps<T> = {
   record: T | null;
@@ -21,6 +23,8 @@ export type LetterFormProps<T> = {
 
 type LettersPageProps<T extends Doc> = {
   endpoint: string;
+  /** RBAC module of the records: Add / Edit / Delete follow its create / edit / delete */
+  module: ModuleKey;
   title: string;
   modalTitle: { create: string; update: string };
   columns: TableColumn<T>[];
@@ -41,8 +45,11 @@ type LettersPageProps<T extends Doc> = {
  * List + Add/Edit modal + letter viewer, the shape both letter pages share
  * (ResourcePage cannot host the custom letter forms or the view button).
  */
-export function LettersPage<T extends Doc>({ endpoint, title, modalTitle, columns, Form, viewAction, viewer, editorRoute }: LettersPageProps<T>) {
+export function LettersPage<T extends Doc>({ endpoint, module, title, modalTitle, columns, Form, viewAction, viewer, editorRoute }: LettersPageProps<T>) {
   const router = useRouter();
+  const canCreate = useCan(module, "create");
+  const canEdit = useCan(module, "edit");
+  const canDelete = useCan(module, "delete");
   const { rows, total, isLoading } = useServerList<T>(endpoint);
   const { create, update, remove } = useResourceMutations(endpoint);
   // reset on every Add, so Add after Edit always creates (ledger #37)
@@ -64,10 +71,12 @@ export function LettersPage<T extends Doc>({ endpoint, title, modalTitle, column
     <Page
       title={title}
       actions={
-        <Button variant="primary" onClick={add}>
-          <Plus size={15} />
-          Add Record
-        </Button>
+        canCreate && (
+          <Button variant="primary" onClick={add}>
+            <Plus size={15} />
+            Add Record
+          </Button>
+        )
       }
     >
       <DataTable
@@ -78,20 +87,24 @@ export function LettersPage<T extends Doc>({ endpoint, title, modalTitle, column
         server={{ total }}
         actions={(row) => (
           <>
-            <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => edit(row)}>
-              <Pencil size={14} />
-            </Button>
-            {viewAction(row, (record) => setView({ open: true, record }))}
-            <Confirm
-              title={legacyDeleteConfirm.title}
-              okText={legacyDeleteConfirm.okText}
-              cancelText={legacyDeleteConfirm.cancelText}
-              onConfirm={() => remove.mutateAsync(row._id)}
-            >
-              <Button size="icon-sm" variant="danger" aria-label="Delete" title="Delete">
-                <Trash2 size={14} />
+            {canEdit && (
+              <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => edit(row)}>
+                <Pencil size={14} />
               </Button>
-            </Confirm>
+            )}
+            {viewAction(row, (record) => setView({ open: true, record }))}
+            {canDelete && (
+              <Confirm
+                title={legacyDeleteConfirm.title}
+                okText={legacyDeleteConfirm.okText}
+                cancelText={legacyDeleteConfirm.cancelText}
+                onConfirm={() => remove.mutateAsync(row._id)}
+              >
+                <Button size="icon-sm" variant="danger" aria-label="Delete" title="Delete">
+                  <Trash2 size={14} />
+                </Button>
+              </Confirm>
+            )}
           </>
         )}
       />

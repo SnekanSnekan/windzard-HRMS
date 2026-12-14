@@ -6,18 +6,17 @@ import JobApplication from "@/models/JobApplication";
 import Job from "@/models/Job";
 import { applicationStatusSchema } from "@/features/jobs/schemas";
 import { jobApplicationStatuses } from "@/features/jobs/lib";
-import { HttpError, requireAdmin } from "@/server/auth/session";
+import { HttpError, requirePermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { isObjectId } from "@/server/http/object-id";
 import { messages } from "@/server/http/messages";
 import { jobApplicationsResource } from "@/server/crud/recruitment";
 import { resourceItemRoute } from "@/server/crud/resource-route";
 
 /*
- * Admin: one application in full (the candidate detail panel), and the status
- * change that is the only edit an admin makes to it.
- *
- * The shared by-id GET is not reused here because it admits any signed-in
- * user; applicant data is admin-only.
+ * One application in full (the candidate detail panel, RC-CAN:view), and the
+ * status change that is the only edit anyone makes to it (RC-CAN:edit).
+ * DELETE is the shared handler, gated on RC-CAN:delete by the resource's `rbac`.
  */
 export const { DELETE } = resourceItemRoute(jobApplicationsResource);
 
@@ -26,9 +25,8 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ applica
     const { applicationId } = await ctx.params;
 
     await connectDB();
-    // admin-only: applicant data is not an employee's to read, so the refusal
-    // comes before the id is judged
-    await requireAdmin(request);
+    // applicant data is RC-CAN's to read, so the refusal comes before the id is judged
+    await requirePermission(request, "RC-CAN", "view");
 
     if (!isObjectId(applicationId)) {
       return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
@@ -39,7 +37,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ applica
 
     return NextResponse.json({ data: record, message: "Application fetched successfully" });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error, { withData: true }), { status: error.status });
     console.error("application fetch failed:", error);
     return NextResponse.json({ data: null, message: messages.errors.loadFailed }, { status: 500 });
   }
@@ -54,7 +52,7 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ applica
     }
 
     await connectDB();
-    await requireAdmin(request);
+    await requirePermission(request, "RC-CAN", "edit");
 
     const parsed = applicationStatusSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) {
@@ -75,7 +73,7 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ applica
 
     return NextResponse.json({ data: updated, message: "Application updated successfully" });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("application update failed:", error);
     return NextResponse.json({ message: messages.errors.updateFailed }, { status: 500 });
   }

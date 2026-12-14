@@ -171,7 +171,10 @@ function StatusRow({
 }
 
 export function WorkStatusReport() {
-  const { user, isAdmin } = useSession();
+  const session = useSession();
+  const { user } = session;
+  // TK-TSK:view counts every task; otherwise the caller's own (SS-TSK)
+  const allTasks = session.can("TK-TSK", "view");
   const [range, setRange] = useState<Range>("all");
   /*
    * One open/closed state per column, not one for the whole report.
@@ -193,10 +196,12 @@ export function WorkStatusReport() {
   const toggleColumn = (index: number) =>
     setOpenColumns((current) => ({ ...current, [index]: !(current[index] ?? false) }));
 
-  const url = isAdmin ? "/api/tasks/taskStats" : `/api/tasks/taskStats/${user._id}`;
+  const url = allTasks ? "/api/tasks/taskStats" : `/api/tasks/taskStats/${user._id}`;
   const { data: all, isLoading } = useQuery({
     queryKey: ["tasks", "taskStats", url],
     queryFn: async () => (await http.get<Task[]>(url)).data ?? [],
+    // not before the permissions are known, so the scope is not guessed
+    enabled: session.canAny(["TK-TSK:view", "SS-TSK:view"]),
   });
   const period = range === "month" ? monthRange(0) : range === "last" ? monthRange(-1) : null;
   const tasks = all && (period ? all.filter((task) => task.createdAt && inRange(task.createdAt, period)) : all);

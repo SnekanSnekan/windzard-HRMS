@@ -40,7 +40,6 @@ describe("what actually blocks a create", () => {
       "password",
       "signedBy",
       "userCode",
-      "userType",
       "workLocation",
     ]);
   });
@@ -49,7 +48,7 @@ describe("what actually blocks a create", () => {
     assert.deepEqual([...LEGACY_ENFORCED], ["workLocation", "department", "designation", "signedBy"]);
     assert.deepEqual([...SERVER_ENFORCED], ["password", "email"]);
     assert.deepEqual([...APP_ENFORCED], ["firstName", "activeStatus", "userCode"]);
-    assert.deepEqual([...REQUESTED_ENFORCED], ["userType", "gender", "age", "empExpDetails", "documentChecklist", "mobileNumber"]);
+    assert.deepEqual([...REQUESTED_ENFORCED], ["gender", "age", "empExpDetails", "documentChecklist", "mobileNumber"]);
   });
 
   /*
@@ -70,7 +69,6 @@ describe("what actually blocks a create", () => {
    */
   test("the requested fields are lists, apart from Age and Mobile", () => {
     const kindOf = (name) => allFields.find((f) => f.name === name).kind;
-    assert.equal(kindOf("userType"), "select");
     assert.equal(kindOf("gender"), "select");
     assert.equal(kindOf("empExpDetails"), "select");
     assert.equal(kindOf("documentChecklist"), "multiselect");
@@ -119,7 +117,7 @@ describe("what actually blocks a create", () => {
    * Marking is legacy fidelity (ledger #49); enforcement is the list above,
    * and the gap between the two numbers is the whole point of this module.
    *
-   * 38 of the 55, not 49: the loose `required: true` count in fields.ts
+   * 37 of the 54, not 48: the loose `required: true` count in fields.ts
    * includes the 11 repeater fields, which the repeater validates
    * unconditionally and which never reach `allFields`. The 17 unmarked are the
    * 8 Salary and 6 Earnings boxes — the legacy EDIT form declares those with
@@ -128,9 +126,9 @@ describe("what actually blocks a create", () => {
   test("the asterisks are untouched: marked and enforced stay different numbers", () => {
     const marked = allFields.filter((f) => f.required).length;
     const enforced = allFields.filter((f) => f.required && isEnforcedField(f.name)).length;
-    assert.equal(allFields.length, 55);
-    assert.equal(marked, 38, "an asterisk moved: check fields.ts against the legacy forms");
-    assert.equal(enforced, 15);
+    assert.equal(allFields.length, 54);
+    assert.equal(marked, 37, "an asterisk moved: check fields.ts against the legacy forms");
+    assert.equal(enforced, 14);
     assert.ok(marked > enforced, "far more boxes are marked than block a save");
   });
 });

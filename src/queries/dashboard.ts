@@ -120,21 +120,25 @@ export type HrmsEvent = {
 // fetched for them and no admin screen can render.
 const guestUser: SessionUser = { _id: "", firstName: "Guest", userType: "employee" };
 
+/**
+ * The signed-in user. What they may do is NOT decided here any more: use
+ * useCan / useCanAny (src/features/rbac/use-permissions.ts), RBAC blueprint §10.
+ */
 export function useSessionUser() {
   const user = useSessionStore((state) => state.user) ?? guestUser;
-  return {
-    user,
-    isAdmin: user.userType === "employer",
-  };
+  return { user };
 }
 
 /* ---------- reads ---------- */
 
-/** Admins count every task; an employee only their own (the route scopes it too). */
-export function useTaskStats(user: SessionUser | null, isAdmin: boolean) {
+/**
+ * Every task with TK-TSK:view (`allTasks`); otherwise only the caller's own
+ * (SS-TSK — the route scopes it too).
+ */
+export function useTaskStats(user: SessionUser | null, allTasks: boolean) {
   return useQuery({
-    queryKey: ["tasks", "stats", isAdmin ? "all" : user?._id],
-    queryFn: () => list<Task>(isAdmin ? "/api/tasks/taskStats" : `/api/tasks/taskStats/${user?._id}`),
+    queryKey: ["tasks", "stats", allTasks ? "all" : user?._id],
+    queryFn: () => list<Task>(allTasks ? "/api/tasks/taskStats" : `/api/tasks/taskStats/${user?._id}`),
     enabled: Boolean(user?._id),
   });
 }

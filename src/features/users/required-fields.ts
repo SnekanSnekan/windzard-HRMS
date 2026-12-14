@@ -97,10 +97,8 @@ export const APP_ENFORCED = ["firstName", "activeStatus", "userCode"] as const;
  * request — recorded apart from the other three groups so it stays visible as
  * a decision rather than looking like a legacy rule.
  *
- *   userType          which side of the app the person gets — Employer (Admin)
- *                     or Employee. The model defaults it to "employee", so a
- *                     blank one is quietly filled rather than refused; asking
- *                     makes the choice explicit instead of implicit.
+ *   (userType was here until RBAC: roles replace the Employer/Employee
+ *   choice, the form no longer asks for it and the API ignores it on writes.)
  *   gender            a select since the audit (a closed list, not free text).
  *   age               the one typed box of the five.
  *   empExpDetails     Employement Status, FRESHER or EXPERIENCED. It already
@@ -124,7 +122,7 @@ export const APP_ENFORCED = ["firstName", "activeStatus", "userCode"] as const;
  * so the legacy records — which hold no gender, age or checklist at all —
  * can still be edited without inventing one.
  */
-export const REQUESTED_ENFORCED = ["userType", "gender", "age", "empExpDetails", "documentChecklist", "mobileNumber"] as const;
+export const REQUESTED_ENFORCED = ["gender", "age", "empExpDetails", "documentChecklist", "mobileNumber"] as const;
 
 const ENFORCED = new Set<string>([...LEGACY_ENFORCED, ...SERVER_ENFORCED, ...APP_ENFORCED, ...REQUESTED_ENFORCED]);
 

@@ -7,7 +7,8 @@ import Attendance from "@/models/Attendance";
 // effect only: TypeScript drops an import whose binding is never read, which
 // left Mongoose throwing MissingSchemaError on a cold server.
 import "@/models/User";
-import { HttpError, requireUser } from "@/server/auth/session";
+import { HttpError, requireAnyPermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import { isObjectId } from "@/server/http/object-id";
 import { ATTENDANCE_USER_FIELDS, attendanceFilter, todayWindow } from "@/server/services/attendance";
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendan
     const { todayattendanceId } = await ctx.params;
 
     await connectDB();
-    const session = await requireUser(request);
+    const session = await requireAnyPermission(request, ["AT-ATT:view", "SS-ATT:view"]);
     // throws 403 for an employee asking for somebody else, so authorisation
     // answers before the id is judged
     const filter = attendanceFilter(session, todayattendanceId, todayWindow());
@@ -42,7 +43,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendan
 
     return NextResponse.json({ message: messages.attendance.todayForUserOk, data: todayAttendance });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error, { withData: true }), { status: error.status });
     console.error("today attendance by user failed:", error);
     return NextResponse.json({ data: null, message: messages.errors.attendanceToday }, { status: 500 });
   }

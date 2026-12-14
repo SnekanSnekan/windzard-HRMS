@@ -10,7 +10,8 @@ import "@/models/Department";
 import "@/models/Designation";
 import "@/models/City";
 import "@/models/State";
-import { HttpError, requireUser } from "@/server/auth/session";
+import { HttpError, requireAnyPermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import { userListSelect } from "@/server/services/users";
 
@@ -18,7 +19,8 @@ import { userListSelect } from "@/server/services/users";
 export async function GET(request: NextRequest) {
   try {
     await connectDB();
-    const session = await requireUser(request);
+    // the directory (HR-DIR) or the full records (HR-EMP); fields follow userListSelect
+    const session = await requireAnyPermission(request, ["HR-DIR:view", "HR-EMP:view"]);
 
     const user = await User.find({ activeStatus: "active" })
       .select(userListSelect(session))
@@ -29,7 +31,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ data: user, message: messages.users.listOk }, { status: 200 });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error, { withData: true }), { status: error.status });
     console.error("active users list failed:", error);
     return NextResponse.json({ data: null, message: messages.errors.userList }, { status: 500 });
   }

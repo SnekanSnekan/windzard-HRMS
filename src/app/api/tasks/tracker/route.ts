@@ -5,7 +5,8 @@ import { connectDB } from "@/config/dbConfig";
 import StatusTracker from "@/models/StatusTracker";
 import Task from "@/models/Task";
 import User from "@/models/User";
-import { HttpError, requireUser } from "@/server/auth/session";
+import { HttpError, requireAnyPermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import { statusTrackerSchema } from "@/features/tasks/schemas";
 import { parseTrackerUpdate } from "@/features/tasks/tracker-update";
@@ -19,7 +20,7 @@ const POPULATE = [
 ];
 
 const fail = (error: unknown, log: string, fallback: string) => {
-  if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+  if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
   console.error(`${log}:`, error);
   return NextResponse.json({ message: fallback }, { status: 500 });
 };
@@ -27,7 +28,7 @@ const fail = (error: unknown, log: string, fallback: string) => {
 export async function GET(request: NextRequest) {
   try {
     await connectDB();
-    await requireUser(request);
+    await requireAnyPermission(request, ["TK-TSK:view", "SS-TSK:view"]);
 
     let find = StatusTracker.find({});
     for (const [path, fields] of POPULATE) find = find.populate(path, fields);
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     await connectDB();
-    const session = await requireUser(request);
+    const session = await requireAnyPermission(request, ["TK-TSK:edit", "SS-TSK:edit"]);
 
     const parsed = statusTrackerSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) {
@@ -62,7 +63,7 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     await connectDB();
-    await requireUser(request);
+    await requireAnyPermission(request, ["TK-TSK:edit", "SS-TSK:edit"]);
 
     const body = await request.json().catch(() => ({}));
     /*

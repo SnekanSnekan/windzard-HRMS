@@ -91,9 +91,18 @@ export const salesTasksConfig: ResourceConfig<SalesTask> = {
   addLabel: "Add Task",
   modalTitle: { create: "Add Task", update: "Update Task" },
   modalSize: "lg",
-  // admin: every task; employee: tasks assigned to them (legacy branch on isAdmin)
-  // the collection GET scopes an employee to the tasks assigned to them
+  /*
+   * SL-TSK:view reads every task; SS-SLS:view only the ones assigned to the
+   * caller (the collection GET scopes it). Assigning and deleting are SL-TSK;
+   * editing is SL-TSK:edit, or SS-SLS:edit on one's own task.
+   */
   server: true,
+  module: "SL-TSK",
+  can: (session) => ({
+    create: session.can("SL-TSK", "create"),
+    update: session.canAny(["SL-TSK:edit", "SS-SLS:edit"]),
+    delete: session.can("SL-TSK", "delete"),
+  }),
   columns: [
     { id: "files", header: "File", cell: (row) => <FileLinks files={row.files} />, searchable: false },
     {

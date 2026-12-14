@@ -5,7 +5,9 @@ import { connectDB } from "@/config/dbConfig";
 import Task from "@/models/Task";
 import User from "@/models/User";
 import Client from "@/models/Client";
-import { HttpError, isAdminType, requireUser } from "@/server/auth/session";
+import { HttpError, requireAnyPermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
+import { canSeeAllTasks } from "@/server/services/tasks";
 import { messages } from "@/server/http/messages";
 import { isObjectId } from "@/server/http/object-id";
 
@@ -18,10 +20,8 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/tasks/ta
     const { taskId } = await ctx.params;
 
     await connectDB();
-    const session = await requireUser(request);
-    if (!isAdminType(session.userType) && taskId !== session._id) {
-      return NextResponse.json({ message: messages.errors.forbidden }, { status: 403 });
-    }
+    const session = await requireAnyPermission(request, ["TK-TSK:view", "SS-TSK:view"]);
+    if (!canSeeAllTasks(session) && taskId !== session._id) throw new HttpError(messages.errors.forbidden, 403, "FORBIDDEN", { module: "TK-TSK", action: "view" });
 
     // after the ownership check, so an employee still gets 403; a malformed
     // id used to reach `assignedTo` and surface as a 500 CastError
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/tasks/ta
 
     return NextResponse.json({ message: "All EMP Task Stats Fetched Successfully", data: stats });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("employee task stats failed:", error);
     return NextResponse.json({ message: messages.errors.loadFailed }, { status: 500 });
   }

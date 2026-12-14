@@ -58,18 +58,19 @@ function FileLinks({ files }: { files?: string[] }) {
 export function Announcements({
   notices,
   events,
-  isAdmin,
+  canManage,
 }: {
   notices: Notice[];
   events: HrmsEvent[];
-  isAdmin: boolean;
+  /** CM-NTC:view: the "View All" links go to the management screens. Everyone reads the cards. */
+  canManage: boolean;
 }) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <ListCard
         title="Latest Openings"
         icon={<Megaphone size={14} />}
-        href={isAdmin ? "/notices" : undefined}
+        href={canManage ? "/notices" : undefined}
         linkLabel="View All Notices"
         empty="No openings posted."
         isEmpty={notices.length === 0}
@@ -89,7 +90,7 @@ export function Announcements({
       <ListCard
         title="Upcoming Events"
         icon={<CalendarDays size={14} />}
-        href={isAdmin ? "/events" : undefined}
+        href={canManage ? "/events" : undefined}
         linkLabel="View All Events"
         empty="No events scheduled."
         isEmpty={events.length === 0}

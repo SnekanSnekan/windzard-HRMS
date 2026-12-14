@@ -6,7 +6,8 @@ import Task from "@/models/Task";
 import User from "@/models/User";
 import Client from "@/models/Client";
 import Experience from "@/models/Experience";
-import { HttpError, requireAdmin, requireUser } from "@/server/auth/session";
+import { HttpError, can, requireAnyPermission, requirePermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import { TASK_POPULATE, buildTaskQuery, taskPaging } from "@/server/services/tasks";
 import { addTasksSchema, taskUpdateSchema } from "@/features/tasks/schemas";
@@ -28,7 +29,7 @@ void Client;
 void Experience;
 
 const fail = (error: unknown, log: string, fallback: string, status = 500) => {
-  if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+  if (error instanceof HttpError) return NextResponse.json(errorBody(error, { withData: true }), { status: error.status });
   console.error(`${log}:`, error);
   return NextResponse.json({ data: null, message: fallback }, { status });
 };
@@ -36,7 +37,8 @@ const fail = (error: unknown, log: string, fallback: string, status = 500) => {
 export async function GET(request: NextRequest) {
   try {
     await connectDB();
-    const session = await requireUser(request);
+    // TK-TSK:view → every task; SS-TSK:view → the caller's own (buildTaskQuery pins it)
+    const session = await requireAnyPermission(request, ["TK-TSK:view", "SS-TSK:view"]);
 
     const { searchParams } = request.nextUrl;
     const { page, limit, skip } = taskPaging(searchParams);
@@ -100,7 +102,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     await connectDB();
-    const session = await requireUser(request);
+    const session = await requireAnyPermission(request, ["TK-TSK:create", "SS-TSK:create"]);
 
     const parsed = addTasksSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) {
@@ -113,8 +115,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: messages.errors.noFiles }, { status: 400 });
     }
 
-    // an employee can only assign to themselves; the creator is always the signed-in user
-    const assignedTo = session.userType === "employer" ? (body.assignedTo ?? null) : session._id;
+    // TK-TSK:create may assign to anyone; self-service (SS-TSK:create) only to themselves.
+    // The creator is always the signed-in user.
+    const assignedTo = can(session, "TK-TSK", "create") ? (body.assignedTo ?? null) : session._id;
     const ownership = {
       createdBy: session._id,
       assignedTo,
@@ -152,7 +155,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ message: "Task added successfully", newlyCreatedTasks });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("task create failed:", error);
     return NextResponse.json({ message: messages.errors.createFailed }, { status: 400 });
   }
@@ -162,7 +165,8 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     await connectDB();
-    const session = await requireUser(request);
+    const session = await requireAnyPermission(request, ["TK-TSK:edit", "SS-TSK:edit"]);
+    const editAll = can(session, "TK-TSK", "edit");
 
     const reqBody = await request.json().catch(() => ({}));
     const { _id, taskIds, ...rest } = reqBody;
@@ -180,15 +184,17 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
     }
 
-    // reassigning is an admin action (§8: derived from what the UI hides)
-    const update =
-      session.userType === "employer" ? parsed.data : omit(parsed.data, ["assignedTo", "assignedBy", "createdBy"]);
+    // reassigning is TK-TSK:edit (§8: derived from what the UI hides)
+    const update = editAll ? parsed.data : omit(parsed.data, ["assignedTo", "assignedBy", "createdBy"]);
 
     if (_id) {
       const task = await Task.findById(_id).select("assignedTo");
       if (!task) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
-      if (session.userType !== "employer" && String(task.assignedTo) !== session._id) {
-        return NextResponse.json({ message: messages.errors.forbidden }, { status: 403 });
+      if (!editAll && String(task.assignedTo) !== session._id) {
+        return NextResponse.json(
+          errorBody(new HttpError(messages.errors.forbidden, 403, "FORBIDDEN", { module: "TK-TSK", action: "edit" })),
+          { status: 403 }
+        );
       }
       const updatedTask = await Task.findByIdAndUpdate(_id, update, { new: true });
       return NextResponse.json({ message: "Task Update Successfully", data: updatedTask });
@@ -197,22 +203,22 @@ export async function PUT(request: NextRequest) {
     if (!Array.isArray(taskIds) || taskIds.length === 0) {
       return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
     }
-    // a bulk edit only ever touches the caller's own tasks unless they are an admin
-    const scope = session.userType === "employer" ? {} : { assignedTo: session._id };
+    // a bulk edit only ever touches the caller's own tasks without TK-TSK:edit
+    const scope = editAll ? {} : { assignedTo: session._id };
     const updatedTasks = await Task.updateMany({ _id: { $in: taskIds }, ...scope }, { $set: update });
     return NextResponse.json({ message: "Tasks Updated Successfully", data: updatedTasks });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("task update failed:", error);
     return NextResponse.json({ message: messages.errors.updateFailed }, { status: 500 });
   }
 }
 
-/** Admin only. Takes the id(s) in a JSON body, as the legacy route did (§7). */
+/** TK-TSK:delete. Takes the id(s) in a JSON body, as the legacy route did (§7). */
 export async function DELETE(request: NextRequest) {
   try {
     await connectDB();
-    await requireAdmin(request);
+    await requirePermission(request, "TK-TSK", "delete");
 
     const reqBody = await request.json().catch(() => ({}));
     if (reqBody._id) {
@@ -226,7 +232,7 @@ export async function DELETE(request: NextRequest) {
     const deletedTasks = await Task.deleteMany({ _id: { $in: reqBody.taskIds } });
     return NextResponse.json({ message: "Tasks Deleted Successfully", data: deletedTasks });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("task delete failed:", error);
     return NextResponse.json({ message: messages.errors.deleteFailed }, { status: 500 });
   }

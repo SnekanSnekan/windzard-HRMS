@@ -102,6 +102,7 @@ const HOLIDAY_USER_FIELDS =
 
 export const masterData = {
   states: {
+    rbac: { module: "HR-ORG", readAll: "authenticated" },
     model: State,
     label: "states",
     schema: stateSchema,
@@ -118,6 +119,7 @@ export const masterData = {
   },
 
   cities: {
+    rbac: { module: "HR-ORG", readAll: "authenticated" },
     model: City,
     label: "cities",
     schema: citySchema,
@@ -133,6 +135,7 @@ export const masterData = {
   },
 
   departments: {
+    rbac: { module: "HR-ORG", readAll: "authenticated" },
     model: Department,
     label: "departments",
     schema: departmentSchema,
@@ -147,6 +150,7 @@ export const masterData = {
   },
 
   designations: {
+    rbac: { module: "HR-ORG", readAll: "authenticated" },
     model: Designation,
     label: "designations",
     schema: designationSchema,
@@ -161,6 +165,7 @@ export const masterData = {
   },
 
   experiences: {
+    rbac: { module: "TK-MST", readAll: "authenticated" },
     model: Experience,
     label: "experiences",
     schema: experienceSchema,
@@ -176,6 +181,7 @@ export const masterData = {
   },
 
   status: {
+    rbac: { module: "TK-MST", readAll: "authenticated" },
     model: Status,
     label: "status",
     schema: statusSchema,
@@ -193,6 +199,7 @@ export const masterData = {
   },
 
   saleStatus: {
+    rbac: { module: "SL-MST", readAll: "authenticated" },
     model: SaleStatus,
     label: "sales-tasks/status",
     schema: saleStatusSchema,
@@ -208,6 +215,7 @@ export const masterData = {
   },
 
   clients: {
+    rbac: { module: "SL-MST", readAll: "authenticated" },
     model: Client,
     label: "clients",
     schema: clientSchema,
@@ -232,6 +240,7 @@ export const masterData = {
   },
 
   holidays: {
+    rbac: { module: "LV-POL", readAll: "authenticated" },
     model: Holiday,
     label: "holidays",
     schema: holidaySchema,

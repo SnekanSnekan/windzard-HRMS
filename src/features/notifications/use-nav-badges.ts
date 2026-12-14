@@ -6,6 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import { http } from "@/lib/http";
 import { useSessionUser } from "@/queries/dashboard";
+import { usePermissions } from "@/features/rbac/use-permissions";
+import { can } from "@/lib/rbac/can";
 import { computeBadges, sectionForPath, useSeenStore } from "./seen-store";
 import { NAV_BADGE_KEY, leaveBadgeUrl, payslipBadgeUrl, tasksBadgeUrl } from "./badge-queries";
 
@@ -86,24 +88,37 @@ const list = async (url: string) => (await http.get<Row[]>(url)).data ?? [];
  * to a screen that needs whole records (or be overwritten by one).
  */
 export function useNavBadges(): Record<string, number> {
-  const { user, isAdmin } = useSessionUser();
+  const { user } = useSessionUser();
+  const { access } = usePermissions();
   const userId = user._id;
-  const enabled = Boolean(userId);
+  // nothing is fetched before the permissions say which rule applies
+  const enabled = Boolean(userId) && access !== null;
+
+  /*
+   * Per request kind, by permission (RBAC blueprint §10): an approver counts
+   * the queue; someone who sees only their own requests counts decisions.
+   * Someone who sees everyone's without approving gets no badge for it.
+   */
+  const leaveQueue = can(access, "LV-REQ", "approve");
+  const payslipQueue = can(access, "PY-REQ", "approve");
+  const ownLeave = !can(access, "LV-REQ", "view") && can(access, "SS-LV", "view");
+  const ownPayslip = !can(access, "PY-REQ", "view") && can(access, "SS-PSL", "view");
+  const ownTasks = !can(access, "TK-TSK", "view") && can(access, "SS-TSK", "view");
 
   const seen = useSeenStore((state) => state.seen);
 
   const leave = useQuery({
-    queryKey: [...NAV_BADGE_KEY, "leave-requests", userId, isAdmin],
-    queryFn: () => list(leaveBadgeUrl(isAdmin)),
-    enabled,
+    queryKey: [...NAV_BADGE_KEY, "leave-requests", userId, leaveQueue],
+    queryFn: () => list(leaveBadgeUrl(leaveQueue)),
+    enabled: enabled && (leaveQueue || ownLeave),
     refetchInterval: BADGE_POLL_MS,
     refetchOnWindowFocus: true,
   });
 
   const payslip = useQuery({
-    queryKey: [...NAV_BADGE_KEY, "payslip-requests", userId, isAdmin],
-    queryFn: () => list(payslipBadgeUrl(isAdmin)),
-    enabled,
+    queryKey: [...NAV_BADGE_KEY, "payslip-requests", userId, payslipQueue],
+    queryFn: () => list(payslipBadgeUrl(payslipQueue)),
+    enabled: enabled && (payslipQueue || ownPayslip),
     refetchInterval: BADGE_POLL_MS,
     refetchOnWindowFocus: true,
   });
@@ -120,17 +135,18 @@ export function useNavBadges(): Record<string, number> {
   const myTasks = useQuery({
     queryKey: [...NAV_BADGE_KEY, "tasks", userId],
     queryFn: () => list(tasksBadgeUrl(userId)),
-    enabled: enabled && !isAdmin,
+    enabled: enabled && ownTasks,
     refetchInterval: BADGE_POLL_MS,
     refetchOnWindowFocus: true,
   });
 
   // the rules themselves live in ./seen-store.ts, as a pure function
   return computeBadges({
-    isAdmin,
-    leave: leave.data ?? [],
-    payslip: payslip.data ?? [],
-    tasks: myTasks.data ?? [],
+    queues: { leave: leaveQueue, payslip: payslipQueue },
+    ownTasks,
+    leave: (leaveQueue || ownLeave ? leave.data : undefined) ?? [],
+    payslip: (payslipQueue || ownPayslip ? payslip.data : undefined) ?? [],
+    tasks: (ownTasks ? myTasks.data : undefined) ?? [],
     seen,
   });
 }
@@ -173,10 +189,9 @@ export function useMarkSectionSeen(groups: Array<{ id: string; links: Array<{ hr
   const pathname = usePathname();
   const markSeen = useSeenStore((state) => state.markSeen);
 
+  // the menu follows the permissions, so it can arrive after the path does
+  const section = sectionForPath(groups, pathname);
   useEffect(() => {
-    const section = sectionForPath(groups, pathname);
     if (section) markSeen(section);
-    // `groups` is a module-level constant array; pathname is what changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, markSeen]);
+  }, [section, pathname, markSeen]);
 }

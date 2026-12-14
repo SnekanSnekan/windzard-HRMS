@@ -4,10 +4,13 @@ import { Types } from "mongoose";
 
 import JobApplication from "@/models/JobApplication";
 import { jobsResource } from "@/server/crud/recruitment";
+import { HttpError, requirePermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { resourceCollectionRoute } from "@/server/crud/resource-route";
 
 /*
- * Admin: the job list, plus create and update.
+ * The job list (RC-JOB:view), plus create and update (RC-JOB:create / edit,
+ * enforced by the shared handlers from the resource's `rbac`).
  *
  * POST and PUT are the shared CRUD handlers unchanged. GET wraps the shared
  * one rather than reimplementing it — search, sorting, paging and the auth
@@ -23,6 +26,12 @@ export const { POST, PUT } = base;
 type JobRow = { _id: unknown; [key: string]: unknown };
 
 export async function GET(request: NextRequest) {
+  try {
+    await requirePermission(request, "RC-JOB", "view");
+  } catch (error) {
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error, { withData: true }), { status: error.status });
+    throw error;
+  }
   const response = await base.GET(request);
   if (response.status !== 200) return response;
 

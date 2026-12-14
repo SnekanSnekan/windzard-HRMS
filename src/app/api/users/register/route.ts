@@ -4,7 +4,11 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import bcrypt from "bcryptjs";
 import { emailMatchFilter } from "@/server/auth/email";
-import { forgetAccountFreshness, isAdminType, readSession } from "@/server/auth/session";
+import { HttpError, can, forbidden, forgetAccountFreshness, readSession, type Session } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
+import { assertKeepsASuperAdmin } from "@/server/rbac/guards";
+import { PAY_FIELDS } from "@/server/services/users";
+import Role from "@/models/Role";
 import { generateUserCode } from "@/features/users/user-code";
 import { messages } from "@/server/http/messages";
 import { StorageError, verifyPayloadKeys } from "@/server/storage/service";
@@ -14,6 +18,37 @@ import { userWriteSchema } from "@/features/users/schemas";
 
 /** Account fields an employee may change on their own record */
 const SELF_FIELDS = ["firstName", "lastName", "email", "mobileNumber", "address"];
+
+/**
+ * Never taken from a user write: roles are assigned through
+ * PUT /api/users/[userId]/roles (AD-USR:edit), which audits and guards them.
+ * `userType`/`isAdmin`/`role` are the legacy mirror of holding the Admin role.
+ */
+const ROLE_FIELDS = ["userType", "isAdmin", "role", "roleIds", "rolesRevision"];
+/** Switching an account on or off is AD-USR:edit. */
+const ACTIVE_FIELDS = ["isActive", "activeStatus"];
+
+const omitFields = (source: Record<string, unknown>, fields: readonly string[]) =>
+  Object.fromEntries(Object.entries(source).filter(([key]) => !fields.includes(key)));
+
+/** Drops the fields this caller may not write on a user record (pay, activation, roles). */
+function guardPrivilegedFields(data: Record<string, unknown>, session: Session) {
+  let out = omitFields(data, ROLE_FIELDS);
+  if (!can(session, "HR-PAY", "edit")) out = omitFields(out, PAY_FIELDS);
+  if (!can(session, "AD-USR", "edit")) out = omitFields(out, ACTIVE_FIELDS);
+  return out;
+}
+
+/** Does this update switch the account off? */
+const deactivates = (update: Record<string, unknown>) =>
+  ("isActive" in update && (update.isActive === false || update.isActive === "false")) ||
+  ("activeStatus" in update && update.activeStatus !== "active");
+
+/** The Employee system role every new account starts with, when the migration has created it. */
+async function employeeRoleIds(): Promise<unknown[] | undefined> {
+  const role = await Role.findOne({ key: "employee", isDeleted: { $ne: true } }).select("_id").lean<{ _id: unknown } | null>();
+  return role ? [role._id] : undefined;
+}
 
 const isDuplicate = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
 
@@ -60,12 +95,13 @@ export async function POST(request: NextRequest) {
     await connectDB();
     const body = await request.json().catch(() => ({}));
     const session = await readSession(request);
-    const byAdmin = Boolean(session && isAdminType(session.userType));
+    const byAdmin = Boolean(session && can(session, "HR-EMP", "create"));
 
     // Anonymous sign-up creates an employee from name, email and password only (no role fields);
-    // an admin adding a user (the user editor) may set the full record.
+    // a holder of HR-EMP:create adding a user (the user editor) may set the full record,
+    // less the fields guardPrivilegedFields keeps for other permissions.
     let data;
-    if (byAdmin) {
+    if (byAdmin && session) {
       const { _id, ...rest } = body;
       /*
        * §7: the browser is never the only check.
@@ -82,22 +118,21 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ message: firstIssue(checked.error) }, { status: 400 });
       }
 
-      data = { ...rest, email: lower(rest.email) };
+      data = { ...guardPrivilegedFields(rest, session), email: lower(rest.email) } as Record<string, any>;
       if (!data.email || !data.password) {
         return NextResponse.json({ message: "Email and password are required" }, { status: 400 });
       }
       /*
-       * The privileged fields are pinned instead of being taken from the body
-       * as-is. This branch spreads the request, so an admin-authenticated call
-       * that simply omitted `userType` used to inherit the model's old
-       * "employer" default and silently create another administrator.
-       *
-       * An admin may still set the role — the user editor does — but it has to
-       * be one of the two known values, and the absence of the field now means
-       * "employee" rather than "admin".
+       * The privileged fields are pinned instead of being taken from the body.
+       * A new account is always an Employee: making someone an admin is a role
+       * assignment (PUT /api/users/[userId]/roles), never a side effect of
+       * creating the record.
        */
-      data.userType = data.userType === "employer" ? "employer" : "employee";
-      data.isAdmin = data.userType === "employer";
+      data.userType = "employee";
+      data.isAdmin = false;
+      data.role = "employee";
+      // Without AD-USR:edit the form never sends Status; a new account starts active.
+      if (!("activeStatus" in data)) data.activeStatus = "active";
     } else {
       const parsed = registerSchema.safeParse(body);
       if (!parsed.success) return NextResponse.json({ message: firstIssue(parsed.error) }, { status: 400 });
@@ -172,17 +207,25 @@ export async function POST(request: NextRequest) {
      */
     const typedCode = typeof data.userCode === "string" ? data.userCode.trim() : "";
     data.userCode = typedCode || generateUserCode();
+    // both paths: every account starts with the Employee system role (when it exists)
+    const roleIds = await employeeRoleIds();
+    if (roleIds) data.roleIds = roleIds;
     await User.create(data);
 
     return NextResponse.json({ message: byAdmin ? messages.auth.registerOk : messages.auth.registerPending });
   } catch (error) {
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     if (isDuplicate(error)) return NextResponse.json({ message: duplicateMessage(error) }, { status: 400 });
     console.error("register failed:", error);
     return NextResponse.json({ message: messages.errors.register }, { status: 500 });
   }
 }
 
-/** Admin: update any user. Employee: update only their own profile fields. */
+/**
+ * HR-EMP:edit: update any user (pay fields need HR-PAY:edit, activation
+ * AD-USR:edit; roles never — see ROLE_FIELDS). SS-PRF:edit: only the caller's
+ * own profile fields (SELF_FIELDS).
+ */
 export async function PUT(request: NextRequest) {
   try {
     await connectDB();
@@ -190,9 +233,10 @@ export async function PUT(request: NextRequest) {
     if (!session) return NextResponse.json({ message: messages.errors.unauthenticated }, { status: 401 });
 
     const body = await request.json().catch(() => ({}));
-    const admin = isAdminType(session.userType);
+    const admin = can(session, "HR-EMP", "edit");
+    if (!admin && !can(session, "SS-PRF", "edit")) throw forbidden("HR-EMP", "edit");
     if (!admin && body._id !== session._id) {
-      return NextResponse.json({ message: messages.errors.forbidden }, { status: 403 });
+      throw new HttpError(messages.errors.forbidden, 403, "FORBIDDEN", { module: "HR-EMP", action: "edit" });
     }
 
     /*
@@ -223,20 +267,17 @@ export async function PUT(request: NextRequest) {
 
     let update;
     if (admin) {
-      update = { ...body, email: lower(body.email) };
+      /*
+       * Roles are never changed here (ROLE_FIELDS: they go through
+       * PUT /api/users/[userId]/roles); pay fields need HR-PAY:edit and
+       * switching the account on/off needs AD-USR:edit.
+       */
+      update = { ...guardPrivilegedFields(body, session), email: lower(body.email) } as Record<string, any>;
       if (update.email === undefined) delete update.email;
       if (update.password) update.password = await bcrypt.hash(update.password, 10);
       else delete update.password;
-      /*
-       * An admin may change someone's role — the user editor does — but only to
-       * a known value. findByIdAndUpdate does not run schema validators by
-       * default, so the model's `enum` would not catch a bad value on this
-       * path; it is constrained here instead.
-       */
-      if ("userType" in update) {
-        update.userType = update.userType === "employer" ? "employer" : "employee";
-        update.isAdmin = update.userType === "employer";
-      }
+      // rule R5: switching off the last active super admin is refused
+      if (deactivates(update)) await assertKeepsASuperAdmin(String(body._id));
     } else {
       update = Object.fromEntries(SELF_FIELDS.filter((field) => field in body).map((field) => [field, body[field]]));
       if ("email" in update) update.email = lower(update.email);
@@ -286,6 +327,7 @@ export async function PUT(request: NextRequest) {
 
     return NextResponse.json({ message: messages.auth.userUpdated, data: updateUser });
   } catch (error) {
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     if (isDuplicate(error)) return NextResponse.json({ message: messages.errors.duplicateUser }, { status: 400 });
     console.error("user update failed:", error);
     return NextResponse.json({ message: messages.errors.userUpdate }, { status: 500 });

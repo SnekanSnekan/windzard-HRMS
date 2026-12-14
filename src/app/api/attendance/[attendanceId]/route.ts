@@ -7,7 +7,8 @@ import Attendance from "@/models/Attendance";
 // effect only: TypeScript drops an import whose binding is never read, which
 // left Mongoose throwing MissingSchemaError on a cold server.
 import "@/models/User";
-import { HttpError, requireAdmin, requireUser } from "@/server/auth/session";
+import { HttpError, requireAnyPermission, requirePermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import { isObjectId } from "@/server/http/object-id";
 import { ATTENDANCE_USER_FIELDS, attendanceFilter, monthWindow, visibleUserId } from "@/server/services/attendance";
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendan
     const { attendanceId } = await ctx.params;
 
     await connectDB();
-    const session = await requireUser(request);
+    const session = await requireAnyPermission(request, ["AT-ATT:view", "SS-ATT:view"]);
     // throws 403 for an employee asking for somebody else, so authorisation
     // still answers before the id is judged
     const filter = attendanceFilter(session, attendanceId, monthWindow());
@@ -44,23 +45,23 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendan
       data: records,
     });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error, { withData: true }), { status: error.status });
     console.error("attendance month failed:", error);
     return NextResponse.json({ data: null, message: messages.errors.attendanceList }, { status: 500 });
   }
 }
 
-/** Admin only. */
+/** AT-ATT:delete. */
 export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/attendance/[attendanceId]">) {
   try {
     const { attendanceId } = await ctx.params;
     await connectDB();
-    await requireAdmin(request);
+    await requirePermission(request, "AT-ATT", "delete");
 
     await Attendance.findByIdAndDelete(attendanceId);
     return NextResponse.json({ message: messages.attendance.deleteOk });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("attendance delete failed:", error);
     return NextResponse.json({ message: messages.errors.attendanceDelete }, { status: 500 });
   }

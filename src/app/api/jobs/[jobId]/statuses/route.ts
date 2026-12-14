@@ -6,12 +6,13 @@ import { connectDB } from "@/config/dbConfig";
 import Job from "@/models/Job";
 import JobApplication from "@/models/JobApplication";
 import { applicationStatusesSchema, DEFAULT_APPLICATION_STATUSES } from "@/features/jobs/schemas";
-import { HttpError, requireAdmin } from "@/server/auth/session";
+import { HttpError, requirePermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { isObjectId } from "@/server/http/object-id";
 import { messages } from "@/server/http/messages";
 
 /*
- * Admin: replace one job's applicant statuses (add, remove, reorder).
+ * RC-JOB:edit: replace one job's applicant statuses (add, remove, reorder).
  *
  * A status that applicants of this job still hold cannot be removed: they
  * would be left on a stage the screen no longer offers. The admin moves them
@@ -23,7 +24,7 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ jobId: 
     if (!isObjectId(jobId)) return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
 
     await connectDB();
-    await requireAdmin(request);
+    await requirePermission(request, "RC-JOB", "edit");
 
     const parsed = applicationStatusesSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) {
@@ -55,7 +56,7 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ jobId: 
     const updated = await Job.findByIdAndUpdate(jobId, { applicationStatuses: statuses }, { new: true });
     return NextResponse.json({ data: updated, message: "Applicant statuses updated successfully" });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("job status update failed:", error);
     return NextResponse.json({ message: messages.errors.updateFailed }, { status: 500 });
   }

@@ -15,6 +15,7 @@ import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
 import { DataTable, type TableColumn } from "@/ui/data-table";
 import { Page } from "@/ui/page";
+import { useCan } from "@/features/rbac/use-permissions";
 import { PayslipViewDialog } from "./payslip-view-dialog";
 import type { Payslip } from "./types";
 
@@ -63,8 +64,16 @@ const columns: TableColumn<Payslip>[] = [
   },
 ];
 
+/**
+ * /payslips: PY-PSL:view lists every payslip; SS-PSL:view only the caller's
+ * own (the API scopes the rows). Add / Edit / Delete follow PY-PSL.
+ */
 export function PayslipsScreen() {
   const router = useRouter();
+  const allRows = useCan("PY-PSL", "view");
+  const canCreate = useCan("PY-PSL", "create");
+  const canEdit = useCan("PY-PSL", "edit");
+  const canDelete = useCan("PY-PSL", "delete");
 
   const { rows, total, isLoading } = useServerList<Payslip>(ENDPOINT);
 
@@ -80,9 +89,10 @@ export function PayslipsScreen() {
 
   return (
     <Page
-      title="All payslips"
+      title={allRows ? "All payslips" : "My payslips"}
       description="Payslips"
       actions={
+        canCreate && (
         <Button
           variant="primary"
           onClick={() => router.push("/payslips/new")}
@@ -90,6 +100,7 @@ export function PayslipsScreen() {
           <Plus size={15} />
           Add Payslip
         </Button>
+        )
       }
     >
       <DataTable
@@ -100,6 +111,7 @@ export function PayslipsScreen() {
         server={{ total }}
         actions={(row) => (
           <>
+            {canEdit && (
             <Button
               size="icon-sm"
               aria-label="Edit"
@@ -112,6 +124,7 @@ export function PayslipsScreen() {
             >
               <Pencil size={14} />
             </Button>
+            )}
 
             <Button
               size="icon-sm"
@@ -127,6 +140,7 @@ export function PayslipsScreen() {
               <ExternalLink size={14} />
             </Button>
 
+            {canDelete && (
             <Confirm
               title={legacyDeleteConfirm.title}
               okText={legacyDeleteConfirm.okText}
@@ -142,6 +156,7 @@ export function PayslipsScreen() {
                 <Trash2 size={14} />
               </Button>
             </Confirm>
+            )}
           </>
         )}
       />

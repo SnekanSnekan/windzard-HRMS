@@ -9,7 +9,7 @@ import { uploadFiles } from "@/lib/uploads";
 import { Button } from "@/ui/button";
 import { Page } from "@/ui/page";
 import { FieldShell, Select, TextInput } from "@/ui/form-controls";
-import { useSession } from "@/features/resources/use-session";
+import { useCanAny } from "@/features/rbac/use-permissions";
 import { DESIGN_KEYS, LETTER_DESIGNS, type DesignKey } from "./designs";
 import { LetterPreview } from "./letter-preview";
 import { LETTER_KEYS, LETTER_LABELS, PLACEHOLDERS, type LetterKey } from "./template";
@@ -64,10 +64,12 @@ const LETTER_OPTIONS = [LETTER_KEYS.joining, LETTER_KEYS.completion, LETTER_KEYS
 );
 
 export function LetterTemplatesPage() {
-  const { isAdmin } = useSession();
+  // saving a version is POST /api/letter-templates: LT-TPL create or edit
+  const canEdit = useCanAny(["LT-TPL:edit", "LT-TPL:create"]);
   const selectedKey = useLetterUIStore((state) => state.selectedKey);
   const select = useLetterUIStore((state) => state.select);
-  const isEditing = useLetterUIStore((state) => state.isEditing);
+  // read-only without edit access, even if a previous session left the editor open
+  const isEditing = useLetterUIStore((state) => state.isEditing) && canEdit;
   const setEditing = useLetterUIStore((state) => state.setEditing);
   const isHistoryOpen = useLetterUIStore((state) => state.isHistoryOpen);
   const toggleHistory = useLetterUIStore((state) => state.toggleHistory);
@@ -184,7 +186,7 @@ export function LetterTemplatesPage() {
           <Button variant="outline" onClick={toggleHistory}>
             <History size={15} /> {isHistoryOpen ? "Hide history" : "Version history"}
           </Button>
-          {isAdmin &&
+          {canEdit &&
             (isEditing ? (
               <>
                 <Button variant="ghost" disabled={!isDirty || save.isPending} onClick={reset}>
@@ -365,7 +367,7 @@ export function LetterTemplatesPage() {
             </div>
           )}
 
-          {!isAdmin && <p className="text-xs text-muted">Only an admin can change a letter&apos;s wording.</p>}
+          {!canEdit && <p className="text-xs text-muted">You can view the templates; changing a letter&apos;s wording needs edit access to Letter templates.</p>}
         </div>
 
         {isPreviewOpen && (

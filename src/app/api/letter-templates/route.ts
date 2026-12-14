@@ -4,15 +4,16 @@ import type { NextRequest } from "next/server";
 import { connectDB } from "@/config/dbConfig";
 import LetterTemplate from "@/models/LetterTemplate";
 import User from "@/models/User";
-import { HttpError, requireAdmin, requireUser } from "@/server/auth/session";
+import { HttpError, forbidden, requireAnyPermission, requireUser, can } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
+import { errorBody } from "@/server/http/error-body";
 import { letterTemplateSchema } from "@/features/letters/template-schemas";
 
 /* registers the model so populate can resolve updatedBy */
 void User;
 
 const fail = (error: unknown, log: string, fallback: string) => {
-  if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+  if (error instanceof HttpError) return NextResponse.json(errorBody(error, { withData: true }), { status: error.status });
   console.error(`${log}:`, error);
   return NextResponse.json({ data: null, message: fallback }, { status: 500 });
 };
@@ -53,11 +54,14 @@ export async function GET(request: NextRequest) {
  * Save an edit as a NEW version: the previous one keeps its wording and stops
  * being current. Nothing is updated in place, so a letter issued last month
  * can always be read back under the template it was issued with.
+ *
+ * The first version of a key is LT-TPL:create; a new version of an existing
+ * key is an edit of that template, LT-TPL:edit.
  */
 export async function POST(request: NextRequest) {
   try {
     await connectDB();
-    const session = await requireAdmin(request);
+    const session = await requireAnyPermission(request, ["LT-TPL:create", "LT-TPL:edit"]);
 
     const parsed = letterTemplateSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) {
@@ -66,6 +70,8 @@ export async function POST(request: NextRequest) {
     const { key, title, body, design, letterhead } = parsed.data;
 
     const latest = await LetterTemplate.findOne({ key }).sort({ version: -1 }).select("version");
+    const action = latest ? "edit" : "create";
+    if (!can(session, "LT-TPL", action)) throw forbidden("LT-TPL", action);
     const version = (latest?.version ?? 0) + 1;
 
     const created = await LetterTemplate.create({

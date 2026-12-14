@@ -27,13 +27,19 @@ const NO_TASKS: Task[] = [];
 type View = { kind: "edit"; task: Task } | { kind: "create" } | { kind: "add" } | { kind: "bulk" };
 
 /**
- * /tasks, the recruitment pipeline (legacy src/app/tasks/page.js). Admins see
- * every task; employees see the tasks assigned to them. Filters, page and sort
+ * /tasks, the recruitment pipeline (legacy src/app/tasks/page.js). TK-TSK:view
+ * sees every task; otherwise SS-TSK shows the tasks assigned to the caller. Filters, page and sort
  * are in the URL; the old /tasks/Search route is this page's filter panel.
  */
 export function TasksPage() {
   const session = useSession();
-  const { isAdmin } = session;
+  const allTasks = session.can("TK-TSK", "view");
+  const canAssign = session.can("TK-TSK", "create");
+  const canCreateOwn = session.can("SS-TSK", "create");
+  const canExport = session.can("TK-TSK", "export");
+  const canBulkEdit = session.can("TK-TSK", "edit");
+  const canDelete = session.can("TK-TSK", "delete");
+  const canEditRow = session.canAny(["TK-TSK:edit", "SS-TSK:edit"]);
   const { query, setQuery, setFilter, reset } = useTaskQuery();
   const url = useDebounced(taskListUrl(session, query));
   const { data, isLoading, isFetching } = useTaskPage(url);
@@ -81,15 +87,15 @@ export function TasksPage() {
 
   return (
     <Page
-      title={isAdmin ? "All Tasks" : "Tasks"}
+      title={allTasks ? "All Tasks" : "Tasks"}
       actions={
         <>
-          {isAdmin ? (
+          {canAssign ? (
             <Button variant="primary" onClick={() => open({ kind: "add" })}>
               <Plus size={15} />
               Add Task
             </Button>
-          ) : (
+          ) : canCreateOwn && (
             // Add always opens an empty form, even after an edit (ledger #37)
             <Button
   variant="primary"
@@ -99,18 +105,21 @@ export function TasksPage() {
   Add Task emp
 </Button>
           )}
-          {isAdmin && (
+          {canExport && (
             <Button onClick={exportCsv} loading={exporting}>
               {!exporting && <Download size={15} />}
               {exporting ? "Exporting…" : "Export as CSV"}
             </Button>
           )}
-          {isAdmin && selectedIds.length > 0 && (
+          {(canBulkEdit || canDelete) && selectedIds.length > 0 && (
             <>
+              {canBulkEdit && (
               <Button variant="dark" onClick={() => open({ kind: "bulk" })}>
                 <Users size={15} />
                 Edit Selected
               </Button>
+              )}
+              {canDelete && (
               <Confirm
                 title="Delete Selected Data Are You Sure?"
                 okText="OK"
@@ -127,6 +136,7 @@ export function TasksPage() {
                   Delete Selected
                 </Button>
               </Confirm>
+              )}
             </>
           )}
         </>
@@ -148,6 +158,7 @@ export function TasksPage() {
         onSelectionChange={(ids) => setSelection({ url, ids })}
         actions={(task) => (
           <>
+            {canEditRow && (
             <Button
   size="icon-sm"
   aria-label="Edit"
@@ -171,7 +182,8 @@ export function TasksPage() {
 >
   <Pencil size={14} />
 </Button>
-            {isAdmin && (
+            )}
+            {canDelete && (
               <Confirm
                 title={legacyDeleteConfirm.title}
                 okText={legacyDeleteConfirm.okText}

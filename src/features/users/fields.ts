@@ -9,7 +9,6 @@
 import type { FieldConfig } from "@/features/resources/types";
 import type { Doc } from "@/features/resources/use-resource";
 import type { SelectOption } from "@/ui/form-controls";
-import { userTypeChoices } from "./user-type";
 
 const nameOf = (doc: Doc) => (doc.name as string | undefined) ?? "";
 
@@ -132,7 +131,7 @@ export const sections: Section[] = [
         options: { endpoint: "/api/cities", value: (doc) => doc._id, label: nameOf },
       },
       { name: "activeStatus", label: "Status", kind: "select", choices: statusChoices, placeholder: SELECT_ONE, required: true, span: 3 },
-      { name: "userType", label: "User Type", kind: "select", choices: userTypeChoices, placeholder: SELECT_ONE, required: true, span: 3 },
+      // No "User Type" select: roles replace it (RBAC; Users & access on the record). The API ignores userType on writes.
       {
         name: "department",
         label: "Department",

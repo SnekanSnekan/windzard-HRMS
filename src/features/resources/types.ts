@@ -6,6 +6,8 @@ import type { SessionUser } from "@/queries/dashboard";
 import type { TableColumn } from "@/ui/data-table";
 import type { SelectOption } from "@/ui/form-controls";
 import type { Doc } from "./use-resource";
+import type { AccessLike, Perm } from "@/lib/rbac/can";
+import type { Action, ModuleKey } from "@/lib/rbac/catalogue";
 
 /** string for every kind except multiselect/files, which hold string[] */
 export type FormValue = string | string[];
@@ -29,8 +31,17 @@ export type OptionSource = {
   fields?: string[];
 };
 
-/** Who is looking at the screen (LayoutProvider's current user) */
-export type Session = { user: SessionUser; isAdmin: boolean };
+/**
+ * Who is looking at the screen (LayoutProvider's current user) and what they
+ * may do (RBAC blueprint §10). Screens decide with `can` / `canAny`, never
+ * with the user type; the server re-checks every call regardless.
+ */
+export type Session = {
+  user: SessionUser;
+  access: AccessLike | null;
+  can: (module: ModuleKey, action: Action) => boolean;
+  canAny: (perms: readonly Perm[]) => boolean;
+};
 
 export type FieldConfig = {
   name: string;
@@ -109,7 +120,14 @@ export type ResourceConfig<T extends Doc = Doc> = {
   selectFilters?: { key: string; label: string; placeholder?: string; choices: { value: string; label: string }[] }[];
   /** narrow the list for this user (e.g. employees see their own requests) */
   selectRows?: (rows: T[], session: Session) => T[];
-  /** which buttons this user gets (default: all) */
+  /**
+   * The RBAC module the screen's records belong to. With it, the Add / Edit /
+   * Delete buttons follow that module's create / edit / delete permission;
+   * `can` below can still narrow (or widen) them for screens with a
+   * self-service twin.
+   */
+  module?: ModuleKey;
+  /** which buttons this user gets (default: from `module`, else all) */
   can?: (session: Session) => { create?: boolean; update?: boolean; delete?: boolean };
   /**
    * Per-ROW delete permission, applied on top of `can().delete`.

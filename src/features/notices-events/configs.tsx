@@ -72,6 +72,7 @@ const noticeFields: FieldConfig[] = [
 
 export const noticesConfig: ResourceConfig<Notice> = {
   endpoint: "/api/notices",
+  module: "CM-NTC",
   server: true,
   title: "All Notices",
   description: "Notices",
@@ -97,6 +98,7 @@ const eventFields: FieldConfig[] = [
 
 export const eventsConfig: ResourceConfig<HrmsEvent> = {
   endpoint: "/api/events",
+  module: "CM-NTC",
   server: true,
   title: "All Events",
   description: "Notices",

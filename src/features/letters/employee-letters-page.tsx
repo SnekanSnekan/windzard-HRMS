@@ -27,6 +27,7 @@ export function EmployeeLettersPage() {
   return (
     <LettersPage<EmployeeLetter>
       endpoint="/api/employee-letters"
+      module="LT-ISS"
       title="Employee Letters"
       // Add / Edit open as full pages, like Add Internship and Add User
       editorRoute="/employee-letters"

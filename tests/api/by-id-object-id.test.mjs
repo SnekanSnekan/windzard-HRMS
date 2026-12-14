@@ -30,8 +30,9 @@ import test, { beforeEach, describe } from "node:test";
 const { messages } = await import("../../src/server/http/messages.ts");
 const { isObjectId, OBJECT_ID_PATTERN } = await import("../../src/server/http/object-id.ts");
 
-const ADMIN = { _id: "6adf45fd460a54377d5435b3", userType: "employer" };
-const EMPLOYEE = { _id: "6adf45fd460a54377d5435b4", userType: "employee" };
+const { adminSession, employeeSession } = await import("./lib/sessions.mjs");
+const ADMIN = adminSession("6adf45fd460a54377d5435b3");
+const EMPLOYEE = employeeSession("6adf45fd460a54377d5435b4");
 
 /** Well formed, and belonging to nobody in the fixtures. */
 const UNKNOWN_ID = "6ae0493ac8ef97de4e253fa4";

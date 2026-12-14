@@ -6,11 +6,12 @@ import Task from "@/models/Task";
 import User from "@/models/User";
 import Client from "@/models/Client";
 import Experience from "@/models/Experience";
-import { HttpError, isAdminType, requireAdmin, requireUser } from "@/server/auth/session";
+import { HttpError, requireAnyPermission, requirePermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import { isObjectId } from "@/server/http/object-id";
 import { projection } from "@/server/crud/resource-route";
-import { TASK_POPULATE, buildTaskQuery, taskPaging } from "@/server/services/tasks";
+import { TASK_POPULATE, buildTaskQuery, canSeeAllTasks, taskPaging } from "@/server/services/tasks";
 
 /*
  * §7 segment quirk kept: GET takes a USER id (that person's tasks), DELETE
@@ -25,10 +26,9 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/tasks/[t
     const { taskId } = await ctx.params;
 
     await connectDB();
-    const session = await requireUser(request);
-    if (!isAdminType(session.userType) && taskId !== session._id) {
-      return NextResponse.json({ data: null, message: messages.errors.forbidden }, { status: 403 });
-    }
+    // TK-TSK:view → anyone's tasks; SS-TSK:view → only when the id is the caller's own
+    const session = await requireAnyPermission(request, ["TK-TSK:view", "SS-TSK:view"]);
+    if (!canSeeAllTasks(session) && taskId !== session._id) throw new HttpError(messages.errors.forbidden, 403, "FORBIDDEN", { module: "TK-TSK", action: "view" });
 
     /*
      * After the ownership check: an employee sending an id that is not their
@@ -76,7 +76,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/tasks/[t
       totalPages: Math.ceil(totalTasks / limit),
     });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error, { withData: true }), { status: error.status });
     console.error("employee task list failed:", error);
     return NextResponse.json({ data: null, message: "Failed to fetch tasks due to an internal error" }, { status: 500 });
   }
@@ -88,14 +88,14 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/tasks
     const { taskId } = await ctx.params;
 
     await connectDB();
-    await requireAdmin(request);
+    await requirePermission(request, "TK-TSK", "delete");
 
     const deleted = await Task.findByIdAndDelete(taskId);
     if (!deleted) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
 
     return NextResponse.json({ message: "Task deleted successfully" });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("task delete failed:", error);
     return NextResponse.json({ message: messages.errors.deleteFailed }, { status: 500 });
   }

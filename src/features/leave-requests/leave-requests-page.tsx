@@ -3,12 +3,15 @@
 import { useMemo } from "react";
 
 import { ResourcePage } from "@/features/resources/resource-page";
-import { useSession } from "@/features/resources/use-session";
+import { useCan } from "@/features/rbac/use-permissions";
 import { leaveRequestsConfig } from "./config";
 
-/** /leave-requests: admins see every request (edit, approve, delete); employees their own (edit). */
+/**
+ * /leave-requests: LV-REQ:view sees every request (edit, approve, delete as
+ * held); otherwise SS-LV shows the caller's own (the API scopes the rows).
+ */
 export function LeaveRequestsPage() {
-  const { isAdmin } = useSession();
-  const config = useMemo(() => leaveRequestsConfig(isAdmin), [isAdmin]);
+  const allRows = useCan("LV-REQ", "view");
+  const config = useMemo(() => leaveRequestsConfig(allRows), [allRows]);
   return <ResourcePage config={config} />;
 }

@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-import { HttpError, requireAdmin } from "@/server/auth/session";
+import { HttpError, requireUser } from "@/server/auth/session";
+import { errorResponse } from "@/server/http/error-body";
 import { canDeleteObject } from "@/server/storage/authorize";
 import { parseObjectKey } from "@/server/storage/paths";
 import { StorageError, removeObject } from "@/server/storage/service";
 
 /*
- * Admin-gated deletion of one stored object.
+ * Permission-gated deletion of one stored object: the key's module decides
+ * which permission is needed (canDeleteObject, src/server/storage/authorize.ts).
  *
  * This is a new capability — Firebase had no delete path at all, so removed
  * attachments accumulated in the bucket forever. It is deliberately NOT wired
@@ -23,7 +25,7 @@ import { StorageError, removeObject } from "@/server/storage/service";
 
 export async function DELETE(request: NextRequest, ctx: { params: Promise<{ key: string[] }> }) {
   try {
-    const session = await requireAdmin(request);
+    const session = await requireUser(request);
 
     const { key: segments } = await ctx.params;
     const key = (segments ?? []).join("/");
@@ -31,14 +33,18 @@ export async function DELETE(request: NextRequest, ctx: { params: Promise<{ key:
     const parsed = parseObjectKey(key);
     if (!parsed) return NextResponse.json({ message: "That file reference is not valid" }, { status: 400 });
 
-    if (!canDeleteObject(session)) {
-      return NextResponse.json({ message: "You do not have permission to do this" }, { status: 403 });
+    if (!canDeleteObject(parsed, session)) {
+      return NextResponse.json(
+        { message: "You do not have permission to do this", error: { code: "FORBIDDEN", message: "You do not have permission to do this", details: { module: parsed.module, action: "delete" } } },
+        { status: 403 }
+      );
     }
 
     await removeObject(key);
     return NextResponse.json({ message: "File deleted successfully" });
   } catch (error) {
-    if (error instanceof HttpError || error instanceof StorageError) {
+    if (error instanceof HttpError) return errorResponse(error);
+    if (error instanceof StorageError) {
       return NextResponse.json({ message: error.message }, { status: error.status });
     }
     console.error("file delete failed:", error);

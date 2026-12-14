@@ -165,7 +165,8 @@ return (
             lists.assignedBy
           )}
 
-          {session.isAdmin &&
+          {/* only the all-tasks scope can look at other people's tasks */}
+          {session.can("TK-TSK", "view") &&
             text(
               "searchAssignedTo",
               "Assigned To :",

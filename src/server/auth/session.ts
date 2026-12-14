@@ -3,6 +3,9 @@ import NextAuth from "next-auth";
 import { authConfig } from "@/auth.config";
 import { isAccountLive } from "@/server/auth/account-state";
 import { messages } from "@/server/http/messages";
+import { can as canAccess, canAny as canAnyAccess, splitPerm, type Perm } from "@/lib/rbac/can";
+import { getModule, ACTION_LABELS, type Action } from "@/lib/rbac/catalogue";
+import { resolveAccess, type Access } from "@/server/rbac/resolver";
 
 /*
  * The session facade — the one module the rest of the app asks "who is calling?".
@@ -31,6 +34,11 @@ export type Session = {
   userType?: string;
   /** Set when an admin opened this account through "Switch user": that admin's id. */
   actorId?: string;
+  /**
+   * Effective RBAC permissions (src/server/rbac/resolver.ts). THE input to every
+   * authorization decision; `userType` is legacy and no longer decides access.
+   */
+  access: Access;
 };
 
 /**
@@ -43,14 +51,23 @@ export type Session = {
  */
 type RequestLike = unknown;
 
-/** Admin is `userType === "employer"`, exactly as the UI decides it (§8). */
+/**
+ * LEGACY. `userType === "employer"` is kept in step with holding the Admin role
+ * for old data and the UI, but authorization never reads it any more: use
+ * can()/requirePermission() below.
+ */
 export const isAdminType = (userType?: string) => userType === "employer";
 
 export class HttpError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** RBAC error code (blueprint §7), e.g. FORBIDDEN, ESCALATION. */
+  code?: string;
+  details?: Record<string, unknown>;
+  constructor(message: string, status: number, code?: string, details?: Record<string, unknown>) {
     super(message);
     this.status = status;
+    this.code = code;
+    this.details = details;
   }
 }
 
@@ -181,14 +198,21 @@ export async function readSession(_request?: RequestLike): Promise<Session | nul
   const account = await verifyAccountLive(id);
   if (!account.live) return null;
 
-  // a switched session lives only as long as the admin behind it is still one
-  if (actorId) {
-    const actor = await verifyAccountLive(actorId);
-    if (!actor.live || !isAdminType(actor.userType)) return null;
-    return { _id: id, userType: account.userType, actorId };
+  let access: Access;
+  try {
+    access = await resolveAccess(id);
+    // a switched session lives only as long as the user behind it may still switch
+    if (actorId) {
+      const actor = await verifyAccountLive(actorId);
+      if (!actor.live || !canAccess(await resolveAccess(actorId), "AD-USR", "edit")) return null;
+      return { _id: id, userType: account.userType, actorId, access };
+    }
+  } catch {
+    // fail CLOSED, exactly like verifyAccountLive: unknown permissions are no session
+    return null;
   }
 
-  return { _id: id, userType: account.userType };
+  return { _id: id, userType: account.userType, access };
 }
 
 /** §8: every route except login, logout and register starts with this. */
@@ -198,9 +222,48 @@ export async function requireUser(request?: RequestLike): Promise<Session> {
   return session;
 }
 
-/** §8: admin-only operations, mirroring what the UI already hides from employees. */
+/* ------------------------------------------------------------------ *
+ * RBAC guards (blueprint §9). The only permission checks in the server.
+ * ------------------------------------------------------------------ */
+
+/** Does this session hold (module, action)? */
+export const can = (session: Session | null | undefined, module: string, action: Action | string) =>
+  canAccess(session?.access, module, action);
+
+/** Does this session hold at least one of `perms` ("LV-REQ:approve" …)? */
+export const canAny = (session: Session | null | undefined, perms: readonly (Perm | string)[]) =>
+  canAnyAccess(session?.access, perms);
+
+/** Super admin: every action on every module. */
+export const isSuperAdmin = (session: Session | null | undefined) => Boolean(session?.access?.superAdmin);
+
+/** "You don't have permission to approve Leave requests (all)." */
+export function forbidden(module: string, action: string): HttpError {
+  const label = ACTION_LABELS[action as Action]?.toLowerCase() ?? action;
+  const name = getModule(module)?.name ?? module;
+  return new HttpError(`You don't have permission to ${label} ${name}.`, 403, "FORBIDDEN", { module, action });
+}
+
+/** Signed in AND holds (module, action), or throws 401 / 403. */
+export async function requirePermission(request: RequestLike, module: string, action: Action | string): Promise<Session> {
+  const session = await requireUser(request);
+  if (!can(session, module, action)) throw forbidden(module, action);
+  return session;
+}
+
+/** Signed in AND holds at least one of `perms`, or throws 401 / 403 (naming the first). */
+export async function requireAnyPermission(request: RequestLike, perms: readonly (Perm | string)[]): Promise<Session> {
+  const session = await requireUser(request);
+  if (!canAny(session, perms)) throw forbidden(...splitPerm(perms[0]));
+  return session;
+}
+
+/**
+ * LEGACY guard: now means "super admin". Every route has moved to
+ * requirePermission(); kept so a straggler fails closed instead of open.
+ */
 export async function requireAdmin(request?: RequestLike): Promise<Session> {
   const session = await requireUser(request);
-  if (!isAdminType(session.userType)) throw new HttpError(messages.errors.forbidden, 403);
+  if (!isSuperAdmin(session)) throw new HttpError(messages.errors.forbidden, 403, "FORBIDDEN");
   return session;
 }

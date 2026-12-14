@@ -28,8 +28,9 @@ const { buildTaskQuery } = await import("../../src/server/services/tasks.ts");
 const { encodeFilterValues } = await import("../../src/features/tasks/filter-values.ts");
 const { taskListUrl } = await import("../../src/features/tasks/api.ts");
 
-const ADMIN = { _id: "6adf45fd460a54377d5435b3", userType: "employer" };
-const EMPLOYEE = { _id: "6adf45fd460a54377d5435b4", userType: "employee" };
+const { adminSession, employeeSession } = await import("../api/lib/sessions.mjs");
+const ADMIN = adminSession("6adf45fd460a54377d5435b3");
+const EMPLOYEE = employeeSession("6adf45fd460a54377d5435b4");
 const FOUND = [{ _id: "6ae0493ac8ef97de4e253fa4" }, { _id: "6ae0493ac8ef97de4e253fa5" }];
 
 /** Build the filter for a set of query parameters. */
@@ -160,7 +161,7 @@ describe("who may see what is unchanged", () => {
  * filter the way the page does and asks whether the query still matches.
  */
 describe("the whole path, from the filter box to the query", () => {
-  const SESSION = { isAdmin: true, user: { _id: ADMIN._id } };
+  const SESSION = { user: { _id: ADMIN._id }, access: null, can: () => true, canAny: () => true };
   const blankQuery = Object.fromEntries(
     [
       "selectedCreatedDate", "selectedUpdatedDate", "searchName", "searchEmail", "searchPhone",

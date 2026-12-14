@@ -76,7 +76,15 @@ type UserFormProps = {
   /** Back, Next, Submit and Cancel live in the form's own stepper footer */
   onCancel: () => void;
   submitting?: boolean;
+  /**
+   * Fields the caller may not see (left out) or may not change (shown
+   * disabled). Neither is validated or sent — see ./user-access.ts.
+   */
+  hiddenFields?: ReadonlySet<string>;
+  lockedFields?: ReadonlySet<string>;
 };
+
+const NONE: ReadonlySet<string> = new Set();
 
 /** The form's steps, in the legacy section order; the last one reviews everything before submitting. */
 const STEPS: (StepDef & { sections: string[] })[] = [
@@ -95,9 +103,21 @@ export const USER_FORM_ID = "user-form";
  * order: photo, basic, personal, education, experience, salary, bank, earnings,
  * checklist + signer.
  */
-export function UserForm({ record, onSubmit, onCancel, submitting = false }: UserFormProps) {
+export function UserForm({ record, onSubmit, onCancel, submitting = false, hiddenFields = NONE, lockedFields = NONE }: UserFormProps) {
   const isEdit = Boolean(record);
-  const stepper = useStepper(STEPS.length);
+  /** Only the fields the caller may see, with the ones they may not change disabled. */
+  const visible = (fields: FieldConfig[]) =>
+    fields.filter((field) => !hiddenFields.has(field.name)).map((field) => (lockedFields.has(field.name) ? { ...field, disabled: true } : field));
+  /** Fields that are neither validated nor sent. */
+  const skipped = (name: string) => hiddenFields.has(name) || lockedFields.has(name);
+  const sectionShown = (id: string) => {
+    const section = sections.find((item) => item.id === id);
+    return !section || section.fields.some((field) => !hiddenFields.has(field.name));
+  };
+  // a step whose every section is hidden (Salary & bank without HR-PAY:view) is left out
+  const [steps] = useState(() => STEPS.filter((step) => step.id === "review" || step.sections.some(sectionShown)));
+  const stepIndex = (sectionId: string) => steps.findIndex((step) => step.sections.includes(sectionId));
+  const stepper = useStepper(steps.length);
   const [initial] = useState<UserFormState>(() => {
     const state = toFormState(record);
     /*
@@ -170,7 +190,7 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
    * holds the list that actually means it (blueprint ledger #49).
    */
   const isRequired = (field: FieldConfig) => {
-    if (!field.required) return false;
+    if (!field.required || skipped(field.name)) return false;
     if (!isEnforcedField(field.name)) return false;
     if (!isEdit) return true;
     if (field.name === "password") return false;
@@ -180,6 +200,7 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
   const validate = () => {
     const found: Record<string, string> = {};
     for (const field of allFields) {
+      if (skipped(field.name)) continue;
       /*
        * Password: the same strength rules the public sign-up and the
        * change-password screen use. This form checked only that a character
@@ -245,6 +266,7 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
   const buildPayload = () => {
     const body: Record<string, unknown> = {};
     for (const field of allFields) {
+      if (skipped(field.name)) continue;
       const value = normaliseValue(field.kind, state.values[field.name]);
       const before = initial.values[field.name];
       // Untouched empty inputs were never sent by antd (they stay undefined); a value cleared on edit is sent as "".
@@ -274,8 +296,8 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
   };
 
   /** Field and repeater-row error keys that belong to a step's sections */
-  const stepOwns = (stepIndex: number, key: string) => {
-    const ids = STEPS[stepIndex].sections;
+  const stepOwns = (index: number, key: string) => {
+    const ids = steps[index].sections;
     const names = new Set<string>();
     for (const id of ids) {
       sections.find((section) => section.id === id)?.fields.forEach((field) => names.add(field.name));
@@ -312,7 +334,7 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
     if (Object.keys(found).length > 0) {
       toast.error("Please fix the highlighted fields");
       // go back to the first step that has a problem
-      const firstBad = STEPS.findIndex((_, index) => Object.keys(found).some((key) => stepOwns(index, key)));
+      const firstBad = steps.findIndex((_, index) => Object.keys(found).some((key) => stepOwns(index, key)));
       if (firstBad >= 0) stepper.go(firstBad);
       focusFirstError();
       return;
@@ -324,7 +346,7 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
     const group = (title: string, step: number, fields: FieldConfig[]): ReviewGroup => ({
       title,
       step,
-      items: fields.map((field) => ({ label: field.label, value: <ReviewValue field={field} value={state.values[field.name]} /> })),
+      items: visible(fields).map((field) => ({ label: field.label, value: <ReviewValue field={field} value={state.values[field.name]} /> })),
     });
     const rows = (repeater: Repeater) =>
       state[repeater.name].flatMap((row, index) =>
@@ -332,20 +354,20 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
       );
     const sec = (id: string) => sections.find((section) => section.id === id)!;
     return [
-      group("Basic details", 0, sec("basic").fields),
-      group("Personal details", 1, sec("personal").fields),
-      { title: "Education", step: 2, items: rows(educationRepeater) },
-      { title: "Employment experience", step: 2, items: [...[empExpField].map((field) => ({ label: field.label, value: <ReviewValue field={field} value={state.values[field.name]} /> })), ...(experienced ? rows(experienceRepeater) : [])] },
-      group("Salary details", 3, sec("salary").fields),
-      group("Bank details", 3, sec("bank").fields),
-      group("Earnings per month", 4, sec("earnings").fields),
-      group("Document checklist", 4, sec("checklist").fields),
-    ];
+      group("Basic details", stepIndex("basic"), sec("basic").fields),
+      group("Personal details", stepIndex("personal"), sec("personal").fields),
+      { title: "Education", step: stepIndex("education"), items: rows(educationRepeater) },
+      { title: "Employment experience", step: stepIndex("experience"), items: [...[empExpField].map((field) => ({ label: field.label, value: <ReviewValue field={field} value={state.values[field.name]} /> })), ...(experienced ? rows(experienceRepeater) : [])] },
+      group("Salary details", stepIndex("salary"), sec("salary").fields),
+      group("Bank details", stepIndex("bank"), sec("bank").fields),
+      group("Earnings per month", stepIndex("earnings"), sec("earnings").fields),
+      group("Document checklist", stepIndex("checklist"), sec("checklist").fields),
+    ].filter((item) => (item.step ?? -1) >= 0 && item.items.length > 0);
   };
 
   const renderFields = (fields: FieldConfig[]) => (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-      {fields.map((field) => (
+      {visible(fields).map((field) => (
         <Field
           key={field.name}
           field={field}
@@ -410,14 +432,14 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false }: Use
     );
   };
 
-  const stepId = STEPS[stepper.index].id;
-  const show = (id: string) => STEPS[stepper.index].sections.includes(id);
+  const stepId = steps[stepper.index].id;
+  const show = (id: string) => steps[stepper.index].sections.includes(id) && sectionShown(id);
 
   return (
     <StepperForm
       id={USER_FORM_ID}
       formRef={formRef}
-      steps={STEPS}
+      steps={steps}
       stepper={stepper}
       onCancel={onCancel}
       submitting={submitting}

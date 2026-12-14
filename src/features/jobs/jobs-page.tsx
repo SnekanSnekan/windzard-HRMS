@@ -12,6 +12,7 @@ import { legacyDeleteConfirm, type FormValues } from "@/features/resources/types
 import { useResourceMutations, useServerList } from "@/features/resources/use-resource";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
+import { useCan } from "@/features/rbac/use-permissions";
 import { DataTable, type TableColumn } from "@/ui/data-table";
 import { Dialog } from "@/ui/dialog";
 import { Page } from "@/ui/page";
@@ -66,6 +67,10 @@ function formValues(record: Job | null): FormValues {
 
 export function JobsPage() {
   const router = useRouter();
+  const canCreate = useCan("RC-JOB", "create");
+  const canEdit = useCan("RC-JOB", "edit");
+  const canDelete = useCan("RC-JOB", "delete");
+  const canSeeApplicants = useCan("RC-CAN", "view");
   const { rows, total, isLoading } = useServerList<Job>(ENDPOINT);
   const { create, update, remove } = useResourceMutations(ENDPOINT);
   // reset on every Add, so Add after Edit always creates (ledger #37)
@@ -105,7 +110,10 @@ export function JobsPage() {
       id: "applicationCount",
       header: "Applications",
       value: (row) => row.applicationCount ?? 0,
-      cell: (row) => (
+      cell: (row) =>
+        !canSeeApplicants ? (
+          row.applicationCount ?? 0
+        ) : (
         <Button
           size="sm"
           variant="ghost"
@@ -125,10 +133,12 @@ export function JobsPage() {
       title="Job Postings"
       description="Recruitment"
       actions={
-        <Button variant="primary" onClick={() => setModal({ open: true, record: null })}>
-          <Plus size={15} />
-          Add Job
-        </Button>
+        canCreate && (
+          <Button variant="primary" onClick={() => setModal({ open: true, record: null })}>
+            <Plus size={15} />
+            Add Job
+          </Button>
+        )
       }
     >
       <DataTable
@@ -139,9 +149,11 @@ export function JobsPage() {
         server={{ total }}
         actions={(row) => (
           <>
-            <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => setModal({ open: true, record: row })}>
-              <Pencil size={14} />
-            </Button>
+            {canEdit && (
+              <Button size="icon-sm" aria-label="Edit" title="Edit" onClick={() => setModal({ open: true, record: row })}>
+                <Pencil size={14} />
+              </Button>
+            )}
             <Button
               size="icon-sm"
               aria-label="Copy application link"
@@ -151,6 +163,7 @@ export function JobsPage() {
             >
               <Link2 size={14} />
             </Button>
+            {canEdit && (
             <Confirm
               title={row.status === "closed" ? "Reopen this job?" : "Close this job?"}
               description={
@@ -170,6 +183,8 @@ export function JobsPage() {
                 {row.status === "closed" ? <LockOpen size={14} /> : <Lock size={14} />}
               </Button>
             </Confirm>
+            )}
+            {canDelete && (
             <Confirm
               title={legacyDeleteConfirm.title}
               okText={legacyDeleteConfirm.okText}
@@ -180,6 +195,7 @@ export function JobsPage() {
                 <Trash2 size={14} />
               </Button>
             </Confirm>
+            )}
           </>
         )}
       />

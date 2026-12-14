@@ -26,6 +26,7 @@ const descriptionColumn = {
 /* ---------- /states ---------- */
 export const statesConfig: ResourceConfig<Named> = {
   endpoint: "/api/states",
+  module: "HR-ORG",
   server: true,
   title: "States",
   description: "Locations",
@@ -38,6 +39,7 @@ export const statesConfig: ResourceConfig<Named> = {
 /* ---------- /cities ---------- */
 export const citiesConfig: ResourceConfig<Named> = {
   endpoint: "/api/cities",
+  module: "HR-ORG",
   server: true,
   title: "Cities",
   description: "Locations",
@@ -62,6 +64,7 @@ export const citiesConfig: ResourceConfig<Named> = {
 /* ---------- /departments ---------- */
 export const departmentsConfig: ResourceConfig = {
   endpoint: "/api/departments",
+  module: "HR-ORG",
   server: true,
   title: "Departments",
   addLabel: "Add Department",
@@ -82,6 +85,7 @@ export const departmentsConfig: ResourceConfig = {
 /* ---------- /designations ---------- */
 export const designationsConfig: ResourceConfig = {
   endpoint: "/api/designations",
+  module: "HR-ORG",
   server: true,
   title: "Designations",
   addLabel: "Add Designation",
@@ -102,6 +106,7 @@ export const designationsConfig: ResourceConfig = {
 /* ---------- /experiences ---------- */
 export const experiencesConfig: ResourceConfig = {
   endpoint: "/api/experiences",
+  module: "TK-MST",
   server: true,
   title: "Experiences",
   description: "Tasks",
@@ -120,6 +125,7 @@ export const experiencesConfig: ResourceConfig = {
 /* ---------- /status (task statuses) ---------- */
 export const statusConfig: ResourceConfig = {
   endpoint: "/api/status",
+  module: "TK-MST",
   server: true,
   title: "Status",
   description: "Task statuses",
@@ -161,6 +167,7 @@ export const statusConfig: ResourceConfig = {
 /* ---------- /sales-tasks/status ---------- */
 export const salesStatusConfig: ResourceConfig = {
   endpoint: "/api/sales-tasks/status",
+  module: "SL-MST",
   server: true,
   title: "Sales Status",
   description: "Sale Tasks",
@@ -188,6 +195,7 @@ export const salesStatusConfig: ResourceConfig = {
 /* ---------- /clients ---------- */
 export const clientsConfig: ResourceConfig = {
   endpoint: "/api/clients",
+  module: "SL-MST",
   server: true,
   title: "Clients",
   addLabel: "Add Client",
@@ -232,6 +240,7 @@ export const clientsConfig: ResourceConfig = {
 /* ---------- /holidays ---------- */
 export const holidaysConfig: ResourceConfig = {
   endpoint: "/api/holidays",
+  module: "LV-POL",
   server: true,
   title: "Holidays",
   addLabel: "Add Holiday",

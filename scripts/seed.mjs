@@ -20,6 +20,9 @@
  * Accounts (override with SEED_ADMIN_PASSWORD / SEED_EMPLOYEE_PASSWORD):
  *   admin@demo.com     Admin@123      userType "employer" → Admin
  *   employee@demo.com  Employee@123   userType "employee" → Employee
+ *
+ * Roles: seeded users carry only the legacy `userType`. Give them RBAC roles with
+ *   RBAC_MIGRATE_CONFIRM=yes npm run rbac:migrate
  */
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";

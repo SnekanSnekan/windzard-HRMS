@@ -87,7 +87,6 @@ export const IDENTITY_FIELDS = [
   "userCode",
   "email",
   "mobileNumber",
-  "userType",
   "activeStatus",
   "workLocation",
   "joinedDate",

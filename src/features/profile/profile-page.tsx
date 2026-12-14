@@ -41,6 +41,7 @@ import { Page } from "@/ui/page";
 import { userTypeLabel } from "@/features/users/user-type";
 import { AttendanceTab } from "./attendance-tab";
 import { ProfileForm } from "./profile-form";
+import { useCan } from "@/features/rbac/use-permissions";
 
 export const roleLabel = (user: { userType?: string; role?: string }) =>
   user.userType === "employer" ? "Admin" : user.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : "Employee";
@@ -147,7 +148,10 @@ const tabTrigger =
 
 export function ProfilePage() {
   const { user } = useSessionUser();
-  const [editing, setEditing] = useState(false);
+  // read-only without SS-PRF:edit
+  const canEdit = useCan("SS-PRF", "edit");
+  const [editingState, setEditing] = useState(false);
+  const editing = editingState && canEdit;
   const active = user.isActive !== false;
 
   return (
@@ -174,7 +178,7 @@ export function ProfilePage() {
               <SectionTitle icon={IdCard}>
                 <span id="profile-details">{editing ? "Edit profile" : "Personal Information"}</span>
               </SectionTitle>
-              {!editing && (
+              {!editing && canEdit && (
                 <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
                   <Pencil aria-hidden="true" /> Edit
                 </Button>

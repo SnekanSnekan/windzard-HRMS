@@ -34,15 +34,17 @@ export function formatDayMonthYear(value: string | null | undefined) {
  * filter-values.ts; the server decodes them before escaping each one.
  */
 export function taskListUrl(session: Session, query: TaskQuery) {
+  // TK-TSK:view reads every task; otherwise SS-TSK, the caller's own
+  const allTasks = session.can("TK-TSK", "view");
   const params = new URLSearchParams({
     page: String(query.page),
     limit: String(query.limit),
     searchName: query.searchName,
     searchEmail: query.searchEmail,
     searchPhone: query.searchPhone,
-    // Ledger #26: the employee route lets searchAssignedTo replace its own
-    // assignedTo filter, so employees never send it (they only see their tasks)
-    searchAssignedTo: session.isAdmin ? query.searchAssignedTo : "",
+    // Ledger #26: the own-tasks route lets searchAssignedTo replace its own
+    // assignedTo filter, so the self-service scope never sends it
+    searchAssignedTo: allTasks ? query.searchAssignedTo : "",
     searchAssignedBy: query.searchAssignedBy,
     searchStatus: query.searchStatus,
     searchLocation: query.searchLocation,
@@ -55,7 +57,7 @@ export function taskListUrl(session: Session, query: TaskQuery) {
     selectedCreatedDate: query.selectedCreatedDate,
     selectedUpdatedDate: query.selectedUpdatedDate,
   }).toString();
-  return session.isAdmin ? `/api/tasks?${params}` : `/api/tasks/${session.user._id}?${params}`;
+  return allTasks ? `/api/tasks?${params}` : `/api/tasks/${session.user._id}?${params}`;
 }
 
 /*

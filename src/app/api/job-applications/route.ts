@@ -8,7 +8,8 @@ import { jobApplicationSchema } from "@/features/jobs/schemas";
 import { jobApplicationStatuses } from "@/features/jobs/lib";
 import { classifyFileRef } from "@/lib/file-ref";
 import { StorageError, verifyStoredObject } from "@/server/storage/service";
-import { HttpError, requireAdmin } from "@/server/auth/session";
+import { HttpError, requirePermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import { jobApplicationsResource } from "@/server/crud/recruitment";
 import { resourceCollectionRoute } from "@/server/crud/resource-route";
@@ -16,10 +17,10 @@ import { resourceCollectionRoute } from "@/server/crud/resource-route";
 /*
  * Candidate applications.
  *
- *  GET  — admin only. The shared list handler (search, `?job=`, `?status=`,
- *         sorting, paging) behind an explicit admin check, because the shared
- *         one admits any signed-in user and applicant data is not something an
- *         employee may read.
+ *  GET  — RC-CAN:view. The shared list handler (search, `?job=`, `?status=`,
+ *         sorting, paging), which applies the same rule from the resource's
+ *         `rbac`; checked here first as well so the refusal never depends on
+ *         the shared handler's order.
  *  POST — public. This is the only write in the app an anonymous caller may
  *         make, so it does its own validating and scoping rather than going
  *         through the generic create.
@@ -29,10 +30,10 @@ const base = resourceCollectionRoute(jobApplicationsResource);
 export async function GET(request: NextRequest) {
   try {
     await connectDB();
-    await requireAdmin(request);
+    await requirePermission(request, "RC-CAN", "view");
   } catch (error) {
     if (error instanceof HttpError) {
-      return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+      return NextResponse.json(errorBody(error, { withData: true }), { status: error.status });
     }
     return NextResponse.json({ data: null, message: messages.errors.loadFailed }, { status: 500 });
   }

@@ -11,6 +11,7 @@ import {
   useTodayAttendanceAll,
 } from "@/queries/dashboard";
 import { Card } from "@/ui/card";
+import { useCan } from "@/features/rbac/use-permissions";
 
 import { useDashboardPrefs } from "./prefs-store";
 
@@ -39,16 +40,26 @@ import {
 } from "./lib/metrics";
 
 export function DashboardPage() {
-  const { user, isAdmin } = useSessionUser();
+  const { user } = useSessionUser();
+  /*
+   * What the dashboard shows follows the permissions (RBAC blueprint §10):
+   * every task with TK-TSK:view, else the caller's own; the team figures
+   * (employees, present today) need HR-EMP:view and AT-ATT:view.
+   */
+  const allTasksScope = useCan("TK-TSK", "view");
+  const canSeeUsers = useCan("HR-EMP", "view");
+  const canSeeAttendance = useCan("AT-ATT", "view");
+  const canManageNotices = useCan("CM-NTC", "view");
+  const teamOverview = canSeeUsers && canSeeAttendance;
   /* kept outside the component: the dashboard unmounts on every navigation,
      and a switch someone turned off should not turn itself back on */
   const timeframeOn = useDashboardPrefs((state) => state.timeframeOn);
   const setTimeframeOn = useDashboardPrefs((state) => state.setTimeframeOn);
   const [clientKey, setClientKey] = useState<string | null>(null);
 
-  const tasksQuery = useTaskStats(user, isAdmin);
-  const usersQuery = useAllUsers(isAdmin);
-  const attendanceQuery = useTodayAttendanceAll(isAdmin);
+  const tasksQuery = useTaskStats(user, allTasksScope);
+  const usersQuery = useAllUsers(teamOverview);
+  const attendanceQuery = useTodayAttendanceAll(teamOverview);
   const { data: notices = [] } = useNotices();
   const { data: events = [] } = useEvents();
 
@@ -92,7 +103,7 @@ export function DashboardPage() {
   const activeEmployees = (usersQuery.data ?? []).filter((person) => person.isActive !== false).length;
   const interviews = view.tasks.filter(isInterview).length;
 
-  const kpis: Kpi[] = isAdmin
+  const kpis: Kpi[] = teamOverview
     ? [
         { label: "Employees", value: formatNumber(activeEmployees), sub: "active", href: "/allusers" },
         {
@@ -119,7 +130,7 @@ export function DashboardPage() {
    * to produce `undefined`, and the row drew a blank grey rectangle in its
    * place.
    */
-  const leader: LeaderTile = isAdmin
+  const leader: LeaderTile = allTasksScope
     ? {
         title: "Top recruiter",
         href: "/tasks",
@@ -135,7 +146,7 @@ export function DashboardPage() {
         ...(topClient && { value: formatNumber(topClient.tasks.length), name: topClient.label }),
       };
 
-  const shareItems = isAdmin
+  const shareItems = allTasksScope
     ? view.recruiters.slice(0, 4).map((group) => ({
         key: group.key,
         label: group.label,
@@ -156,11 +167,11 @@ export function DashboardPage() {
           timeframeOn={timeframeOn}
           onTimeframeChange={setTimeframeOn}
           rangeLabel={rangeLabel}
-          isAdmin={isAdmin}
+          canSeeUsers={canSeeUsers}
         />
         <div className="flex flex-col gap-4 xl:flex-row xl:items-stretch xl:justify-between xl:gap-6">
           <Headline
-            label={isAdmin ? "Tasks" : "My tasks"}
+            label={allTasksScope ? "Tasks" : "My tasks"}
             value={view.tasks.length}
             delta={view.tasksDelta}
             badge={
@@ -198,7 +209,7 @@ export function DashboardPage() {
               <SourceBars sources={view.sources} />
             </div>
             <ClientTrend name={selectedClient?.label ?? "All clients"} tasks={clientTasks} />
-            <Announcements notices={notices} events={events.slice(0, 5)} isAdmin={isAdmin} />
+            <Announcements notices={notices} events={events.slice(0, 5)} canManage={canManageNotices} />
           </div>
 
           <RecruiterBoard recruiters={view.recruiters} allTasks={allTasks} />

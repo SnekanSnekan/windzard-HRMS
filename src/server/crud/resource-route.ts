@@ -3,7 +3,8 @@ import type { Model } from "mongoose";
 import type { ZodType } from "zod";
 
 import { connectDB } from "@/config/dbConfig";
-import { HttpError, isAdminType, requireAdmin, requireUser, type Session } from "@/server/auth/session";
+import { HttpError, can, forbidden, requireUser, type Session } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import { isObjectId } from "@/server/http/object-id";
 import { StorageError, verifyPayloadKeys } from "@/server/storage/service";
@@ -194,8 +195,31 @@ export type ResourceRouteConfig = {
      * with the delete button so the two cannot disagree.
      */
     employeeDeleteStatusField?: string;
-    /** fields only an admin may set (approvals, assignment) */
+    /**
+     * Fields only a holder of `<rbac.module>:edit` may set (assignment, …).
+     * Stripped from a self-service write.
+     */
     adminFields?: string[];
+    /**
+     * The decision on a request (approvalStatus, approvedBy, …). Changing one
+     * needs `<rbac.module>:approve`, never `edit`; a holder of only `approve`
+     * may change these and nothing else. Stripped from a self-service write.
+     */
+    approvalFields?: string[];
+  };
+  /**
+   * Which RBAC permissions govern this resource (blueprint §9).
+   *
+   *   module    the "all rows" module: view/create/edit/delete/approve on ANY row
+   *   self      the self-service module: the same actions on the caller's OWN
+   *             rows, where `owner` allows that operation for employees
+   *   readAll   "authenticated": every signed-in user may list it (pickers,
+   *             dashboard notices); writes still need `module`
+   */
+  rbac: {
+    module: string;
+    self?: string;
+    readAll?: "authenticated";
   };
 };
 
@@ -234,8 +258,7 @@ async function verifyKeys(
 
 function failure(error: unknown, label: string, fallback: string, withData: boolean) {
   if (error instanceof HttpError) {
-    const body = withData ? { data: null, message: error.message } : { message: error.message };
-    return NextResponse.json(body, { status: error.status });
+    return NextResponse.json(errorBody(error, { withData }), { status: error.status });
   }
   // §8: the raw database error text is never returned; the detail is logged here
   console.error(`${label} failed:`, error);
@@ -243,18 +266,55 @@ function failure(error: unknown, label: string, fallback: string, withData: bool
   return NextResponse.json(body, { status: 500 });
 }
 
-/** Rows this session may see: everyone's for an admin, their own otherwise. */
-function ownerFilter(session: Session, owner: ResourceRouteConfig["owner"]) {
-  if (!owner || isAdminType(session.userType)) return {};
+/* ------------------------------------------------------------------ *
+ * RBAC scoping (blueprint §9, layers 3 and 4)
+ *
+ * Every operation is in one of two modes, or refused:
+ *   "all"  the caller holds `<rbac.module>:<action>` — any row, as an admin did
+ *   "own"  the caller holds `<rbac.self>:<action>` AND the resource lets an
+ *          employee do this (`owner.employeeCreate/Update/Delete`) — their own
+ *          rows only, with the admin-only fields stripped
+ * With the two system roles this is exactly the old admin/employee split.
+ * ------------------------------------------------------------------ */
+
+type Scope = "all" | "own";
+type RbacConfig = Pick<ResourceRouteConfig, "rbac" | "owner">;
+
+/** The refusal for "that row is not yours": today's message, now with a code. */
+const notYours = (module: string, action: string) =>
+  new HttpError(messages.errors.forbidden, 403, "FORBIDDEN", { module, action });
+
+/** May the caller act on their own rows through the self-service module? */
+function selfMay(session: Session, { rbac, owner }: RbacConfig, action: string, employeeFlag: boolean | undefined) {
+  return Boolean(owner && rbac.self && employeeFlag && can(session, rbac.self, action));
+}
+
+/** GET: everyone's rows, the caller's own, or 403. */
+function readScope(session: Session, config: RbacConfig): Scope {
+  if (config.rbac.readAll === "authenticated" || can(session, config.rbac.module, "view")) return "all";
+  if (selfMay(session, config, "view", true)) return "own";
+  throw forbidden(config.rbac.module, "view");
+}
+
+/** Rows this session may see: everyone's in "all" mode, their own otherwise. */
+function ownerFilter(session: Session, scope: Scope, owner: ResourceRouteConfig["owner"]) {
+  if (!owner || scope === "all") return {};
   return { [owner.field]: session._id };
 }
 
-/** Strips the fields only an admin may set (approvals, assignment, owner). */
-function sanitize(data: Record<string, unknown>, session: Session, owner: ResourceRouteConfig["owner"]) {
-  if (!owner || isAdminType(session.userType)) return data;
-  const blocked = new Set([owner.field, ...(owner.adminFields ?? [])]);
-  return Object.fromEntries(Object.entries(data).filter(([key]) => !blocked.has(key)));
+const without = (data: Record<string, unknown>, blocked: Iterable<string>) => {
+  const drop = new Set(blocked);
+  return Object.fromEntries(Object.entries(data).filter(([key]) => !drop.has(key)));
+};
+
+/** Strips what a self-service write may not set: the owner, admin-only and approval fields. */
+function selfSanitize(data: Record<string, unknown>, owner: ResourceRouteConfig["owner"]) {
+  if (!owner) return data;
+  return without(data, [owner.field, ...(owner.adminFields ?? []), ...(owner.approvalFields ?? [])]);
 }
+
+/** Keys the body actually carries (a partial update leaves the rest absent). */
+const sentKeys = (data: Record<string, unknown>) => Object.keys(data).filter((key) => data[key] !== undefined);
 
 /** Builds the GET / POST / PUT handlers for `/api/<resource>`. */
 export function resourceCollectionRoute(config: ResourceRouteConfig) {
@@ -271,6 +331,7 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
     owner,
     filters,
     write,
+    rbac,
   } = config;
 
   /* D-partial: PUT validates only the fields the body actually carries */
@@ -280,6 +341,7 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
     try {
       await connectDB();
       const session = await requireUser(request);
+      const scope = readScope(session, config);
 
       const searchParams: URLSearchParams = request.nextUrl.searchParams;
       const query = listQuerySchema.parse(Object.fromEntries(searchParams.entries()));
@@ -288,7 +350,7 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
       const paged = searchParams.has("page") || searchParams.has("limit");
 
       const filter: Record<string, unknown> = {
-        ...ownerFilter(session, owner),
+        ...ownerFilter(session, scope, owner),
         ...(filters ? filters(searchParams) : {}),
         ...(await searchFilter(model, searchFields, query.q)),
       };
@@ -315,7 +377,11 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
   async function POST(request: any) {
     try {
       await connectDB();
-      const session = owner?.employeeCreate ? await requireUser(request) : await requireAdmin(request);
+      const session = await requireUser(request);
+      let scope: Scope;
+      if (can(session, rbac.module, "create")) scope = "all";
+      else if (selfMay(session, config, "create", owner?.employeeCreate)) scope = "own";
+      else throw forbidden(rbac.module, "create");
 
       const body = await request.json().catch(() => ({}));
       const parsed = schema.safeParse(body);
@@ -323,9 +389,15 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
         return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
       }
 
-      const data = sanitize(parsed.data as Record<string, unknown>, session, owner);
-      // an employee's row always belongs to them, whatever the body said
-      if (owner && !isAdminType(session.userType)) data[owner.field] = session._id;
+      let data = parsed.data as Record<string, unknown>;
+      if (scope === "own") {
+        data = selfSanitize(data, owner);
+        // a self-service row always belongs to the caller, whatever the body said
+        data[owner!.field] = session._id;
+      } else if (owner?.approvalFields?.length && !can(session, rbac.module, "approve")) {
+        // raising a request for someone is `create`; deciding it is `approve`
+        data = without(data, owner.approvalFields);
+      }
 
       /*
        * Requirement 2/12: no storage key is persisted until the object behind it
@@ -346,7 +418,12 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
   async function PUT(request: any) {
     try {
       await connectDB();
-      const session = owner?.employeeUpdate ? await requireUser(request) : await requireAdmin(request);
+      const session = await requireUser(request);
+      const canEdit = can(session, rbac.module, "edit");
+      const approvalFields = owner?.approvalFields ?? [];
+      const canApprove = approvalFields.length > 0 && can(session, rbac.module, "approve");
+      const selfEdit = selfMay(session, config, "edit", owner?.employeeUpdate);
+      if (!canEdit && !canApprove && !selfEdit) throw forbidden(rbac.module, "edit");
 
       const body = await request.json().catch(() => ({}));
       const parsed = updateSchema.safeParse(body);
@@ -358,15 +435,36 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
         return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
       }
 
-      if (owner && !isAdminType(session.userType)) {
+      /*
+       * What this caller may change on this row:
+       *   edit     every field except the approval fields
+       *   approve  the approval fields (on anyone's row)
+       *   self     on their OWN row only: every field except owner, admin-only
+       *            and approval fields — what an employee could always do
+       * The body is cut down to that; a body left with nothing is refused.
+       */
+      const data = parsed.data as Record<string, unknown>;
+      const allowed = new Set<string>();
+      const isApproval = (key: string) => approvalFields.includes(key);
+      if (canEdit) sentKeys(data).filter((key) => !isApproval(key)).forEach((key) => allowed.add(key));
+      if (canApprove) sentKeys(data).filter(isApproval).forEach((key) => allowed.add(key));
+
+      let ownRow = false;
+      if (!canEdit && selfEdit && owner) {
         const existing = await model.findById(body._id).select(owner.field);
         if (!existing) return NextResponse.json({ message: messages.errors.notFound }, { status: 404 });
-        if (String((existing as Record<string, unknown>)[owner.field]) !== session._id) {
-          return NextResponse.json({ message: messages.errors.forbidden }, { status: 403 });
-        }
+        ownRow = String((existing as Record<string, unknown>)[owner.field]) === session._id;
+        if (ownRow) sentKeys(selfSanitize(data, owner)).forEach((key) => allowed.add(key));
+        else if (!canApprove) throw notYours(rbac.module, "edit");
       }
 
-      const sanitized = sanitize(parsed.data as Record<string, unknown>, session, owner);
+      const sent = sentKeys(data);
+      const sanitized = Object.fromEntries(Object.entries(data).filter(([key]) => allowed.has(key)));
+      // (on their own row a self-service caller's stripped fields are dropped silently, as always)
+      if (!ownRow && sent.length > 0 && Object.keys(sanitized).length === 0) {
+        // everything sent was outside this caller's grant: name what was missing
+        throw sent.some(isApproval) && !canApprove ? forbidden(rbac.module, "approve") : forbidden(rbac.module, "edit");
+      }
       const update = write?.update ? write.update(sanitized, body) : sanitized;
 
       // same rule on update: a key only lands once its object is confirmed
@@ -387,11 +485,13 @@ export function resourceCollectionRoute(config: ResourceRouteConfig) {
 
 /**
  * Builds the GET handler for `/api/<resource>/[id]` where the segment is a
- * USER id, not a record id (§7: "keep the segment-meaning quirks"). An employee
- * may only ask for their own rows.
+ * USER id, not a record id (§7: "keep the segment-meaning quirks").
+ * `<rbac.module>:view` may ask for anyone's rows; `<rbac.self>:view` only for
+ * the caller's own.
  */
 export function resourceOwnerListRoute(config: ResourceRouteConfig & { owner: NonNullable<ResourceRouteConfig["owner"]>; ownerMessage: string }) {
   const { model, schema: _schema, populate = [], defaultSort = { createdAt: -1 }, label, owner, ownerMessage } = config;
+  void _schema;
 
   async function GET(request: any, ctx: { params: Promise<Record<string, string>> }) {
     try {
@@ -400,8 +500,10 @@ export function resourceOwnerListRoute(config: ResourceRouteConfig & { owner: No
 
       await connectDB();
       const session = await requireUser(request);
-      if (!isAdminType(session.userType) && userId !== session._id) {
-        return NextResponse.json({ data: null, message: messages.errors.forbidden }, { status: 403 });
+      // view → anyone's rows; self view → only when the id is the caller's own
+      if (!can(session, config.rbac.module, "view")) {
+        if (!selfMay(session, config, "view", true)) throw forbidden(config.rbac.module, "view");
+        if (userId !== session._id) throw notYours(config.rbac.module, "view");
       }
 
       /*
@@ -451,6 +553,7 @@ export function resourceItemGetRoute(config: ResourceRouteConfig) {
 
       await connectDB();
       const session = await requireUser(request);
+      const scope = readScope(session, config);
 
       /*
        * The same guard this route has always had, now from the shared helper
@@ -469,8 +572,8 @@ export function resourceItemGetRoute(config: ResourceRouteConfig) {
       const record = await find.exec();
 
       if (!record) return NextResponse.json({ data: null, message: messages.errors.notFound }, { status: 404 });
-      if (owner && !isAdminType(session.userType) && String((record as Record<string, unknown>)[owner.field]) !== session._id) {
-        return NextResponse.json({ data: null, message: messages.errors.forbidden }, { status: 403 });
+      if (owner && scope === "own" && String((record as Record<string, unknown>)[owner.field]) !== session._id) {
+        throw notYours(config.rbac.module, "view");
       }
 
       return NextResponse.json({ data: record, message: text.list });
@@ -485,8 +588,9 @@ export function resourceItemGetRoute(config: ResourceRouteConfig) {
 /**
  * Builds the DELETE handler for `/api/<resource>/[id]`.
  *
- * Admin-only unless the resource sets `owner.employeeDelete`, in which case an
- * employee may delete a row that is theirs. `access.ts` listed
+ * `<rbac.module>:delete` deletes any row. Without it, a resource that sets
+ * `owner.employeeDelete` lets `<rbac.self>:delete` delete a row that is the
+ * caller's own (and still pending, see employeeDeleteStatusField). `access.ts` listed
  * `/api/leave-requests` and `/api/payslip-requests` under `EMPLOYEE_DELETE`,
  * so the proxy let an employee's DELETE through and this handler then refused
  * every one of them with `requireAdmin` — the allowlist entries could never
@@ -498,8 +602,8 @@ export function resourceItemGetRoute(config: ResourceRouteConfig) {
  * `resourceCollectionRoute`'s PUT — 404 before 403, so a missing row is not
  * reported differently depending on who asks.
  */
-export function resourceItemRoute(config: Pick<ResourceRouteConfig, "model" | "messages" | "label" | "owner">) {
-  const { model, messages: text, label, owner } = config;
+export function resourceItemRoute(config: Pick<ResourceRouteConfig, "model" | "messages" | "label" | "owner" | "rbac">) {
+  const { model, messages: text, label, owner, rbac } = config;
 
   async function DELETE(request: any, ctx: { params: Promise<Record<string, string>> }) {
     try {
@@ -509,9 +613,12 @@ export function resourceItemRoute(config: Pick<ResourceRouteConfig, "model" | "m
       const id = Object.values(params)[0];
 
       await connectDB();
-      const session = owner?.employeeDelete ? await requireUser(request) : await requireAdmin(request);
+      const session = await requireUser(request);
+      // delete → any row; self delete → own row, still subject to the pending rule
+      const all = can(session, rbac.module, "delete");
+      if (!all && !selfMay(session, config, "delete", owner?.employeeDelete)) throw forbidden(rbac.module, "delete");
 
-      if (owner?.employeeDelete && !isAdminType(session.userType)) {
+      if (!all && owner) {
         const statusField = owner.employeeDeleteStatusField;
         const existing = await model
           .findById(id)
@@ -531,7 +638,7 @@ export function resourceItemRoute(config: Pick<ResourceRouteConfig, "model" | "m
 
         const row = existing as Record<string, unknown>;
         if (String(row[owner.field] ?? "") !== session._id) {
-          return NextResponse.json({ message: messages.errors.forbidden }, { status: 403 });
+          throw new HttpError(messages.errors.forbidden, 403, "FORBIDDEN", { module: rbac.module, action: "delete" });
         }
 
         /*

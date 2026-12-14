@@ -24,7 +24,8 @@
 import assert from "node:assert/strict";
 import test, { beforeEach, describe } from "node:test";
 
-const ADMIN = { _id: "6adf45fd460a54377d5435b3", userType: "employer" };
+const { adminSession } = await import("./lib/sessions.mjs");
+const ADMIN = adminSession("6adf45fd460a54377d5435b3");
 /** ids the stubbed User lookup "finds" */
 const USER_IDS = [{ _id: "6ae0493ac8ef97de4e253fa4" }, { _id: "6ae0493ac8ef97de4e253fa5" }];
 

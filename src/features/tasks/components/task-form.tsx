@@ -98,7 +98,11 @@ const uniqueOptions = (options: SelectOption[]) => {
 type TaskFormProps = { mode: Mode; task: Task | null; onClose: () => void };
 
 export function TaskForm({ mode, task, onClose }: TaskFormProps) {
-  const { user, isAdmin } = useSession();
+  const session = useSession();
+  const { user } = session;
+  // the all-tasks scope (TK-TSK:view) works the full status list; reassigning is TK-TSK:edit
+  const allTasks = session.can("TK-TSK", "view");
+  const canReassign = session.can("TK-TSK", "edit");
   const edit = mode === "edit";
   const [initial] = useState(() => initialValues(task));
   const [values, setValues] = useState<Values>(initial);
@@ -118,7 +122,7 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
   const options = useMemo(() => {
     const docs = (list: Doc[], value: string, label: string) =>
       list.map((doc) => ({ value: String(doc[value] ?? ""), label: String(doc[label] ?? "") }));
-    const statusList = (isAdmin ? ADMIN_STATUSES : EMPLOYEE_STATUSES).map((status) => ({ value: status, label: status }));
+    const statusList = (allTasks ? ADMIN_STATUSES : EMPLOYEE_STATUSES).map((status) => ({ value: status, label: status }));
     return {
       experiences: [NIL, ...docs(experiences, "_id", "name")],
       cityNames: [NIL, ...docs(cities, "name", "name")],
@@ -130,7 +134,7 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
       // edit adds the /api/status names after the fixed list; create had the fixed list only
       statuses: uniqueOptions([NIL, ...statusList, ...(edit ? docs(apiStatuses, "name", "name") : [])]),
     };
-  }, [experiences, cities, states, clients, users, apiStatuses, isAdmin, edit]);
+  }, [experiences, cities, states, clients, users, apiStatuses, allTasks, edit]);
 
   const status = values.taskStatus ?? "";
   const show = {
@@ -195,7 +199,7 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
     },
     client: { name: "client", label: "Select Client", kind: "select", span: 4, options: options.clients, placeholder: "Select a client name" },
     assignedTo: { name: "assignedTo", label: "Assigned To", kind: "select", span: 4, options: options.users, placeholder: "Select a Assigned To" },
-    taskStatus: { name: "taskStatus", label: isAdmin ? "Admin Status " : "Status", kind: "select", span: 12, options: options.statuses, placeholder: "Select a Task Status" },
+    taskStatus: { name: "taskStatus", label: allTasks ? "Admin Status " : "Status", kind: "select", span: 12, options: options.statuses, placeholder: "Select a Task Status" },
     // status sub-forms
     statusFollowUpDate: { name: "statusFollowUpDate", label: "Followup Date", kind: "date", span: 4, required: true, dateRule: { notPast: true } },
     statusecondFollowUpDate: { name: "statusecondFollowUpDate", label: "2nd Followup Date", kind: "date", span: 4, dateRule: { notPast: true, after: "statusFollowUpDate", afterLabel: "the first follow-up" } },
@@ -237,7 +241,7 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
     s.workingStatus,
     s.CurrentOrganisation,
     s.client,
-    ...(edit && isAdmin ? [s.assignedTo] : []),
+    ...(edit && canReassign ? [s.assignedTo] : []),
     s.taskStatus,
   ];
   const statusFields: Spec[] = [
@@ -337,8 +341,8 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
           ...body,
           _id: task._id,
           interviewDate: task.interviewDate,
-          // reassigning is admin-only: an employee's edit never touches assignedTo (ledger #47)
-          ...(isAdmin && changed("assignedTo") ? { assignedTo: values.assignedTo } : {}),
+          // reassigning is TK-TSK:edit: a self-service edit never touches assignedTo (ledger #47)
+          ...(canReassign && changed("assignedTo") ? { assignedTo: values.assignedTo } : {}),
           assignedBy: task.assignedBy?._id || user._id,
           experienceIn: values.experienceIn || null,
           taskStatus: values.taskStatus || undefined,

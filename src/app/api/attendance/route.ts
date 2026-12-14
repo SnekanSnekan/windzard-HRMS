@@ -7,7 +7,8 @@ import Attendance from "@/models/Attendance";
 // effect only: TypeScript drops an import whose binding is never read, which
 // left Mongoose throwing MissingSchemaError on a cold server.
 import "@/models/User";
-import { HttpError, isAdminType, requireUser } from "@/server/auth/session";
+import { HttpError, requireAnyPermission } from "@/server/auth/session";
+import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import {
   ATTENDANCE_SORT_FIELDS,
@@ -23,6 +24,7 @@ import {
   punchStamp,
   todayWindow,
   punchSequenceError,
+  isAttendanceAdmin,
 } from "@/server/services/attendance";
 import { listQuerySchema, parseSort } from "@/features/resources/list-query";
 import { PUNCH_REFUSALS, archiveBreak } from "@/features/attendance/punch-state";
@@ -32,7 +34,7 @@ import { firstIssue } from "@/features/auth/schemas";
 /* §7: no module-level connectDB(); each handler awaits it. */
 
 /**
- * Every record for an admin, the signed-in employee's own records otherwise.
+ * Every record for AT-ATT:view, the caller's own records (SS-ATT:view) otherwise.
  *
  * Month / email / user-code / status / date-range filtering and paging all run
  * in MongoDB. Paging is opt-in, so callers that still want the whole list
@@ -41,7 +43,7 @@ import { firstIssue } from "@/features/auth/schemas";
 export async function GET(request: NextRequest) {
   try {
     await connectDB();
-    const session = await requireUser(request);
+    const session = await requireAnyPermission(request, ["AT-ATT:view", "SS-ATT:view"]);
 
     const { searchParams } = request.nextUrl;
     const query = listQuerySchema.parse(Object.fromEntries(searchParams.entries()));
@@ -80,7 +82,7 @@ export async function GET(request: NextRequest) {
       { status: 200 }
     );
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ data: null, message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error, { withData: true }), { status: error.status });
     // ledger #32: same 500, but with the envelope every other route returns
     console.error("attendance list failed:", error);
     return NextResponse.json({ data: null, message: messages.errors.attendanceList }, { status: 500 });
@@ -99,7 +101,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     await connectDB();
-    const session = await requireUser(request);
+    const session = await requireAnyPermission(request, ["AT-ATT:create", "SS-ATT:create"]);
 
     const parsed = attendanceCreateSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) return NextResponse.json({ message: firstIssue(parsed.error) }, { status: 400 });
@@ -140,7 +142,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ message: messages.attendance.createOk, data: doc });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("attendance create failed:", error);
     return NextResponse.json({ message: messages.errors.attendanceCreate }, { status: 500 });
   }
@@ -150,7 +152,7 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     await connectDB();
-    const session = await requireUser(request);
+    const session = await requireAnyPermission(request, ["AT-ATT:edit", "SS-ATT:create"]);
 
     const parsed = attendanceUpdateSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) return NextResponse.json({ message: firstIssue(parsed.error) }, { status: 400 });
@@ -176,7 +178,7 @@ export async function PUT(request: NextRequest) {
      * greyed out in the UI. Admin corrections go through the same PUT and are
      * exempt, since fixing a record out of order is what that form is for.
      */
-    if (!isAdminType(session.userType)) {
+    if (!isAttendanceAdmin(session)) {
       const invalid = punchSequenceError(record, body);
       if (invalid) return NextResponse.json({ message: invalid, data: record }, { status: 409 });
     }
@@ -202,7 +204,7 @@ export async function PUT(request: NextRequest) {
     }
     return NextResponse.json({ message: messages.attendance.updateOk, data: updatedAttendance });
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ message: error.message }, { status: error.status });
+    if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("attendance update failed:", error);
     return NextResponse.json({ message: messages.errors.attendanceUpdate }, { status: 500 });
   }

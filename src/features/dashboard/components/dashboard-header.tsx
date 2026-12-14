@@ -15,7 +15,8 @@ type DashboardHeaderProps = {
   timeframeOn: boolean;
   onTimeframeChange: (on: boolean) => void;
   rangeLabel: string;
-  isAdmin: boolean;
+  /** HR-EMP:view: the + chip opens Users instead of Tasks */
+  canSeeUsers: boolean;
 };
 
 const iconButton =
@@ -27,7 +28,7 @@ export function DashboardHeader({
   timeframeOn,
   onTimeframeChange,
   rangeLabel,
-  isAdmin,
+  canSeeUsers,
 }: DashboardHeaderProps) {
   const [copied, setCopied] = useState(false);
 
@@ -45,7 +46,7 @@ export function DashboardHeader({
     <div className="flex flex-col gap-5">
       {/* chip row (reference: + · people chips · brand chip | filters · download · share) */}
       <div className="flex flex-wrap items-center gap-2">
-        <Link href={isAdmin ? "/allusers" : "/tasks"} aria-label={isAdmin ? "Users" : "Tasks"} className={iconButton}>
+        <Link href={canSeeUsers ? "/allusers" : "/tasks"} aria-label={canSeeUsers ? "Users" : "Tasks"} className={iconButton}>
           <Plus size={16} />
         </Link>
         {people.map((person) => (

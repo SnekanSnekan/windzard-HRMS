@@ -2,7 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import { addDays, addMonths, endOfMonth, isValid, parse, startOfDay, startOfMonth } from "date-fns";
 
 import User from "@/models/User";
-import { HttpError, isAdminType, type Session } from "@/server/auth/session";
+import { HttpError, can, forbidden, type Session } from "@/server/auth/session";
 import { messages } from "@/server/http/messages";
 import { PUNCH_REFUSALS } from "@/features/attendance/punch-state";
 import { formatDuration, workedMs, type BreakSpan } from "@/features/attendance/worked-time";
@@ -47,12 +47,16 @@ export function monthWindow() {
 
 /**
  * Which user's rows this session may read.
- * Admin: whoever was asked for, or everyone. Employee: always themselves.
- * @throws HttpError 403 when an employee asks for somebody else
+ * AT-ATT:view: whoever was asked for, or everyone. SS-ATT:view: always themselves.
+ * @throws HttpError 403 when a self-service caller asks for somebody else, or
+ *         the caller holds neither permission
  */
 export function visibleUserId(session: Session, requestedUserId?: string | null): string | null {
-  if (isAdminType(session.userType)) return requestedUserId || null;
-  if (requestedUserId && requestedUserId !== session._id) throw new HttpError(messages.errors.forbidden, 403);
+  if (can(session, "AT-ATT", "view")) return requestedUserId || null;
+  if (!can(session, "SS-ATT", "view")) throw forbidden("AT-ATT", "view");
+  if (requestedUserId && requestedUserId !== session._id) {
+    throw new HttpError(messages.errors.forbidden, 403, "FORBIDDEN", { module: "AT-ATT", action: "view" });
+  }
   return session._id;
 }
 
@@ -197,17 +201,25 @@ export function attendanceFilter(
 }
 
 /**
- * Who a new record belongs to: an employee can only punch for themselves, an
- * admin may record on someone else's behalf.
+ * Who a new record belongs to: AT-ATT:create may record on someone else's
+ * behalf; SS-ATT:create punches only for themselves (a body `user` is ignored).
+ * @throws HttpError 403 when the caller holds neither
  */
 export function punchOwner(session: Session, requestedUserId?: string) {
-  return isAdminType(session.userType) && requestedUserId ? requestedUserId : session._id;
+  if (can(session, "AT-ATT", "create")) return requestedUserId || session._id;
+  if (can(session, "SS-ATT", "create")) return session._id;
+  throw forbidden("AT-ATT", "create");
 }
 
-/** An employee may only change their own record. */
+/** Is this caller making an admin correction (AT-ATT:edit) rather than a punch? */
+export const isAttendanceAdmin = (session: Session) => can(session, "AT-ATT", "edit");
+
+/** AT-ATT:edit changes any record; a punch (SS-ATT:create) only the caller's own. */
 export function assertCanEdit(session: Session, record: { user?: unknown }) {
-  if (!isAdminType(session.userType) && String(record.user) !== session._id) {
-    throw new HttpError(messages.errors.forbidden, 403);
+  if (isAttendanceAdmin(session)) return;
+  if (!can(session, "SS-ATT", "create")) throw forbidden("AT-ATT", "edit");
+  if (String(record.user) !== session._id) {
+    throw new HttpError(messages.errors.forbidden, 403, "FORBIDDEN", { module: "AT-ATT", action: "edit" });
   }
 }
 
@@ -267,7 +279,7 @@ export async function closeStaleSessions(AttendanceModel: any, userId: string) {
  * register sends a status today, but the route accepted one, so a stale or
  * hand-made body could flip a punched-in day back to "Absent".
  *
- *  - a status in the body is honoured only for an admin (the edit screens);
+ *  - a status in the body is honoured only for AT-ATT:edit (the edit screens);
  *  - a day with no Office In is left exactly as it is;
  *  - a punched-in day that reads blank or "Absent" is put back to Present;
  *  - any other status an admin has set (a half day, say) is left alone.
@@ -277,7 +289,7 @@ export function punchStatus(
   requested: string | undefined,
   session: Session
 ) {
-  if (requested && isAdminType(session.userType)) return { status: requested };
+  if (requested && isAttendanceAdmin(session)) return { status: requested };
   if (!record.officeIn) return {};
 
   const current = typeof record.status === "string" ? record.status.trim() : "";

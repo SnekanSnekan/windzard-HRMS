@@ -21,6 +21,7 @@ void Department;
 export const jobsResource: ResourceRouteConfig = {
   model: Job,
   label: "jobs",
+  rbac: { module: "RC-JOB" },
   schema: jobSchema,
   populate: [["department", "name"]],
   searchFields: ["role", "location", "experience"],
@@ -41,6 +42,7 @@ export const jobsResource: ResourceRouteConfig = {
 export const jobApplicationsResource: ResourceRouteConfig = {
   model: JobApplication,
   label: "job-applications",
+  rbac: { module: "RC-CAN" },
   // the generic POST/PUT are not exported for this resource (see the note above)
   schema: jobSchema,
   populate: [["job", "role status publicId"]],

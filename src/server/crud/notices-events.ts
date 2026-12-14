@@ -20,6 +20,8 @@ void Client;
 
 export const noticesEvents = {
   notices: {
+    // everyone reads them on the dashboard; managing them is CM-NTC
+    rbac: { module: "CM-NTC", readAll: "authenticated" },
     model: Notice,
     label: "notices",
     fileFields: { files: "notices" },
@@ -39,6 +41,8 @@ export const noticesEvents = {
   },
 
   events: {
+    // everyone reads them on the dashboard; managing them is CM-NTC
+    rbac: { module: "CM-NTC", readAll: "authenticated" },
     model: Event,
     label: "events",
     fileFields: { files: "events" },

@@ -10,6 +10,7 @@ import { FieldShell } from "@/ui/form-controls";
 import { Page } from "@/ui/page";
 import { useResourceList } from "@/features/resources/use-resource";
 import { useSession } from "@/features/resources/use-session";
+import { useCan } from "@/features/rbac/use-permissions";
 import { AllAttendance } from "./all-attendance";
 import { DateRangeFilterControls, useDateRangeFilter } from "./date-range-filter";
 import { userAttendanceColumns } from "./columns";
@@ -40,7 +41,7 @@ function UserAttendanceTable({
       rowKey={(row) => row._id}
       isLoading={enabled && isLoading}
       // this view holds the whole list already, so the table exports what it has
-      exportCsv={enabled ? { filename: datedFilename(exportAs) } : undefined}
+      exportCsv={enabled ? { filename: datedFilename(exportAs), module: "AT-ATT" } : undefined}
     />
   );
 }
@@ -89,13 +90,16 @@ function MonthByUser({ userId, onUserChange }: { userId: string; onUserChange: (
 /**
  * /attendance (blueprint §9.3 module 6).
  * Everyone: today's punch register (AttendanceRegister.js).
- * Admin (userType "employer"): every record with filters, edit and delete
+ * AT-ATT:view: every record with filters, edit and delete as held
  * (attendance/page.js); today's records for everyone and one user's month
  * (AllAttendanceByUser.js admin / employee endpoints).
- * Employee: their own records for this month (AllAttendanceByUser.js).
+ * Otherwise (SS-ATT): their own records for this month (AllAttendanceByUser.js).
+ * The punch card is SS-ATT:create.
  */
 export function AttendancePage() {
-  const { user, isAdmin } = useSession();
+  const { user } = useSession();
+  const allRows = useCan("AT-ATT", "view");
+  const canPunch = useCan("SS-ATT", "create");
   const [query, setQuery] = useQueryStates({
     view: parseAsStringLiteral(views).withDefault("all"),
     user: parseAsString.withDefault(""),
@@ -111,9 +115,9 @@ export function AttendancePage() {
 
   return (
     <Page title="Attendance">
-      <PunchRegister userId={user?._id} />
+      {canPunch && <PunchRegister userId={user?._id} />}
 
-      {isAdmin ? (
+      {allRows ? (
         <>
           <div role="tablist" aria-label="Attendance views" className="flex w-fit flex-wrap gap-1 rounded-full bg-well p-1">
             {views.map((view) => (

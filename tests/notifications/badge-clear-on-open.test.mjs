@@ -34,7 +34,7 @@ const row = (agoMs) => ({ _id: "r", updatedAt: new Date(now - agoMs).toISOString
 
 /** An employee's inputs, with whatever the store currently holds. */
 const employee = (rows) => ({
-  isAdmin: false,
+  queues: { leave: false, payslip: false }, ownTasks: true,
   leave: [],
   payslip: [],
   tasks: rows,
@@ -102,7 +102,7 @@ describe("clearing happens on the press itself", () => {
 
     const decided = { _id: "l", updatedAt: new Date(now - 5_000).toISOString(), approvalStatus: "yes" };
     const badges = computeBadges({
-      isAdmin: false,
+      queues: { leave: false, payslip: false }, ownTasks: true,
       leave: [decided],
       payslip: [],
       tasks: [row(5_000)],
@@ -118,7 +118,7 @@ describe("an admin's queue", () => {
   const pending = { _id: "l", updatedAt: new Date(now - 5_000).toISOString(), approvalStatus: "inprocessing" };
   const adminBadges = () =>
     computeBadges({
-      isAdmin: true,
+      queues: { leave: true, payslip: true }, ownTasks: false,
       leave: [pending],
       payslip: [],
       tasks: [],

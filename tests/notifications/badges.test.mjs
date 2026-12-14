@@ -33,8 +33,10 @@ const payslipDecided = (msAgo) => ({ status: "approved", updatedAt: at(msAgo) })
 const payslipPending = (msAgo) => ({ status: "inprocessing", updatedAt: at(msAgo) });
 const task = (msAgo) => ({ updatedAt: at(msAgo) });
 
-const employee = (over = {}) => ({ isAdmin: false, leave: [], payslip: [], tasks: [], seen: {}, ...over });
-const admin = (over = {}) => ({ isAdmin: true, leave: [], payslip: [], tasks: [], seen: {}, ...over });
+// the Employee role: own requests and own tasks are news
+const employee = (over = {}) => ({ queues: { leave: false, payslip: false }, ownTasks: true, leave: [], payslip: [], tasks: [], seen: {}, ...over });
+// the Admin role: LV-REQ:approve and PY-REQ:approve make both request kinds a queue
+const admin = (over = {}) => ({ queues: { leave: true, payslip: true }, ownTasks: false, leave: [], payslip: [], tasks: [], seen: {}, ...over });
 
 /* ---------------- employee: open clears, refresh keeps clear ---------------- */
 
@@ -204,8 +206,8 @@ test("role switching: the same rows give queue counts to an admin and news to an
   };
   const seen = { tasks: now - 60_000, requests: now - 60_000 };
 
-  const asAdmin = computeBadges({ ...rows, seen, isAdmin: true });
-  const asEmployee = computeBadges({ ...rows, seen, isAdmin: false });
+  const asAdmin = computeBadges({ ...rows, seen, queues: { leave: true, payslip: true }, ownTasks: false });
+  const asEmployee = computeBadges({ ...rows, seen, queues: { leave: false, payslip: false }, ownTasks: true });
 
   // admin: only queue groups, no employee groups
   assert.deepEqual(Object.keys(asAdmin).sort(), ["payroll", "people"]);

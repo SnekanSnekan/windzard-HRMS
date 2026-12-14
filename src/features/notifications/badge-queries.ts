@@ -83,18 +83,20 @@ export function feedsBadges(endpoint: string): boolean {
  * answered; sorting by creation date would let a long-standing request that was
  * decided this morning fall outside the window.
  */
-export function leaveBadgeUrl(isAdmin: boolean): string {
-  return requestBadgeUrl("/api/leave-requests", "approvalStatus", isAdmin);
+/** `queue`: the caller approves these (LV-REQ:approve), so count what is waiting; else what was decided. */
+export function leaveBadgeUrl(queue: boolean): string {
+  return requestBadgeUrl("/api/leave-requests", "approvalStatus", queue);
 }
 
-export function payslipBadgeUrl(isAdmin: boolean): string {
-  return requestBadgeUrl("/api/payslip-requests", "status", isAdmin);
+/** `queue`: the caller decides these (PY-REQ:approve), so count what is waiting; else what was decided. */
+export function payslipBadgeUrl(queue: boolean): string {
+  return requestBadgeUrl("/api/payslip-requests", "status", queue);
 }
 
-function requestBadgeUrl(endpoint: string, statusField: string, isAdmin: boolean): string {
+function requestBadgeUrl(endpoint: string, statusField: string, queue: boolean): string {
   const params = new URLSearchParams({
     fields: `${statusField},updatedAt`,
-    status: isAdmin ? PENDING_STATUS : DECIDED_STATUSES,
+    status: queue ? PENDING_STATUS : DECIDED_STATUSES,
     sort: "updatedAt.desc",
     page: "1",
     limit: String(BADGE_ROWS),

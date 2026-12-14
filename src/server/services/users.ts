@@ -1,4 +1,4 @@
-import { isAdminType, type Session } from "@/server/auth/session";
+import { can, type Session } from "@/server/auth/session";
 import {
   USER_SEARCH_FIELDS,
   parseUserSort,
@@ -14,19 +14,34 @@ import {
  */
 
 /**
- * Pay, bank and identity fields. Admins see them; everyone else does not
- * (§8: "restrict full-profile reads (bank, Aadhaar, PAN) to admins").
+ * Field visibility on a user record (§8, RBAC blueprint §9):
+ *   password                 never returned, to anyone
+ *   PAY_FIELDS               salary and bank: HR-PAY:view only
+ *   IDENTITY_FIELDS          Aadhaar, PAN, parents, DOB: HR-EMP:view only
+ * With the two system roles this is the old rule: Admin sees both groups, an
+ * Employee neither.
  */
-const PRIVATE_FIELDS = [
-  "password", "bankName", "accountHolderName", "accountNumber", "ifscCode", "bankBranch", "upiNumber",
-  "aadhar", "panNumber", "grossSalaryPerMonth", "grossCtc", "basicSalary", "hra", "conveyance",
-  "telephoneAllowance", "otherAllowance", "stipend", "esiNumber", "pfNumber", "esiPercentage",
-  "pfPercentage", "tdsPercentage", "lopPerDay", "fatherName", "motherName", "spouseName", "dob",
-];
+export const PAY_FIELDS = [
+  "bankName", "accountHolderName", "accountNumber", "ifscCode", "bankBranch", "upiNumber",
+  "grossSalaryPerMonth", "grossCtc", "basicSalary", "hra", "conveyance", "telephoneAllowance",
+  "otherAllowance", "stipend", "esiNumber", "pfNumber", "esiPercentage", "pfPercentage",
+  "tdsPercentage", "lopPerDay",
+] as const;
 
-/** Mongoose `.select()` string: the password always goes, the rest only for admins. */
+export const IDENTITY_FIELDS = ["aadhar", "panNumber", "fatherName", "motherName", "spouseName", "dob"] as const;
+
+/** The user fields this session may NOT read. */
+export function hiddenUserFields(session: Session | null): string[] {
+  return [
+    "password",
+    ...(can(session, "HR-PAY", "view") ? [] : PAY_FIELDS),
+    ...(can(session, "HR-EMP", "view") ? [] : IDENTITY_FIELDS),
+  ];
+}
+
+/** Mongoose `.select()` string: the password always goes, the rest by permission. */
 export const userListSelect = (session: Session | null) =>
-  (isAdminType(session?.userType) ? ["password"] : PRIVATE_FIELDS).map((field) => `-${field}`).join(" ");
+  hiddenUserFields(session).map((field) => `-${field}`).join(" ");
 
 /**
  * A caller-supplied `?fields=` projection, narrowed to what this session may
@@ -35,7 +50,7 @@ export const userListSelect = (session: Session | null) =>
  */
 export function userFieldProjection(fields: string | null, session: Session | null) {
   if (!fields) return null;
-  const denied = new Set(isAdminType(session?.userType) ? ["password"] : PRIVATE_FIELDS);
+  const denied = new Set(hiddenUserFields(session));
   const allowed = fields.split(" ").filter((field) => !denied.has(field));
   return allowed.length ? allowed.join(" ") : null;
 }

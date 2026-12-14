@@ -28,6 +28,9 @@ import { displayValue } from "@/lib/display";
 import { notify } from "@/lib/toast";
 import { Button } from "@/ui/button";
 import { tableToCsv } from "./table-csv";
+import { usePermissions } from "@/features/rbac/use-permissions";
+import { can } from "@/lib/rbac/can";
+import type { ModuleKey } from "@/lib/rbac/catalogue";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, PageSizeSelect } from "@/components/table/page-size-select";
 
 /*
@@ -101,7 +104,17 @@ type DataTableProps<T> = {
    * `fetchAll` has to go and get the rest, and without it the button is not
    * offered rather than quietly handing over the first ten records.
    */
-  exportCsv?: { filename: string; fetchAll?: () => Promise<T[]> };
+  exportCsv?: {
+    filename: string;
+    fetchAll?: () => Promise<T[]>;
+    /**
+     * The screen's RBAC module: the button shows only with its `export`
+     * permission (blueprint §10). Leave it out only for the caller's OWN
+     * records (a self-service list), which have no export permission of their
+     * own and stay exportable as before.
+     */
+    module?: ModuleKey;
+  };
 };
 
 /**
@@ -110,8 +123,16 @@ type DataTableProps<T> = {
  * Without this, pressing Edit or Delete would ALSO open the row — the delete
  * confirmation would appear over a page that was already navigating away.
  */
-const isInteractive = (target: EventTarget | null) =>
-  target instanceof Element && target.closest("button, a, input, select, textarea, label") !== null;
+/*
+ * A click the row should not treat as "open this row": one on a control, or
+ * one from outside the row's own DOM. React passes events from a portal
+ * (a row's action menu or the dialog it opens) up to the row, so without the
+ * `contains` check, choosing "Delete" in the menu would also open the record.
+ */
+const isInteractive = (target: EventTarget | null, row: Element) =>
+  !(target instanceof Node) ||
+  !row.contains(target) ||
+  (target instanceof Element && target.closest("button, a, input, select, textarea, label, [role='menuitem']") !== null);
 
 const helper = createColumnHelper<typeof features, Row>();
 const EMPTY: Row[] = [];
@@ -218,7 +239,9 @@ export function DataTable<T>({
       setExporting(false);
     }
   };
-  const canExport = Boolean(exportCsv && (!server || exportCsv.fetchAll));
+  const { access } = usePermissions();
+  const mayExport = !exportCsv?.module || can(access, exportCsv.module, "export");
+  const canExport = Boolean(exportCsv && mayExport && (!server || exportCsv.fetchAll));
 
   const headerGroup = table.getHeaderGroups()[0];
   const pageRows = table.getRowModel().rows;
@@ -349,7 +372,7 @@ export function DataTable<T>({
                     {...(onRowClick && {
                       tabIndex: 0,
                       onClick: (event: MouseEvent<HTMLTableRowElement>) => {
-                        if (isInteractive(event.target)) return;
+                        if (isInteractive(event.target, event.currentTarget)) return;
                         // a drag that selected text is not a click on the row:
                         // copying an email out of a cell must not navigate away
                         if (window.getSelection()?.toString()) return;
@@ -357,7 +380,7 @@ export function DataTable<T>({
                       },
                       onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => {
                         if (event.key !== "Enter" && event.key !== " ") return;
-                        if (isInteractive(event.target)) return;
+                        if (isInteractive(event.target, event.currentTarget)) return;
                         event.preventDefault();
                         onRowClick(original);
                       },

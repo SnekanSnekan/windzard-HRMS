@@ -9,6 +9,7 @@ import { formatDateTime } from "@/lib/dates";
 import { http } from "@/lib/http";
 import { notify } from "@/lib/toast";
 import { resourceKey } from "@/features/resources/use-resource";
+import { useCan } from "@/features/rbac/use-permissions";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { isRealFile, useFilePreview } from "@/ui/file-dialog";
@@ -48,6 +49,9 @@ type Props = {
 export function ApplicationDialog({ application, jobId, statuses, listEndpoint, open, onOpenChange }: Props) {
   const queryClient = useQueryClient();
   const preview = useFilePreview();
+  // moving a candidate is RC-CAN:edit; the job's own status list is RC-JOB:edit
+  const canSetStatus = useCan("RC-CAN", "edit");
+  const canEditStatuses = useCan("RC-JOB", "edit");
 
   const setStatus = useMutation({
     mutationFn: (status: ApplicationStatus) => http.put(`/api/job-applications/${application?._id}`, { status }),
@@ -104,7 +108,9 @@ export function ApplicationDialog({ application, jobId, statuses, listEndpoint, 
 
   const current: ApplicationStatus = application.status ?? "Applied";
   // a status removed from the job stays visible on the applicants who still hold it
-  const choices = statuses.includes(current) ? statuses : [...statuses, current];
+  const allChoices = statuses.includes(current) ? statuses : [...statuses, current];
+  // read-only: only the status the candidate holds
+  const choices = canSetStatus ? allChoices : [current];
   const resume = application.resume;
 
   return (
@@ -113,7 +119,7 @@ export function ApplicationDialog({ application, jobId, statuses, listEndpoint, 
         <div>
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] uppercase tracking-[0.06em] text-muted">Status</p>
-            {!order && statuses.length > 1 && (
+            {!order && canEditStatuses && statuses.length > 1 && (
               <Button size="sm" variant="ghost" onClick={() => setOrder([...statuses])}>
                 <ArrowUpDown size={13} />
                 Reorder
@@ -192,7 +198,7 @@ export function ApplicationDialog({ application, jobId, statuses, listEndpoint, 
                   size="sm"
                   variant={status === current ? "primary" : "outline"}
                   loading={setStatus.isPending && setStatus.variables === status}
-                  disabled={setStatus.isPending}
+                  disabled={setStatus.isPending || !canSetStatus}
                   aria-pressed={status === current}
                   onClick={() => status !== current && setStatus.mutate(status)}
                 >
@@ -200,7 +206,7 @@ export function ApplicationDialog({ application, jobId, statuses, listEndpoint, 
                   {status}
                 </Button>
               ))}
-              {statuses.length < MAX_APPLICATION_STATUSES && (
+              {canEditStatuses && statuses.length < MAX_APPLICATION_STATUSES && (
                 <form onSubmit={submitDraft} className="flex items-center gap-1">
                   <input
                     value={draft}

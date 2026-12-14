@@ -9,7 +9,10 @@ import { connectDB } from "@/config/dbConfig";
 import AccountSwitch from "@/models/AccountSwitch";
 import User from "@/models/User";
 import { isAccountLive } from "@/server/auth/account-state";
-import { isAdminType, readSession, type Session } from "@/server/auth/session";
+import { HttpError, readSession, type Session } from "@/server/auth/session";
+import { can as canAccess, holdsAll } from "@/lib/rbac/can";
+import { errorBody } from "@/server/http/error-body";
+import { computeAccess, currentVersion, forgetAccess, resolveAccess, rolesAt, rolesForUser, type Access } from "@/server/rbac/resolver";
 import { messages } from "@/server/http/messages";
 import { clientIp } from "@/server/http/rate-limit";
 
@@ -19,10 +22,14 @@ import { clientIp } from "@/server/http/rate-limit";
  *   GET   the accounts that can be opened, or `data: null` for anyone who may not switch
  *   POST  { id } makes that account the session
  *
- * Only a session that began with an ADMIN's own sign-in may do this. The new
- * session carries that admin's id (`actorId`), which is what lets them move on
- * to another account or back to their own while the open account is an
- * employee's. An employee's own session has no actorId and is refused.
+ * Only the user behind the session (its `actorId`, or the signed-in user
+ * themselves) may do this, and only while they hold AD-USR:edit — read fresh,
+ * never from a cache. The new session carries that user's id (`actorId`),
+ * which is what lets them move on to another account or back to their own.
+ *
+ * Rule R7, no privilege escalation: a caller who is not a super admin may only
+ * open an account whose permissions they hold in full (holdsAll); anything
+ * else is refused 403 ESCALATION, and is left out of the GET list.
  *
  * `actorId` is inside the encrypted session token, so the browser cannot set
  * it, and readSession() ends the session once that admin is deactivated or
@@ -37,26 +44,43 @@ type AccountRow = {
   userType?: string;
   role?: string;
   isActive?: unknown;
+  roleIds?: unknown[];
 };
 
-/** The admin behind this session, or null when it may not switch. */
-const adminBehind = (session: Session) => session.actorId ?? (isAdminType(session.userType) ? session._id : null);
+/** The user behind this session: the one who switched, or the signed-in user. */
+const userBehind = (session: Session) => session.actorId ?? session._id;
+
+/** That user's permissions, re-resolved now (a role change must bite at once). */
+async function freshAccess(userId: string): Promise<Access> {
+  forgetAccess(userId);
+  return resolveAccess(userId);
+}
+
+const maySwitch = (access: Access) => canAccess(access, "AD-USR", "edit");
 
 export async function GET(request: NextRequest) {
   try {
     const session = await readSession(request);
     if (!session) return NextResponse.json({ message: messages.errors.unauthenticated }, { status: 401 });
-    // not a 403: every account menu asks, and "no switcher" is a normal answer
-    const actorId = adminBehind(session);
-    if (!actorId) return NextResponse.json({ data: null, message: messages.accounts.listOk });
-
     await connectDB();
+    // not a 403: every account menu asks, and "no switcher" is a normal answer
+    const actorId = userBehind(session);
+    const actorAccess = await freshAccess(actorId);
+    if (!maySwitch(actorAccess)) return NextResponse.json({ data: null, message: messages.accounts.listOk });
+
     const rows = await User.find({})
-      .select("firstName lastName email userType role isActive")
+      .select("firstName lastName email userType role isActive roleIds")
       .sort({ firstName: 1, lastName: 1 })
       .lean<AccountRow[]>();
+    // R7: a non-super-admin is only offered accounts they could not escalate through
+    const roles = actorAccess.superAdmin ? null : await rolesAt(await currentVersion());
+    const reachable = (row: AccountRow) =>
+      !roles ||
+      String(row._id) === actorId ||
+      holdsAll(actorAccess, computeAccess(rolesForUser(row, roles), actorAccess.version));
     const users = rows
       .filter(isAccountLive)
+      .filter(reachable)
       .map(({ _id, firstName, lastName, email, userType, role }) => ({ _id: String(_id), firstName, lastName, email, userType, role }));
     return NextResponse.json({ data: { actorId, users }, message: messages.accounts.listOk });
   } catch (error) {
@@ -71,8 +95,7 @@ export async function POST(request: NextRequest) {
   try {
     const session = await readSession(request);
     if (!session) return NextResponse.json({ message: messages.errors.unauthenticated }, { status: 401 });
-    const actorId = adminBehind(session);
-    if (!actorId) return NextResponse.json({ message: messages.errors.forbidden }, { status: 403 });
+    const actorId = userBehind(session);
 
     const parsed = switchSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) return NextResponse.json({ message: messages.errors.missingId }, { status: 400 });
@@ -82,11 +105,21 @@ export async function POST(request: NextRequest) {
     const [actor, target] = await Promise.all(
       [actorId, parsed.data.id].map((id) => User.findById(id).select("userType isActive").lean<AccountRow | null>())
     );
-    if (!actor || !isAccountLive(actor) || !isAdminType(actor.userType)) {
-      return NextResponse.json({ message: messages.errors.forbidden }, { status: 403 });
+    const actorAccess = actor && isAccountLive(actor) ? await freshAccess(actorId) : null;
+    if (!actorAccess || !maySwitch(actorAccess)) {
+      const denied = new HttpError(messages.errors.forbidden, 403, "FORBIDDEN", { module: "AD-USR", action: "edit" });
+      return NextResponse.json(errorBody(denied), { status: 403 });
     }
     if (!target || !isAccountLive(target)) {
       return NextResponse.json({ message: messages.accounts.unavailable }, { status: 404 });
+    }
+    // R7: going back to your own account is always fine; anyone else must not out-rank you
+    if (String(target._id) !== actorId && !actorAccess.superAdmin) {
+      const targetAccess = await freshAccess(String(target._id));
+      if (!holdsAll(actorAccess, targetAccess)) {
+        const denied = new HttpError("You can't open an account that has permissions you don't hold.", 403, "ESCALATION");
+        return NextResponse.json(errorBody(denied), { status: 403 });
+      }
     }
 
     const store = await cookies();
