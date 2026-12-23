@@ -8,7 +8,13 @@
     "start": "next start",
     "lint": "next lint",
     "seed": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed.mjs",
-    "rbac:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/lib/ts-hook.mjs scripts/rbac-migrate.mjs"
+    "rbac:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/lib/ts-hook.mjs scripts/rbac-migrate.mjs",
+    "db:generate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local node_modules/drizzle-kit/bin.cjs generate",
+    "db:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local node_modules/drizzle-kit/bin.cjs migrate",
+    "db:studio": "node --env-file-if-exists=.env --env-file-if-exists=.env.local node_modules/drizzle-kit/bin.cjs studio",
+    "db:check": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/db-check.mjs",
+    "mobile:tokens": "node scripts/gen-mobile-tokens.mjs",
+    "mobile:tokens:check": "node scripts/gen-mobile-tokens.mjs --check"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -26,6 +32,7 @@
     "clsx": "2.1.1",
     "cmdk": "^1.1.1",
     "date-fns": "4.4.0",
+    "drizzle-orm": "^0.45.4",
     "encoding": "^0.1.13",
     "eslint-config-next": "^14.0.2",
     "firebase": "^10.7.1",
@@ -42,6 +49,7 @@
     "nuqs": "2.10.2",
     "pdfjs-dist": "^6.5.438",
     "postcss": "^8.5.30",
+    "postgres": "^3.4.11",
     "react": "^19.3.0",
     "react-day-picker": "9.14.0",
     "react-dom": "^19.3.0",
@@ -59,6 +67,7 @@
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "drizzle-kit": "^0.31.11",
     "typescript": "^5.9.3"
   }
 }

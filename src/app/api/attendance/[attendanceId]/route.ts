@@ -2,16 +2,12 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 import { connectDB } from "@/config/dbConfig";
-import Attendance from "@/models/Attendance";
-// Registers the schemas `populate` resolves by name. Imported for the side
-// effect only: TypeScript drops an import whose binding is never read, which
-// left Mongoose throwing MissingSchemaError on a cold server.
-import "@/models/User";
+import { attendanceRepo } from "@/server/repositories/attendance";
 import { HttpError, requireAnyPermission, requirePermission } from "@/server/auth/session";
 import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import { isObjectId } from "@/server/http/object-id";
-import { ATTENDANCE_USER_FIELDS, attendanceFilter, monthWindow, visibleUserId } from "@/server/services/attendance";
+import { ATTENDANCE_USER_FIELDS, attendanceScope, monthWindow, visibleUserId } from "@/server/services/attendance";
 
 /**
  * One user's attendance for the current month.
@@ -28,7 +24,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendan
     const session = await requireAnyPermission(request, ["AT-ATT:view", "SS-ATT:view"]);
     // throws 403 for an employee asking for somebody else, so authorisation
     // still answers before the id is judged
-    const filter = attendanceFilter(session, attendanceId, monthWindow());
+    const criteria = attendanceScope(session, attendanceId, monthWindow());
 
     // a malformed user id reached the driver here and came back as a
     // CastError, which the catch below reported as 500; it is a bad request
@@ -36,9 +32,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendan
       return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
     }
 
-    const records = await Attendance.find(filter)
-      .populate("user", ATTENDANCE_USER_FIELDS)
-      .sort({ createdAt: -1 });
+    const records = await attendanceRepo().list(criteria, { populateUser: ATTENDANCE_USER_FIELDS });
 
     return NextResponse.json({
       message: visibleUserId(session, attendanceId) ? messages.attendance.monthOk : messages.attendance.monthAllOk,
@@ -58,7 +52,7 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/atten
     await connectDB();
     await requirePermission(request, "AT-ATT", "delete");
 
-    await Attendance.findByIdAndDelete(attendanceId);
+    await attendanceRepo().delete(attendanceId);
     return NextResponse.json({ message: messages.attendance.deleteOk });
   } catch (error) {
     if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });

@@ -1,4 +1,5 @@
 import NextAuth from "next-auth";
+import { headers } from "next/headers";
 
 import { authConfig } from "@/auth.config";
 import { isAccountLive } from "@/server/auth/account-state";
@@ -6,6 +7,7 @@ import { messages } from "@/server/http/messages";
 import { can as canAccess, canAny as canAnyAccess, splitPerm, type Perm } from "@/lib/rbac/can";
 import { getModule, ACTION_LABELS, type Action } from "@/lib/rbac/catalogue";
 import { resolveAccess, type Access } from "@/server/rbac/resolver";
+import { bearerFrom, verifyMobileToken } from "@/server/auth/mobile-token";
 
 /*
  * The session facade — the one module the rest of the app asks "who is calling?".
@@ -45,9 +47,9 @@ export type Session = {
  * Anything we can be handed as "the request".
  *
  * `auth()` reads cookies from the async request context (`next/headers`), not
- * from a passed-in object, so the argument is unused. It stays in the signature
- * because removing it would mean editing all 33 call sites for no behavioural
- * gain.
+ * from a passed-in object. The argument is read only for the mobile app's
+ * `Authorization: Bearer` header (falling back to `next/headers` when a caller
+ * passes nothing).
  */
 type RequestLike = unknown;
 
@@ -183,13 +185,25 @@ export function forgetAccountFreshness(id: string) {
  * a throw inside a route guard would surface as a 500 where the contract says
  * 401.
  */
-export async function readSession(_request?: RequestLike): Promise<Session | null> {
+export async function readSession(request?: RequestLike): Promise<Session | null> {
   let id: string | undefined;
   let actorId: string | undefined;
   try {
-    const session = await auth();
-    id = session?.user?._id ? String(session.user._id) : undefined;
-    actorId = session?.user?.actorId;
+    /*
+     * The mobile app (MOBILE-APP-PLAN.md B2) sends `Authorization: Bearer`.
+     * When that header is present it is the ONLY credential considered: a bad
+     * bearer is no session, it never falls back to a cookie. Everything after
+     * this — account freshness, RBAC — is shared with the cookie path.
+     */
+    const bearer = bearerFrom(await authorizationHeader(request));
+    if (bearer) {
+      id = (await verifyMobileToken(bearer)) ?? undefined;
+      if (!id) return null;
+    } else {
+      const session = await auth();
+      id = session?.user?._id ? String(session.user._id) : undefined;
+      actorId = session?.user?.actorId;
+    }
   } catch {
     return null;
   }
@@ -213,6 +227,17 @@ export async function readSession(_request?: RequestLike): Promise<Session | nul
   }
 
   return { _id: id, userType: account.userType, access };
+}
+
+/** The Authorization header from the passed request, else from the request context. */
+async function authorizationHeader(request?: RequestLike): Promise<string | null> {
+  const fromRequest = (request as { headers?: { get?: (name: string) => string | null } } | undefined)?.headers;
+  if (typeof fromRequest?.get === "function") return fromRequest.get("authorization");
+  try {
+    return (await headers()).get("authorization");
+  } catch {
+    return null; // outside a request (scripts, tests): no bearer
+  }
 }
 
 /** §8: every route except login, logout and register starts with this. */

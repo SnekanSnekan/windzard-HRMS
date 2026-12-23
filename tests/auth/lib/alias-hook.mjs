@@ -18,7 +18,7 @@
 
 import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { dirname, resolve as resolvePath } from "node:path";
 
 const ROOT = process.cwd();
@@ -35,7 +35,8 @@ const asUrl = (relative) => pathToFileURL(resolvePath(ROOT, relative)).href;
 
 /** Adds the extension TypeScript lets you omit. */
 function withExtension(absolutePath) {
-  if (existsSync(absolutePath)) return absolutePath;
+  // a folder (`@/server/repositories/attendance`) falls through to its index file
+  if (existsSync(absolutePath) && statSync(absolutePath).isFile()) return absolutePath;
   for (const extension of [".ts", ".tsx", ".mjs", ".js"]) {
     if (existsSync(absolutePath + extension)) return absolutePath + extension;
   }

@@ -7,6 +7,9 @@ import { messages } from "@/server/http/messages";
 import { PUNCH_REFUSALS } from "@/features/attendance/punch-state";
 import { formatDuration, workedMs, type BreakSpan } from "@/features/attendance/worked-time";
 import { literal } from "@/features/resources/list-query";
+import type { Window } from "@/server/db/cutover";
+import { criteriaToMongo } from "@/server/repositories/attendance/mongo-filter";
+import type { AttendanceCriteria, AttendanceRepo } from "@/server/repositories/attendance/types";
 
 /*
  * Attendance business rules (blueprint §5: services hold "attendance windows").
@@ -63,9 +66,6 @@ export function visibleUserId(session: Session, requestedUserId?: string | null)
 /** The Month box's own format, and the spellings worth accepting beside it. */
 const MONTH_FORMATS = ["MMMM-yyyy", "MMM-yyyy", "yyyy-MM"];
 
-/** Nothing can have this `_id`, so the filter returns an empty page. */
-const MATCH_NOTHING = { _id: { $in: [] as string[] } };
-
 /**
  * The Month box → a window on `date`.
  *
@@ -85,14 +85,14 @@ const MATCH_NOTHING = { _id: { $in: [] as string[] } };
  * rather than being dropped — a filter that is on but ignored is what this
  * whole function is being fixed for.
  */
-function monthFilter(value: string): Record<string, unknown> {
+function monthWindowOf(value: string): Window | null {
   for (const pattern of MONTH_FORMATS) {
     const parsed = parse(value, pattern, new Date());
     if (!isValid(parsed)) continue;
     const start = startOfMonth(TZDate.tz(TIME_ZONE, parsed.getFullYear(), parsed.getMonth(), 1));
-    return { date: { $gte: plain(start), $lt: plain(addMonths(start, 1)) } };
+    return { from: plain(start), to: plain(addMonths(start, 1)) };
   }
-  return MATCH_NOTHING;
+  return null;
 }
 
 /**
@@ -107,27 +107,13 @@ function monthFilter(value: string): Record<string, unknown> {
  * Everything else on the row is a string, and the person is reached through
  * their user document the way the email and user-code boxes already do.
  */
-async function searchClauses(q: string) {
+async function searchCriteria(q: string): Promise<NonNullable<AttendanceCriteria["search"]>> {
   const term = new RegExp(literal(q), "i");
   const users = await User.find({
     $or: [{ email: term }, { userCode: term }, { firstName: term }, { lastName: term }],
   }).select("_id");
-
-  const clauses: Record<string, unknown>[] = [
-    { officeIn: term },
-    { officeOut: term },
-    { lunchIn: term },
-    { lunchOut: term },
-    { breakIn: term },
-    { breakOut: term },
-    { "breaks.breakIn": term },
-    { "breaks.breakOut": term },
-    { totalWorkingHours: term },
-    { ipAddress: term },
-    { status: term },
-  ];
-  if (users.length) clauses.push({ user: { $in: users.map((user) => user._id) } });
-  return clauses;
+  // the row's own text fields are listed once, per store (mongo-filter.ts / pg.ts)
+  return { term: q, userIds: users.map((user: { _id: unknown }) => String(user._id)) };
 }
 
 /** Columns the list may be ordered by: fields of the attendance document itself. */
@@ -153,7 +139,7 @@ export const ATTENDANCE_SORT_FIELDS: Record<string, string> = {
  * `month` and `q` are explained above. `from`/`to` bound the day. Values are
  * escaped, so none of them can be a regular expression (ledger #16).
  */
-export async function attendanceSearchFilter(searchParams: URLSearchParams) {
+export async function attendanceSearchCriteria(searchParams: URLSearchParams): Promise<AttendanceCriteria> {
   const get = (key: string) => (searchParams.get(key) ?? "").trim();
   const startsWith = (value: string) => new RegExp(`^${literal(value)}`, "i");
 
@@ -165,38 +151,50 @@ export async function attendanceSearchFilter(searchParams: URLSearchParams) {
   const from = get("from");
   const to = get("to");
 
-  const filter: Record<string, unknown> = {};
+  const criteria: AttendanceCriteria = {};
 
-  // email and user code live on the populated user, so they resolve to ids first
+  // email and user code live on the user (still in MongoDB), so they resolve to ids first
   if (email || code) {
     const users = await User.find({
       ...(email ? { email: startsWith(email) } : {}),
       ...(code ? { userCode: startsWith(code) } : {}),
     }).select("_id");
-    filter.user = { $in: users.map((user) => user._id) };
+    criteria.userIn = users.map((user: { _id: unknown }) => String(user._id));
   }
-  if (status) filter.status = startsWith(status);
-  if (month) Object.assign(filter, monthFilter(month));
+  if (status) criteria.statusPrefix = status;
+  if (month) {
+    const window = monthWindowOf(month);
+    if (window) criteria.date = window;
+    else criteria.matchNothing = true;
+  }
   if (from || to) {
-    filter.createdAt = {
-      ...(from ? { $gte: new Date(`${from}T00:00:00.000Z`) } : {}),
-      ...(to ? { $lt: new Date(`${to}T23:59:59.999Z`) } : {}),
+    criteria.created = {
+      ...(from ? { from: new Date(`${from}T00:00:00.000Z`) } : {}),
+      ...(to ? { to: new Date(`${to}T23:59:59.999Z`) } : {}),
     };
   }
-  if (q) filter.$or = await searchClauses(q);
-  return filter;
+  if (q) criteria.search = await searchCriteria(q);
+  return criteria;
 }
 
-/** Mongo filter for a window plus the session's visibility. */
-export function attendanceFilter(
+/** The same filters as the MongoDB query they become (kept for the filter tests). */
+export async function attendanceSearchFilter(searchParams: URLSearchParams) {
+  return criteriaToMongo(await attendanceSearchCriteria(searchParams));
+}
+
+/**
+ * The session's visibility plus an optional createdAt window, as criteria.
+ * @throws HttpError 403 (see visibleUserId)
+ */
+export function attendanceScope(
   session: Session,
   requestedUserId?: string | null,
   window?: { $gte: Date; $lt: Date }
-) {
+): AttendanceCriteria {
   const userId = visibleUserId(session, requestedUserId);
   return {
-    ...(window ? { createdAt: window } : {}),
-    ...(userId ? { user: userId } : {}),
+    ...(window ? { created: { from: window.$gte, to: window.$lt } } : {}),
+    ...(userId ? { userId } : {}),
   };
 }
 
@@ -257,18 +255,8 @@ export const punchStamp = () => new Date().toISOString();
  * Runs on the server before each Office In, so it never depends on anyone
  * opening the dashboard.
  */
-export async function closeStaleSessions(AttendanceModel: any, userId: string) {
-  const today = todayWindow();
-  const result = await AttendanceModel.updateMany(
-    {
-      user: userId,
-      createdAt: { $lt: today.$gte },
-      officeIn: { $nin: [null, ""] },
-      $or: [{ officeOut: null }, { officeOut: "" }, { officeOut: { $exists: false } }],
-    },
-    { $set: { ...ALL_FLAGS, status: AUTO_CLOSED } }
-  );
-  return result.modifiedCount ?? 0;
+export function closeStaleSessions(repo: AttendanceRepo, userId: string) {
+  return repo.closeStaleSessions(userId, todayWindow().$gte, { ...ALL_FLAGS, status: AUTO_CLOSED });
 }
 
 /**

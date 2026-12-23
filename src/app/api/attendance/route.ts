@@ -2,11 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 import { connectDB } from "@/config/dbConfig";
-import Attendance from "@/models/Attendance";
-// Registers the schemas `populate` resolves by name. Imported for the side
-// effect only: TypeScript drops an import whose binding is never read, which
-// left Mongoose throwing MissingSchemaError on a cold server.
-import "@/models/User";
+import { attendanceRepo } from "@/server/repositories/attendance";
 import { HttpError, requireAnyPermission } from "@/server/auth/session";
 import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
@@ -15,8 +11,8 @@ import {
   ATTENDANCE_USER_FIELDS,
   PRESENT,
   assertCanEdit,
-  attendanceFilter,
-  attendanceSearchFilter,
+  attendanceScope,
+  attendanceSearchCriteria,
   closeStaleSessions,
   officeOutUpdate,
   punchOwner,
@@ -29,6 +25,7 @@ import {
 import { listQuerySchema, parseSort } from "@/features/resources/list-query";
 import { PUNCH_REFUSALS, archiveBreak } from "@/features/attendance/punch-state";
 import { attendanceCreateSchema, attendanceUpdateSchema } from "@/features/attendance/schemas";
+import type { AttendanceSort } from "@/server/repositories/attendance";
 import { firstIssue } from "@/features/auth/schemas";
 
 /* §7: no module-level connectDB(); each handler awaits it. */
@@ -37,7 +34,8 @@ import { firstIssue } from "@/features/auth/schemas";
  * Every record for AT-ATT:view, the caller's own records (SS-ATT:view) otherwise.
  *
  * Month / email / user-code / status / date-range filtering and paging all run
- * in MongoDB. Paging is opt-in, so callers that still want the whole list
+ * in the database — MongoDB, or MongoDB + PostgreSQL split at DB_CUTOVER_AT
+ * (src/server/repositories/attendance). Paging is opt-in, so callers that still want the whole list
  * (the profile tab, the dashboard) keep getting it.
  */
 export async function GET(request: NextRequest) {
@@ -49,10 +47,11 @@ export async function GET(request: NextRequest) {
     const query = listQuerySchema.parse(Object.fromEntries(searchParams.entries()));
     const paged = searchParams.has("page") || searchParams.has("limit");
 
-    const filter = {
-      // `user` lets a caller ask for one person; an employee is pinned to themselves
-      ...attendanceFilter(session, searchParams.get("user")),
-      ...(await attendanceSearchFilter(searchParams)),
+    // `user` lets a caller ask for one person; an employee is pinned to themselves.
+    // userId (visibility) and userIn (email/code boxes) are intersected by the repository.
+    const criteria = {
+      ...(await attendanceSearchCriteria(searchParams)),
+      ...attendanceScope(session, searchParams.get("user")),
     };
 
     /*
@@ -62,15 +61,15 @@ export async function GET(request: NextRequest) {
      * column id through an allow-list, so nothing a caller sends can reach
      * `.sort()` unchecked, and an unknown column falls back to newest first.
      */
-    const order = parseSort(query.sort, ATTENDANCE_SORT_FIELDS);
-    let find = Attendance.find(filter)
-      .populate("user", ATTENDANCE_USER_FIELDS)
-      .sort(order ? { [order.field]: order.direction } : { createdAt: -1 });
-    if (paged) find = find.skip((query.page - 1) * query.limit).limit(query.limit);
-
+    const order = parseSort(query.sort, ATTENDANCE_SORT_FIELDS) as AttendanceSort | null;
+    const repo = attendanceRepo();
     const [attendances, total] = await Promise.all([
-      find.exec(),
-      paged ? Attendance.countDocuments(filter) : null,
+      repo.list(criteria, {
+        populateUser: ATTENDANCE_USER_FIELDS,
+        sort: order,
+        ...(paged ? { offset: (query.page - 1) * query.limit, limit: query.limit } : {}),
+      }),
+      paged ? repo.count(criteria) : null,
     ]);
 
     return NextResponse.json(
@@ -109,38 +108,29 @@ export async function POST(request: NextRequest) {
     const { user, date, officeIn, ...rest } = parsed.data;
     const owner = punchOwner(session, user);
 
+    const repo = attendanceRepo();
     // resolve yesterday before opening today; never waits for the dashboard
-    await closeStaleSessions(Attendance, owner);
+    await closeStaleSessions(repo, owner);
 
     const stamp = punchStamp();
     /*
      * One atomic write: the day opens only if this user has no record in
-     * today's window yet, so two quick clicks cannot both insert.
-     * (A unique index on user + day would close the last of the race; that is
-     * a migration, so it is reported rather than applied.)
+     * today's window yet, so two quick clicks cannot both insert. In MongoDB
+     * that is a conditional upsert; in PostgreSQL a unique (user, day) index.
      */
-    const result = await Attendance.findOneAndUpdate(
-      { user: owner, createdAt: todayWindow() },
-      {
-        $setOnInsert: {
-          ...rest,
-          user: owner,
-          date: stamp,
-          officeIn: stamp,
-          status: PRESENT,
-          buttonDisabledOfficeIn: true,
-          createdAt: new Date(stamp),
-        },
-      },
-      { new: true, upsert: true, rawResult: true }
+    const today = todayWindow();
+    const { record, created } = await repo.openDay(
+      owner,
+      stamp,
+      { ...rest, date: stamp, officeIn: stamp, status: PRESENT, buttonDisabledOfficeIn: true },
+      { from: today.$gte, to: today.$lt }
     );
 
-    const doc = result.value ?? result;
-    if (!result?.lastErrorObject?.upserted) {
-      return NextResponse.json({ message: messages.attendance.alreadyIn, data: doc }, { status: 409 });
+    if (!created) {
+      return NextResponse.json({ message: messages.attendance.alreadyIn, data: record }, { status: 409 });
     }
 
-    return NextResponse.json({ message: messages.attendance.createOk, data: doc });
+    return NextResponse.json({ message: messages.attendance.createOk, data: record });
   } catch (error) {
     if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     console.error("attendance create failed:", error);
@@ -159,7 +149,22 @@ export async function PUT(request: NextRequest) {
     // `status` is handled by punchStatus below, never written straight from the body
     const { _id, status: requestedStatus, ...body } = parsed.data;
 
-    const record = await Attendance.findById(_id);
+    /*
+     * A self-service punch takes the SERVER's clock, as Office In and Office Out
+     * already do: a phone or browser with a wrong (or edited) clock must not be
+     * able to write its own lunch / break times. Office In cannot be moved here.
+     * Admin corrections keep the times they send — that is what the form is for.
+     */
+    if (!isAttendanceAdmin(session)) {
+      const now = punchStamp();
+      for (const field of ["lunchIn", "lunchOut", "breakIn", "breakOut"] as const) {
+        if (body[field]) body[field] = now;
+      }
+      delete body.officeIn;
+    }
+
+    const repo = attendanceRepo();
+    const record = await repo.findById(_id);
     if (!record) return NextResponse.json({ message: messages.attendance.notFound }, { status: 404 });
     assertCanEdit(session, record);
 
@@ -198,7 +203,7 @@ export async function PUT(request: NextRequest) {
      * store it twice and deduct it twice.
      */
     const unchanged = archived ? { breakIn: record.breakIn, breakOut: record.breakOut } : {};
-    const updatedAttendance = await Attendance.findOneAndUpdate({ _id, ...unchanged }, update, { new: true });
+    const updatedAttendance = await repo.update(_id, unchanged, update);
     if (archived && !updatedAttendance) {
       return NextResponse.json({ message: PUNCH_REFUSALS.breakOpen, data: record }, { status: 409 });
     }

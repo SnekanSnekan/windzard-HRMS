@@ -2,16 +2,12 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 import { connectDB } from "@/config/dbConfig";
-import Attendance from "@/models/Attendance";
-// Registers the schemas `populate` resolves by name. Imported for the side
-// effect only: TypeScript drops an import whose binding is never read, which
-// left Mongoose throwing MissingSchemaError on a cold server.
-import "@/models/User";
+import { attendanceRepo } from "@/server/repositories/attendance";
 import { HttpError, requireAnyPermission } from "@/server/auth/session";
 import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import { isObjectId } from "@/server/http/object-id";
-import { ATTENDANCE_USER_FIELDS, attendanceFilter, todayWindow } from "@/server/services/attendance";
+import { ATTENDANCE_USER_FIELDS, attendanceScope, todayWindow } from "@/server/services/attendance";
 
 /**
  * Today's record for one user — what the punch register reads. The segment is
@@ -30,7 +26,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendan
     const session = await requireAnyPermission(request, ["AT-ATT:view", "SS-ATT:view"]);
     // throws 403 for an employee asking for somebody else, so authorisation
     // answers before the id is judged
-    const filter = attendanceFilter(session, todayattendanceId, todayWindow());
+    const criteria = attendanceScope(session, todayattendanceId, todayWindow());
 
     // a malformed user id became a CastError here, reported as 500 by the
     // catch below; it is a bad request
@@ -38,8 +34,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendan
       return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
     }
 
-    const todayAttendance = await Attendance.find(filter)
-      .populate("user", ATTENDANCE_USER_FIELDS);
+    const todayAttendance = await attendanceRepo().list(criteria, { populateUser: ATTENDANCE_USER_FIELDS });
 
     return NextResponse.json({ message: messages.attendance.todayForUserOk, data: todayAttendance });
   } catch (error) {

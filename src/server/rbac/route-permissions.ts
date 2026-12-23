@@ -43,6 +43,10 @@ export const ROUTE_PERMISSIONS: Record<string, RouteDeclaration> = {
   "/api/users/currentuser": { GET: "authenticated" },
   "/api/users/change-password": { POST: "authenticated" },
   "/api/me/permissions": { GET: "authenticated" },
+  // the HRMS mobile app (MOBILE-APP-PLAN.md B1/B2): bearer token instead of cookie
+  "/api/mobile/auth/login": { POST: "public" },
+  "/api/mobile/auth/logout": { POST: "public" },
+  "/api/mobile/session": { GET: "authenticated" },
 
   // ── Users ───────────────────────────────────────────────────────────
   // POST: anonymous self sign-up, or HR-EMP:create (the route decides which)
