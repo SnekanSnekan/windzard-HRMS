@@ -11,7 +11,7 @@ node_modules
 blueprints
 
 # The Expo mobile app (its own project and lockfile, MOBILE-APP-PLAN.md §6)
-mobile
+/mobile
 
 # Local reference documents
 *.pdf
