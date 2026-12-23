@@ -251,17 +251,17 @@ export function usePunch(userId?: string) {
      * punch order itself, so this patch only ever front-runs that write.
      */
     onMutate: async ({ action }: { action: PunchAction }) => {
-      if (action === "officeIn") return undefined;
+      if (action === "officeIn") return [] as AttendanceSnapshot;
 
       const cached = queryClient.getQueryData<AttendanceRecord[]>(["attendance", "today", userId]);
       const record = cached?.at(-1);
-      if (!record) return undefined;
+      if (!record) return [] as AttendanceSnapshot;
 
       await queryClient.cancelQueries({ predicate: isAttendanceQuery });
       const flag = `buttonDisabled${action[0].toUpperCase()}${action.slice(1)}`;
       return patchCachedPunch(queryClient, record._id, { [action]: new Date().toISOString(), [flag]: true });
     },
-    onError: (error: unknown, _variables, snapshot: AttendanceSnapshot | undefined) => {
+    onError: (error: unknown, _variables, snapshot?: AttendanceSnapshot) => {
       // a refused punch must not leave the timer paused
       rollbackCachedPunch(queryClient, snapshot);
       notify.error(error);

@@ -150,7 +150,7 @@ export function useAttendanceWrite() {
      * browser is behind the server, so the register is refetched as well —
      * otherwise it keeps offering a button the server will not accept.
      */
-    onError: (error: unknown, _body: Record<string, unknown>, snapshot: AttendanceSnapshot | undefined) => {
+    onError: (error: unknown, _body: Record<string, unknown>, snapshot?: AttendanceSnapshot) => {
       // the optimistic pause is undone first, so the timer resumes rather
       // than staying frozen on a punch the server never accepted
       rollbackCachedPunch(queryClient, snapshot);
@@ -170,7 +170,7 @@ export function useAttendanceWrite() {
        * clock for a second.
        */
       onMutate: async (body: Record<string, unknown>) => {
-        if (typeof body._id !== "string") return undefined;
+        if (typeof body._id !== "string") return [] as AttendanceSnapshot;
         await queryClient.cancelQueries({ predicate: isAttendanceQuery });
         return patchCachedPunch(queryClient, body._id, body);
       },
