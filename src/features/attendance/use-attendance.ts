@@ -150,7 +150,7 @@ export function useAttendanceWrite() {
      * browser is behind the server, so the register is refetched as well —
      * otherwise it keeps offering a button the server will not accept.
      */
-    onError: (error: unknown, _body: Record<string, unknown>, snapshot?: AttendanceSnapshot) => {
+    onError: (error: unknown, _body: Record<string, unknown>, snapshot: AttendanceSnapshot | undefined) => {
       // the optimistic pause is undone first, so the timer resumes rather
       // than staying frozen on a punch the server never accepted
       rollbackCachedPunch(queryClient, snapshot);

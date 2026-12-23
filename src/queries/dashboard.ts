@@ -261,7 +261,7 @@ export function usePunch(userId?: string) {
       const flag = `buttonDisabled${action[0].toUpperCase()}${action.slice(1)}`;
       return patchCachedPunch(queryClient, record._id, { [action]: new Date().toISOString(), [flag]: true });
     },
-    onError: (error: unknown, _variables, snapshot?: AttendanceSnapshot) => {
+    onError: (error: unknown, _variables, snapshot: AttendanceSnapshot | undefined) => {
       // a refused punch must not leave the timer paused
       rollbackCachedPunch(queryClient, snapshot);
       notify.error(error);
