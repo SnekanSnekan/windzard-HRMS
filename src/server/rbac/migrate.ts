@@ -1,4 +1,11 @@
-import type { ClientSession, Db, MongoClient, ObjectId } from "mongodb";
+import type { mongo } from "mongoose";
+
+// via mongoose's re-export: `mongodb` is not a direct dependency, so a strict
+// pnpm install (Vercel) cannot resolve it by name
+type ClientSession = mongo.ClientSession;
+type Db = mongo.Db;
+type MongoClient = mongo.MongoClient;
+type ObjectId = mongo.ObjectId;
 
 import { grantsToPairs, type GrantPair } from "@/lib/rbac/catalogue";
 import { SYSTEM_ROLES, initialRoleKeysFor, type SystemRoleDef, type SystemRoleKey } from "@/lib/rbac/default-matrix";
