@@ -11,6 +11,7 @@ import {
 import { ScreenFrame } from '../../src/components/screen-frame';
 import { Button, Card, ErrorBox, Skeleton, useToast } from '../../src/ui/components';
 import { DateInput, DatePickerSheet, monthLabel } from '../../src/ui/date-picker-sheet';
+import { useUser } from '../../src/lib/session';
 
 // Add / update a Payslip Request — the web's employee form (src/features/payslips/
 // payslip-requests.tsx): one field, "Payslip Month". Status, remarks, approver and the attached
@@ -18,6 +19,7 @@ import { DateInput, DatePickerSheet, monthLabel } from '../../src/ui/date-picker
 
 export default function PayslipRequestFormScreen() {
   const router = useRouter();
+  const me = useUser();
   const toast = useToast();
   const qc = useQueryClient();
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -38,7 +40,7 @@ export default function PayslipRequestFormScreen() {
   }, [existing.data]);
 
   const save = useMutation({
-    mutationFn: () => (editing ? updatePayslipRequest(id!, month) : createPayslipRequest(month)),
+    mutationFn: () => (editing ? updatePayslipRequest(id!, month) : createPayslipRequest(month, me?._id ?? '')),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: payslipRequestKeys.all });
       toast(editing ? 'Payslip Requests Updated Successfully' : 'Payslip Requests Created Successfully');

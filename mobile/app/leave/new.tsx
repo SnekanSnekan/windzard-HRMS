@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { createLeaveRequest, getLeaveRequest, leaveKeys, updateLeaveRequest } from '../../src/api/leave';
 import { ScreenFrame } from '../../src/components/screen-frame';
 import { istDayOf } from '../../src/lib/format';
+import { useUser } from '../../src/lib/session';
 import { Button, Card, ErrorBox, Skeleton, TextField, useToast } from '../../src/ui/components';
 import { DateInput, DatePickerSheet, dayLabel } from '../../src/ui/date-picker-sheet';
 import { Tiles } from '../../src/ui/request-parts';
@@ -30,6 +31,7 @@ type Errors = Partial<Record<'startDate' | 'endDate' | 'reason', string>>;
 
 export default function LeaveFormScreen() {
   const router = useRouter();
+  const me = useUser();
   const toast = useToast();
   const qc = useQueryClient();
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -83,7 +85,7 @@ export default function LeaveFormScreen() {
         endDate: endOf(howMany === ONE_DAY ? start : end),
         reason: reason.trim(),
       };
-      return editing ? updateLeaveRequest(id!, body) : createLeaveRequest(body);
+      return editing ? updateLeaveRequest(id!, body) : createLeaveRequest(body, me?._id ?? '');
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: leaveKeys.all });

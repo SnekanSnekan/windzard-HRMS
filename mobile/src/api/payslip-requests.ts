@@ -54,8 +54,9 @@ export async function getPayslipRequest(id: string): Promise<PayslipRequest | nu
 }
 
 /** `payslipPeriod` is the month input's value, "yyyy-mm", as the web sends it. */
-export async function createPayslipRequest(payslipPeriod: string): Promise<PayslipRequest> {
-  return (await api.post<PayslipRequest>('/api/payslip-requests', { payslipPeriod })).data;
+/** requestedBy is the caller, as the web sends it: without it an HR/admin's own request has no owner. */
+export async function createPayslipRequest(payslipPeriod: string, requestedBy: string): Promise<PayslipRequest> {
+  return (await api.post<PayslipRequest>('/api/payslip-requests', { payslipPeriod, requestedBy })).data;
 }
 
 export async function updatePayslipRequest(id: string, payslipPeriod: string): Promise<PayslipRequest> {

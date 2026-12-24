@@ -89,7 +89,7 @@ function Dock({ tabs, avatar }: { tabs: readonly DockTab[]; avatar: string }) {
         style={[
           s.dock,
           { backgroundColor: dark ? DOCK.dark : DOCK.light },
-          dark && { borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
+          dark && { borderWidth: 1.5, borderColor: '#ffffff' },
         ]}
       >
         {tabs.map((t, i) => {

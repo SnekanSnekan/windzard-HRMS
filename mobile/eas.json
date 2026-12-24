@@ -12,10 +12,10 @@
     "preview": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "env": { "EXPO_PUBLIC_API_MODE": "real", "EXPO_PUBLIC_API_URL": "" }
+      "env": { "EXPO_PUBLIC_API_MODE": "real", "EXPO_PUBLIC_API_URL": "https://windzard-hrms-uat.vercel.app" }
     },
     "production": {
-      "env": { "EXPO_PUBLIC_API_MODE": "real", "EXPO_PUBLIC_API_URL": "" }
+      "env": { "EXPO_PUBLIC_API_MODE": "real", "EXPO_PUBLIC_API_URL": "https://windzard-hrms-uat.vercel.app" }
     }
   }
 }

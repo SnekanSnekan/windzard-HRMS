@@ -16,8 +16,7 @@ import { formatDayShort, formatDuration, formatTime, istDayOf } from '../src/lib
 import { useUser } from '../src/lib/session';
 import { useColors, useTones } from '../src/theme/theme';
 import { radius, type } from '../src/theme/type';
-import { Badge, EmptyState, ErrorBox, ListItem, Sheet, Skeleton } from '../src/ui/components';
-import { Timeline } from '../src/components/attendance-timeline';
+import { EmptyState, ErrorBox, Skeleton } from '../src/ui/components';
 import { CalendarLegend, MonthCalendar, type DayTone } from '../src/ui/month-calendar';
 
 // My attendance: the month at a glance, then each day; a day opens its punch timeline.
@@ -25,6 +24,10 @@ import { CalendarLegend, MonthCalendar, type DayTone } from '../src/ui/month-cal
 type HolidayLite = { _id: string; date?: string; reason?: string };
 
 const dayOf = (r: AttendanceRecord) => istDayOf(r.date ?? r.createdAt ?? '');
+
+const COLUMNS = ['Date', 'Office in', 'Office out', 'Work hours'] as const;
+
+const RANK: Record<DayTone, number> = { present: 4, leave: 3, absent: 2, other: 1, holiday: 0 };
 
 function toneOf(status: string): DayTone {
   const t = statusTone(status);
@@ -37,7 +40,6 @@ export default function AttendanceScreen() {
   const today = istDayOf(new Date());
   const [month, setMonth] = useState(thisMonth());
   const [selected, setSelected] = useState<string | null>(null);
-  const [open, setOpen] = useState<AttendanceRecord | null>(null);
 
   const q = useQuery({
     queryKey: attendanceKeys.list({ user: me?._id, month }),
@@ -51,23 +53,36 @@ export default function AttendanceScreen() {
   });
 
   const rows = q.data ?? [];
+
+  // One status per day: a day with several records counts once, the best of them winning.
+  const dayTones = useMemo(() => {
+    const out: Record<string, DayTone> = {};
+    for (const r of rows) {
+      const d = dayOf(r);
+      const t = toneOf(attendanceStatus(r));
+      if (!out[d] || RANK[t] > RANK[out[d]]) out[d] = t;
+    }
+    return out;
+  }, [rows]);
+
   const tones = useMemo(() => {
     const out: Record<string, DayTone> = {};
     for (const h of holidays.data ?? []) if (h.date) out[h.date.slice(0, 10)] = 'holiday';
-    for (const r of rows) out[dayOf(r)] = toneOf(attendanceStatus(r));
-    return out;
-  }, [rows, holidays.data]);
+    return { ...out, ...dayTones };
+  }, [dayTones, holidays.data]);
 
+  // The month's days, or only the picked day when one is selected.
   const counts = useMemo(() => {
     const n = { Present: 0, Absent: 0, Leave: 0 };
-    for (const r of rows) {
-      const t = toneOf(attendanceStatus(r));
+    const days = selected ? [selected] : Object.keys(dayTones);
+    for (const d of days) {
+      const t = dayTones[d];
       if (t === 'present') n.Present++;
       else if (t === 'absent') n.Absent++;
       else if (t === 'leave') n.Leave++;
     }
     return n;
-  }, [rows]);
+  }, [dayTones, selected]);
 
   const list = selected ? rows.filter((r) => dayOf(r) === selected) : rows;
 
@@ -83,6 +98,7 @@ export default function AttendanceScreen() {
         selected={selected}
         today={today}
         maxMonth={thisMonth()}
+        maxDay={today}
         onDayPress={(d) => setSelected((cur) => (cur === d ? null : d))}
       />
       <CalendarLegend />
@@ -94,7 +110,7 @@ export default function AttendanceScreen() {
       </View>
 
       <Text accessibilityRole="header" style={[type.section, { color: c.ink }]}>
-        {selected ? formatDayShort(`${selected}T12:00:00+05:30`) : 'Days'}
+        {selected ? formatDayShort(`${selected}T12:00:00+05:30`) : 'Records'}
       </Text>
 
       {q.isLoading ? (
@@ -110,26 +126,35 @@ export default function AttendanceScreen() {
           {selected ? (tones[selected] === 'holiday' ? 'It was a holiday.' : 'Nothing was punched.') : 'Days you punch in show up here.'}
         </EmptyState>
       ) : (
-        list.map((r) => {
-          const status = attendanceStatus(r);
-          const hours = r.totalWorkingHours ?? (r.officeIn ? formatDuration(workedMs(r)) : '—');
-          return (
-            <ListItem
-              key={r._id}
-              title={formatDayShort(r.date ?? r.createdAt)}
-              subtitle={r.officeIn ? `In ${formatTime(r.officeIn)} · Out ${r.officeOut ? formatTime(r.officeOut) : '—'}` : 'No punches'}
-              meta={r.officeIn ? `Worked ${hours}` : undefined}
-              right={<Badge tone={statusTone(status)}>{status}</Badge>}
-              onPress={() => setOpen(r)}
-              accessibilityLabel={`${formatDayShort(r.date ?? r.createdAt)}, ${status}. Open timeline`}
-            />
-          );
-        })
+        <View style={[s.table, { backgroundColor: c.surface, borderColor: c.line }]}>
+          <View style={[s.tr, { backgroundColor: c.muted }]}>
+            {COLUMNS.map((h, i) => (
+              <Text key={h} style={[type.caption, s.td, i === 0 && s.first, { color: c['ink-muted'], fontWeight: '600' }]}>
+                {h}
+              </Text>
+            ))}
+          </View>
+          {list.map((r, i) => {
+            const hours = r.officeIn ? (r.totalWorkingHours ?? formatDuration(workedMs(r))) : '—';
+            const cells = [
+              formatDayShort(r.date ?? r.createdAt),
+              r.officeIn ? formatTime(r.officeIn) : '—',
+              r.officeOut ? formatTime(r.officeOut) : '—',
+              hours,
+            ];
+            return (
+              <View key={r._id} style={[s.tr, i > 0 && { borderTopWidth: 1, borderTopColor: c.line }]} accessibilityLabel={`${cells[0]}, in ${cells[1]}, out ${cells[2]}, worked ${cells[3]}`}>
+                {cells.map((v, j) => (
+                  <Text key={j} style={[type.meta, type.tabular, s.td, j === 0 && s.first, { color: c.ink }]}>
+                    {v}
+                  </Text>
+                ))}
+              </View>
+            );
+          })}
+        </View>
       )}
 
-      <Sheet open={Boolean(open)} title={open ? formatDayShort(open.date ?? open.createdAt) : ''} onClose={() => setOpen(null)}>
-        {open ? <Timeline record={open} /> : null}
-      </Sheet>
     </ScreenFrame>
   );
 }
@@ -150,5 +175,8 @@ const s = StyleSheet.create({
   summary: { flexDirection: 'row', gap: 10 },
   sum: { flex: 1, borderRadius: radius.lg, borderWidth: 1, padding: 12, gap: 2, alignItems: 'flex-start' },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  table: { borderRadius: radius.lg, borderWidth: 1, overflow: 'hidden' },
+  tr: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 10 },
+  td: { flex: 1, textAlign: 'center' },
+  first: { flex: 1.3, textAlign: 'left' },
 });

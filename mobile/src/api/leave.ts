@@ -5,7 +5,8 @@ import { api, qs } from './client';
 //
 //   GET    /api/leave-requests[?status=inprocessing|yes|no]   LV-REQ:view → everyone's; SS-LV → own
 //   GET    /api/leave-requests/{userId}                        one person's (SS-LV: only your own id)
-//   POST   /api/leave-requests  { startDate, endDate, reason } requestedBy forced to the caller (self)
+//   POST   /api/leave-requests  { startDate, endDate, reason, requestedBy } SS-LV: requestedBy forced to
+//          the caller; LV-REQ:create keeps what is sent, so the caller's id must be sent (as the web does)
 //   PUT    /api/leave-requests  { _id, ...partial }            approval fields need LV-REQ:approve
 //   DELETE /api/leave-requests/{recordId}                      own only while In Processing
 //
@@ -79,8 +80,8 @@ export async function getLeaveRequest(id: string): Promise<LeaveRequest | null> 
   return (res.data ?? []).find((r) => r._id === id) ?? null;
 }
 
-export async function createLeaveRequest(input: LeaveInput): Promise<LeaveRequest> {
-  return (await api.post<LeaveRequest>('/api/leave-requests', input)).data;
+export async function createLeaveRequest(input: LeaveInput, requestedBy: string): Promise<LeaveRequest> {
+  return (await api.post<LeaveRequest>('/api/leave-requests', { ...input, requestedBy })).data;
 }
 
 export async function updateLeaveRequest(id: string, patch: Partial<LeaveInput>): Promise<LeaveRequest> {

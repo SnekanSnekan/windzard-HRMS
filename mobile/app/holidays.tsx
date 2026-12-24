@@ -1,17 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { dayInstant, holidayDay, listHolidays, noticeKeys, type Holiday } from '../src/api/notices';
 import { Icon } from '../src/components/icon';
 import { ScreenFrame } from '../src/components/screen-frame';
 import { Overline } from '../src/components/ui';
 import { formatDate, istDayOf } from '../src/lib/format';
+import { useUser } from '../src/lib/session';
+import { holidaysConfig } from '../src/master/configs';
+import { MasterFormSheet, useMasterAccess } from '../src/master/form-sheet';
+import type { Row as MasterRow } from '../src/master/types';
 import { useColors } from '../src/theme/theme';
 import { radius, type } from '../src/theme/type';
 import { Chip, EmptyState, ErrorBox, Skeleton } from '../src/ui/components';
+import { HeaderPill } from '../src/ui/request-parts';
 
 // Holidays: the next holiday as a hero card (the HRMS inverse surface), then the chosen year's
 // holidays by month, each with a day tile in the calendar's holiday colours. GET /api/holidays.
+// LV-POL:create adds one (header "Add"); LV-POL:edit opens a row to update or delete it.
 
 const TZ = 'Asia/Kolkata';
 const fmt = (day: string, opts: Intl.DateTimeFormatOptions) => dayInstant(day).toLocaleDateString('en-IN', { ...opts, timeZone: TZ });
@@ -52,11 +58,11 @@ function NextHoliday({ row, today }: { row: Row; today: string }) {
   );
 }
 
-function HolidayRow({ row, past }: { row: Row; past: boolean }) {
+function HolidayRow({ row, past, onPress }: { row: Row; past: boolean; onPress?: (() => void) | undefined }) {
   const c = useColors();
-  return (
+  const body = (
     <View
-      accessible
+      accessible={!onPress}
       accessibilityLabel={`${row.holiday.reason || 'Holiday'}, ${fmt(row.day, { weekday: 'long', day: 'numeric', month: 'long' })}${past ? ', past' : ''}`}
       style={[s.row, { backgroundColor: c.surface, borderColor: c.line }, past && { opacity: 0.6 }]}
     >
@@ -68,12 +74,28 @@ function HolidayRow({ row, past }: { row: Row; past: boolean }) {
         <Text style={[type.item, { color: c.ink }]}>{row.holiday.reason || 'Holiday'}</Text>
         <Text style={[type.meta, { color: c['ink-muted'] }]}>{fmt(row.day, { weekday: 'long' })}</Text>
       </View>
+      {onPress ? <Icon name="chevron" size={16} color={c['ink-muted']} /> : null}
     </View>
+  );
+  return onPress ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Edit ${row.holiday.reason || 'Holiday'}, ${fmt(row.day, { day: 'numeric', month: 'long' })}`}
+      onPress={onPress}
+      style={({ pressed }) => pressed && { opacity: 0.7 }}
+    >
+      {body}
+    </Pressable>
+  ) : (
+    body
   );
 }
 
 export default function HolidaysScreen() {
   const today = istDayOf(new Date());
+  const me = useUser();
+  const { canCreate, canEdit } = useMasterAccess(holidaysConfig.module);
+  const [editing, setEditing] = useState<MasterRow | null | undefined>(undefined); // undefined = closed, null = new
   const holidays = useQuery({ queryKey: noticeKeys.holidays, queryFn: () => listHolidays() });
   const rows: Row[] = (holidays.data ?? [])
     .map((holiday) => ({ holiday, day: holidayDay(holiday) }))
@@ -94,7 +116,13 @@ export default function HolidaysScreen() {
   }
 
   return (
-    <ScreenFrame title="Holidays" subtitle="Company holiday calendar" onRefresh={() => void holidays.refetch()} refreshing={holidays.isRefetching}>
+    <ScreenFrame
+      title="Holidays"
+      subtitle="Company holiday calendar"
+      onRefresh={() => void holidays.refetch()}
+      refreshing={holidays.isRefetching}
+      headerRight={canCreate ? <HeaderPill label="Add" onPress={() => setEditing(null)} /> : undefined}
+    >
       {holidays.isPending ? (
         <>
           <Skeleton height={150} label="Loading holidays" />
@@ -122,13 +150,25 @@ export default function HolidaysScreen() {
               <View key={month} style={{ gap: 8 }}>
                 <Overline>{fmt(`${month}-01`, { month: 'long', year: 'numeric' })}</Overline>
                 {list.map((r) => (
-                  <HolidayRow key={r.holiday._id} row={r} past={r.day < today} />
+                  <HolidayRow
+                    key={r.holiday._id}
+                    row={r}
+                    past={r.day < today}
+                    onPress={canEdit ? () => setEditing(r.holiday as unknown as MasterRow) : undefined}
+                  />
                 ))}
               </View>
             ))
           )}
         </>
       )}
+      <MasterFormSheet
+        config={holidaysConfig}
+        open={editing !== undefined}
+        record={editing ?? null}
+        defaults={me ? { user: me._id } : undefined}
+        onClose={() => setEditing(undefined)}
+      />
     </ScreenFrame>
   );
 }

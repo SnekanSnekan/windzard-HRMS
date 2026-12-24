@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   ADMIN_STATUSES,
   changeTaskStatus,
+  deleteTask,
   EMPLOYEE_STATUSES,
   getTask,
   getTaskHistory,
@@ -24,7 +25,7 @@ import { formatDate, formatDateTime } from '../../src/lib/format';
 import { useAccess, useUser } from '../../src/lib/session';
 import { useColors } from '../../src/theme/theme';
 import { radius, type } from '../../src/theme/type';
-import { Badge, Button, Card, EmptyState, ErrorBox, Sheet, Skeleton, TextField, useToast } from '../../src/ui/components';
+import { Badge, Button, Card, EmptyState, ErrorBox, Sheet, Skeleton, TextField, useConfirm, useToast } from '../../src/ui/components';
 import { Tiles } from '../../src/ui/request-parts';
 
 // A task (candidate): the web's details, a status change in a sheet (the web's status list as
@@ -58,6 +59,24 @@ export default function TaskDetailScreen() {
 
   const [open, setOpen] = useState(false);
   const t = q.data;
+  const router = useRouter();
+  const confirm = useConfirm();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const canDelete = canAny(access, ['TK-TSK:delete']);
+  const remove = useMutation({
+    mutationFn: () => deleteTask(id ?? ''),
+    onSuccess: (message) => {
+      toast(message ?? 'Task deleted successfully');
+      void qc.invalidateQueries({ queryKey: taskKeys.all });
+      router.back();
+    },
+    onError: (e: Error) => toast(e.message, 'danger'),
+  });
+  async function askDelete() {
+    const ok = await confirm({ title: 'Delete this task?', body: 'This cannot be undone.', confirmLabel: 'Delete', variant: 'danger' });
+    if (ok) remove.mutate();
+  }
 
   return (
     <ScreenFrame
@@ -69,8 +88,26 @@ export default function TaskDetailScreen() {
       }}
       refreshing={q.isRefetching || history.isRefetching}
       footer={
-        canEdit && t ? (
-          <Button label="Update Status" icon={(fg) => <Icon name="refresh" size={18} color={fg} />} onPress={() => setOpen(true)} />
+        t && (canEdit || canDelete) ? (
+          <View style={{ gap: 10 }}>
+            {canEdit || canDelete ? (
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                {canEdit ? (
+                  <View style={{ flex: 1 }}>
+                    <Button label="Edit" variant="outline" singleLine onPress={() => router.push({ pathname: '/tasks/edit/[id]', params: { id: t._id } })} />
+                  </View>
+                ) : null}
+                {canDelete ? (
+                  <View style={{ flex: 1 }}>
+                    <Button label="Delete" variant="danger" singleLine busy={remove.isPending} onPress={() => void askDelete()} />
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+            {canEdit ? (
+              <Button label="Update Status" icon={(fg) => <Icon name="refresh" size={18} color={fg} />} onPress={() => setOpen(true)} />
+            ) : null}
+          </View>
         ) : undefined
       }
     >

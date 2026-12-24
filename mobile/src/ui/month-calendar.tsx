@@ -45,6 +45,7 @@ export function MonthCalendar({
   today,
   onDayPress,
   maxMonth,
+  maxDay,
 }: {
   month: string;
   onMonthChange: (month: string) => void;
@@ -54,6 +55,8 @@ export function MonthCalendar({
   onDayPress?: (day: string) => void;
   /** Months after this one cannot be opened. */
   maxMonth?: string;
+  /** Days after this one are greyed out and cannot be picked. */
+  maxDay?: string;
 }) {
   const c = useColors();
   const t = useTones();
@@ -103,15 +106,16 @@ export function MonthCalendar({
             const isSel = selected === day;
             const isToday = today === day;
             const holiday = tone === 'holiday';
+            const future = Boolean(maxDay && day > maxDay);
             return (
               <Pressable
                 key={day}
                 accessibilityRole="button"
                 accessibilityLabel={`${day}${tone ? `, ${tone}` : ''}`}
-                accessibilityState={{ selected: isSel }}
-                disabled={!onDayPress}
+                accessibilityState={{ selected: isSel, disabled: future }}
+                disabled={!onDayPress || future}
                 onPress={() => onDayPress?.(day)}
-                style={s.cell}
+                style={[s.cell, future && { opacity: 0.3 }]}
               >
                 <View
                   style={[

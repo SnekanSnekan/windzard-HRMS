@@ -145,3 +145,20 @@ export function payslipTone(status: string | undefined): Tone {
   if (s === 'rejected' || s === 'no') return 'danger';
   return 'neutral';
 }
+
+/* ---------- HR writes (web payslip-editor-page.tsx; PY-PSL create / edit / delete) ---------- */
+
+/** POST /api/payslips with the web form's body. */
+export async function createPayslip(body: Record<string, unknown>): Promise<string | undefined> {
+  return (await api.post<unknown>('/api/payslips', body)).message;
+}
+
+/** PUT /api/payslips { _id, ...fields }. */
+export async function updatePayslip(id: string, body: Record<string, unknown>): Promise<string | undefined> {
+  return (await api.put<unknown>('/api/payslips', { ...body, _id: id })).message;
+}
+
+/** DELETE /api/payslips/[payslipId]. */
+export async function deletePayslip(id: string): Promise<string | undefined> {
+  return (await api.delete<unknown>(`/api/payslips/${encodeURIComponent(id)}`)).message;
+}

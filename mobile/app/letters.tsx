@@ -9,6 +9,7 @@ import { formatDate } from '../src/lib/format';
 import { useAccess } from '../src/lib/session';
 import { useColors } from '../src/theme/theme';
 import { Badge, EmptyState, ErrorBox, ListItem, Skeleton } from '../src/ui/components';
+import { HeaderPill } from '../src/ui/request-parts';
 
 // Employee Letters: the signed-in person's own letters (SS-LTR; LT-ISS sees all, as the web).
 // GET /api/employee-letters — the server narrows the list to the caller for self-service.
@@ -23,7 +24,8 @@ export default function LettersScreen() {
   return (
     <ScreenFrame
       title="Employee Letters"
-      subtitle="Your offer and relieving letters"
+      subtitle={canAny(access, ['LT-ISS:view']) ? 'Offer and relieving letters' : 'Your offer and relieving letters'}
+      headerRight={canAny(access, ['LT-ISS:create']) ? <HeaderPill label="New" onPress={() => router.push('/letters/new')} /> : undefined}
       onRefresh={allowed ? () => void letters.refetch() : undefined}
       refreshing={letters.isRefetching}
     >

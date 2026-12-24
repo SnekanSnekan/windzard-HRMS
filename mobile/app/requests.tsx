@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { leaveKeys, listLeaveRequests, STATUS_FILTERS, type StatusFilter } from '../src/api/leave';
 import { listPayslipRequests, payslipRequestKeys } from '../src/api/payslip-requests';
@@ -25,7 +25,12 @@ export default function RequestsScreen() {
     ...(canLeave ? [{ id: 'leave' as const, label: 'Leave Requests' }] : []),
     ...(canPayslip ? [{ id: 'payslip' as const, label: 'Payslip Requests' }] : []),
   ];
-  const [picked, setTab] = useState<Tab>('leave');
+  // the drawer opens a tab directly (/requests?tab=payslip), as the web has two separate pages
+  const { tab: asked } = useLocalSearchParams<{ tab?: string }>();
+  const [picked, setTab] = useState<Tab>(asked === 'payslip' ? 'payslip' : 'leave');
+  useEffect(() => {
+    if (asked === 'leave' || asked === 'payslip') setTab(asked);
+  }, [asked]);
   const tab: Tab = tabs.some((t) => t.id === picked) ? picked : (tabs[0]?.id ?? 'leave');
   const [status, setStatus] = useState<StatusFilter>('all');
 

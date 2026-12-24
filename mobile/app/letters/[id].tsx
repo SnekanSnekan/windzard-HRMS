@@ -1,10 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Print from 'expo-print';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import {
+  deleteLetter,
   getLetter,
   isOfferLetter,
   isRelievingLetter,
@@ -22,7 +23,9 @@ import { letterContent, letterHtml, LETTERHEAD, runs } from '../../src/letters/l
 import { useColors } from '../../src/theme/theme';
 import { roles } from '../../src/theme/tokens';
 import { type } from '../../src/theme/type';
-import { Button, Card, EmptyState, ErrorBox, Skeleton, useToast } from '../../src/ui/components';
+import { Button, Card, EmptyState, ErrorBox, Skeleton, useConfirm, useToast } from '../../src/ui/components';
+import { canAny } from '../../src/lib/can';
+import { useAccess } from '../../src/lib/session';
 
 // One employee letter: its details, the letter as the web prints it (default template wording),
 // and "Share as PDF" (expo-print → expo-sharing). GET /api/employee-letters/[employeeLetterId].
@@ -33,6 +36,25 @@ export default function LetterScreen() {
   const { id = '' } = useLocalSearchParams<{ id: string }>();
   const letter = useQuery({ queryKey: letterKeys.one(id), queryFn: () => getLetter(id) });
   const [sharing, setSharing] = useState(false);
+  const router = useRouter();
+  const confirm = useConfirm();
+  const qc = useQueryClient();
+  const access = useAccess();
+  const canEdit = canAny(access, ['LT-ISS:edit']);
+  const canDelete = canAny(access, ['LT-ISS:delete']);
+  const remove = useMutation({
+    mutationFn: () => deleteLetter(id),
+    onSuccess: (message) => {
+      toast(message ?? 'Letter deleted');
+      void qc.invalidateQueries({ queryKey: ['employee-letters'] });
+      router.back();
+    },
+    onError: (e: Error) => toast(e.message, 'danger'),
+  });
+  async function askDelete() {
+    const ok = await confirm({ title: 'Delete this letter?', body: 'This cannot be undone.', confirmLabel: 'Delete', variant: 'danger' });
+    if (ok) remove.mutate();
+  }
 
   if (letter.isPending) {
     return (
@@ -85,14 +107,30 @@ export default function LetterScreen() {
       title={letterTitle(l.letterType)}
       subtitle={`Issued ${issued}`}
       footer={
-        content ? (
-          <Button
-            label="Share as PDF"
-            busy={sharing}
-            onPress={() => void share()}
-            icon={(fg) => <Icon name="share" size={18} color={fg} />}
-          />
-        ) : undefined
+        <View style={{ gap: 10 }}>
+          {canEdit || canDelete ? (
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {canEdit ? (
+                <View style={{ flex: 1 }}>
+                  <Button label="Edit" variant="outline" singleLine onPress={() => router.push({ pathname: '/letters/edit/[id]', params: { id: l._id } })} />
+                </View>
+              ) : null}
+              {canDelete ? (
+                <View style={{ flex: 1 }}>
+                  <Button label="Delete" variant="danger" singleLine busy={remove.isPending} onPress={() => void askDelete()} />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+          {content ? (
+            <Button
+              label="Share as PDF"
+              busy={sharing}
+              onPress={() => void share()}
+              icon={(fg) => <Icon name="share" size={18} color={fg} />}
+            />
+          ) : null}
+        </View>
       }
     >
       <Card>

@@ -1,16 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { listEvents, noticeKeys, type CompanyEvent } from '../src/api/notices';
 import { Icon } from '../src/components/icon';
 import { ScreenFrame } from '../src/components/screen-frame';
 import { formatTime } from '../src/lib/format';
+import { eventsConfig } from '../src/master/configs';
+import { MasterFormSheet, useMasterAccess } from '../src/master/form-sheet';
+import type { Row as MasterRow } from '../src/master/types';
 import { useColors } from '../src/theme/theme';
 import { radius, type } from '../src/theme/type';
 import { EmptyState, ErrorBox, Segmented, Skeleton } from '../src/ui/components';
+import { HeaderPill } from '../src/ui/request-parts';
 
 // Events: upcoming (soonest first) and past (latest first), each with a date tile in the soft
 // brand tint (the Enterprise design system's date-strip pattern). GET /api/events.
+// CM-NTC:create adds one (header "Add"); CM-NTC:edit opens a card to update or delete it.
+// Files are not offered on the phone; an edit keeps the stored ones.
 
 type Tab = 'upcoming' | 'past';
 const TABS = [
@@ -24,12 +30,12 @@ function part(iso: string, opts: Intl.DateTimeFormatOptions) {
   return new Date(iso).toLocaleDateString('en-IN', { ...opts, timeZone: 'Asia/Kolkata' });
 }
 
-function EventCard({ event }: { event: CompanyEvent }) {
+function EventCard({ event, onPress }: { event: CompanyEvent; onPress?: (() => void) | undefined }) {
   const c = useColors();
   const date = event.eventDate;
-  return (
+  const body = (
     <View
-      accessible
+      accessible={!onPress}
       accessibilityLabel={`${event.name ?? 'Event'}${date ? `, ${part(date, { weekday: 'long', day: 'numeric', month: 'long' })} at ${formatTime(date)}` : ''}`}
       style={[s.card, { backgroundColor: c.surface, borderColor: c.line }]}
     >
@@ -62,12 +68,27 @@ function EventCard({ event }: { event: CompanyEvent }) {
           </Text>
         ) : null}
       </View>
+      {onPress ? <Icon name="chevron" size={16} color={c['ink-muted']} /> : null}
     </View>
+  );
+  return onPress ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Edit ${event.name ?? 'event'}`}
+      onPress={onPress}
+      style={({ pressed }) => pressed && { opacity: 0.7 }}
+    >
+      {body}
+    </Pressable>
+  ) : (
+    body
   );
 }
 
 export default function EventsScreen() {
   const [tab, setTab] = useState<Tab>('upcoming');
+  const { canCreate, canEdit } = useMasterAccess(eventsConfig.module);
+  const [editing, setEditing] = useState<MasterRow | null | undefined>(undefined); // undefined = closed, null = new
   const events = useQuery({ queryKey: noticeKeys.events, queryFn: () => listEvents() });
 
   const now = Date.now();
@@ -77,7 +98,13 @@ export default function EventsScreen() {
   const shown = tab === 'upcoming' ? upcoming : past;
 
   return (
-    <ScreenFrame title="Events" subtitle="Celebrations and company events" onRefresh={() => void events.refetch()} refreshing={events.isRefetching}>
+    <ScreenFrame
+      title="Events"
+      subtitle="Celebrations and company events"
+      onRefresh={() => void events.refetch()}
+      refreshing={events.isRefetching}
+      headerRight={canCreate ? <HeaderPill label="Add" onPress={() => setEditing(null)} /> : undefined}
+    >
       <Segmented options={TABS} value={tab} onChange={setTab} />
       {events.isPending ? (
         <>
@@ -91,8 +118,11 @@ export default function EventsScreen() {
           {tab === 'upcoming' ? 'New events will show here.' : 'Events that have taken place will show here.'}
         </EmptyState>
       ) : (
-        shown.map((e) => <EventCard key={e._id} event={e} />)
+        shown.map((e) => (
+          <EventCard key={e._id} event={e} onPress={canEdit ? () => setEditing(e as unknown as MasterRow) : undefined} />
+        ))
       )}
+      <MasterFormSheet config={eventsConfig} open={editing !== undefined} record={editing ?? null} onClose={() => setEditing(undefined)} />
     </ScreenFrame>
   );
 }

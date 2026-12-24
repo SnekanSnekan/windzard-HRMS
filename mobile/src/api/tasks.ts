@@ -236,3 +236,8 @@ export const shown = (v: string | null | undefined) => {
   const t = (v ?? '').trim();
   return !t || t.toLowerCase() === 'nil' ? '' : t;
 };
+
+/** DELETE /api/tasks/[taskId] (TK-TSK:delete) → "Task deleted successfully". */
+export async function deleteTask(id: string): Promise<string | undefined> {
+  return (await api.delete<unknown>(`/api/tasks/${encodeURIComponent(id)}`)).message;
+}

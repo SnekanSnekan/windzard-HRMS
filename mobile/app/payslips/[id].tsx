@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Print from 'expo-print';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -8,6 +8,7 @@ import {
   amount,
   deductionsOf,
   earningsOf,
+  deletePayslip,
   getPayslip,
   payslipEmployee,
   payslipKeys,
@@ -20,7 +21,9 @@ import { DetailRow, SectionTitle } from '../../src/components/ui';
 import { formatMonth, formatRupees } from '../../src/lib/format';
 import { useColors } from '../../src/theme/theme';
 import { radius, type } from '../../src/theme/type';
-import { Badge, Button, Card, ErrorBox, Skeleton, useToast } from '../../src/ui/components';
+import { Badge, Button, Card, ErrorBox, Skeleton, useConfirm, useToast } from '../../src/ui/components';
+import { canAny } from '../../src/lib/can';
+import { useAccess } from '../../src/lib/session';
 import { payslipHtml } from '../../src/payslips/pdf';
 
 // One payslip: employee and account details, Earnings, Deductions and the totals, with the same
@@ -33,6 +36,25 @@ export default function PayslipDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useQuery({ queryKey: payslipKeys.one(id ?? ''), queryFn: () => getPayslip(id ?? ''), enabled: Boolean(id) });
   const [busy, setBusy] = useState<'download' | 'share' | null>(null);
+  const router = useRouter();
+  const confirm = useConfirm();
+  const qc = useQueryClient();
+  const access = useAccess();
+  const canEdit = canAny(access, ['PY-PSL:edit']);
+  const canDelete = canAny(access, ['PY-PSL:delete']);
+  const remove = useMutation({
+    mutationFn: () => deletePayslip(id ?? ''),
+    onSuccess: (message) => {
+      toast(message ?? 'Payslip deleted');
+      void qc.invalidateQueries({ queryKey: payslipKeys.all });
+      router.back();
+    },
+    onError: (e: Error) => toast(e.message, 'danger'),
+  });
+  async function askDelete() {
+    const ok = await confirm({ title: 'Delete this payslip?', body: 'This cannot be undone.', confirmLabel: 'Delete', variant: 'danger' });
+    if (ok) remove.mutate();
+  }
 
   async function makePdf(p: Payslip): Promise<string> {
     const { uri } = await Print.printToFileAsync({ html: payslipHtml(p), base64: false });
@@ -68,6 +90,21 @@ export default function PayslipDetailScreen() {
       subtitle={p ? `PAYSLIP Period: ${formatMonth(p.payslipDateAndTime)}` : undefined}
       footer={
         p ? (
+          <View style={{ gap: 10 }}>
+          {canEdit || canDelete ? (
+            <View style={s.actions}>
+              {canEdit ? (
+                <View style={{ flex: 1 }}>
+                  <Button label="Edit" variant="outline" singleLine onPress={() => router.push({ pathname: '/payslips/edit/[id]', params: { id: p._id } })} />
+                </View>
+              ) : null}
+              {canDelete ? (
+                <View style={{ flex: 1 }}>
+                  <Button label="Delete" variant="danger" singleLine busy={remove.isPending} onPress={() => void askDelete()} />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           <View style={s.actions}>
             <View style={{ flex: 1 }}>
               <Button
@@ -90,6 +127,7 @@ export default function PayslipDetailScreen() {
                 onPress={() => void run('share', p)}
               />
             </View>
+          </View>
           </View>
         ) : undefined
       }

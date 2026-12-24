@@ -1,18 +1,25 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { listNotices, noticeKeys, realFiles, type Notice } from '../src/api/notices';
 import { Icon } from '../src/components/icon';
 import { ScreenFrame } from '../src/components/screen-frame';
 import { IconBubble } from '../src/components/ui';
 import { formatDate } from '../src/lib/format';
+import { noticesConfig } from '../src/master/configs';
+import { MasterFormSheet, useMasterAccess } from '../src/master/form-sheet';
+import type { Row as MasterRow } from '../src/master/types';
 import { useColors } from '../src/theme/theme';
 import { radius, type } from '../src/theme/type';
 import { Badge, EmptyState, ErrorBox, Skeleton } from '../src/ui/components';
+import { HeaderPill } from '../src/ui/request-parts';
 
 // Notices: every company notice, newest first (GET /api/notices, readable by everyone).
+// CM-NTC:create adds one (header "Add"); CM-NTC:edit shows Edit on each card (update / delete).
+// Files are not offered on the phone; an edit keeps the stored ones.
 
-function NoticeCard({ notice, onPress }: { notice: Notice; onPress: () => void }) {
+function NoticeCard({ notice, onPress, onEdit }: { notice: Notice; onPress: () => void; onEdit?: (() => void) | undefined }) {
   const c = useColors();
   const files = realFiles(notice.files).length;
   return (
@@ -51,6 +58,20 @@ function NoticeCard({ notice, onPress }: { notice: Notice; onPress: () => void }
           ) : null}
         </View>
       ) : null}
+      {onEdit ? (
+        <View style={[s.manage, { borderTopColor: c.line }]}>
+          <Pressable
+            onPress={onEdit}
+            accessibilityRole="button"
+            accessibilityLabel={`Edit ${notice.name ?? 'notice'}`}
+            hitSlop={8}
+            style={({ pressed }) => [s.editBtn, pressed && { opacity: 0.6 }]}
+          >
+            <Icon name="settings" size={14} color={c['accent-ink']} />
+            <Text style={[type.meta, { color: c['accent-ink'] }]}>Edit</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -58,6 +79,8 @@ function NoticeCard({ notice, onPress }: { notice: Notice; onPress: () => void }
 export default function NoticesScreen() {
   const router = useRouter();
   const notices = useQuery({ queryKey: noticeKeys.notices, queryFn: () => listNotices() });
+  const { canCreate, canEdit } = useMasterAccess(noticesConfig.module);
+  const [editing, setEditing] = useState<MasterRow | null | undefined>(undefined); // undefined = closed, null = new
 
   return (
     <ScreenFrame
@@ -65,6 +88,7 @@ export default function NoticesScreen() {
       subtitle="Company announcements"
       onRefresh={() => void notices.refetch()}
       refreshing={notices.isRefetching}
+      headerRight={canCreate ? <HeaderPill label="Add" onPress={() => setEditing(null)} /> : undefined}
     >
       {notices.isPending ? (
         <>
@@ -82,9 +106,11 @@ export default function NoticesScreen() {
             key={n._id}
             notice={n}
             onPress={() => router.push({ pathname: '/notices/[id]', params: { id: n._id } })}
+            onEdit={canEdit ? () => setEditing(n as unknown as MasterRow) : undefined}
           />
         ))
       )}
+      <MasterFormSheet config={noticesConfig} open={editing !== undefined} record={editing ?? null} onClose={() => setEditing(undefined)} />
     </ScreenFrame>
   );
 }
@@ -93,4 +119,6 @@ const s = StyleSheet.create({
   card: { borderRadius: radius.xl, borderWidth: 1, padding: 16, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   files: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  manage: { flexDirection: 'row', justifyContent: 'flex-end', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10 },
+  editBtn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 });

@@ -11,9 +11,10 @@ import { useAccess, useUser } from '../src/lib/session';
 import { useColors } from '../src/theme/theme';
 import { radius, type } from '../src/theme/type';
 import { Badge, EmptyState, ErrorBox, ListItem, Skeleton } from '../src/ui/components';
+import { HeaderPill } from '../src/ui/request-parts';
 
 // Payslips (web: "My payslips" / "All payslips"). The latest month as the charcoal hero card,
-// then every month. Read-only on the phone: payslips are made by HR on the web.
+// then every month. HR (PY-PSL:create) gets "New"; edit / delete sit on the payslip itself.
 
 
 export default function PayslipsScreen() {
@@ -38,6 +39,7 @@ export default function PayslipsScreen() {
       title="Payslips"
       subtitle={allRows ? 'All payslips' : 'My payslips'}
       back={false}
+      headerRight={canAny(access, ['PY-PSL:create']) ? <HeaderPill label="New" onPress={() => router.push('/payslips/new')} /> : undefined}
       onRefresh={() => void q.refetch()}
       refreshing={q.isRefetching}
     >

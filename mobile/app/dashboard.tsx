@@ -1,152 +1,210 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { api } from '../src/api/client';
-import { useTeamToday } from '../src/api/team';
-import { refName } from '../src/api/types';
-import { Icon, type IconName } from '../src/components/icon';
-import { NextHoliday } from '../src/components/home-parts';
-import { PunchCard } from '../src/components/punch-card';
+import { useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { View } from 'react-native';
+import { useAllUsers, useEvents, useNotices, useTaskStats, useTodayAttendanceAll } from '../src/api/dashboard';
 import { ScreenFrame } from '../src/components/screen-frame';
-import { IconBubble, StatTile } from '../src/components/ui';
-import { canPerm } from '../src/lib/can';
-import { formatDayShort, greeting } from '../src/lib/format';
+import {
+  Announcements,
+  ClientList,
+  ClientTrend,
+  DashboardHeader,
+  Headline,
+  KpiRow,
+  Leader,
+  RecruiterBoard,
+  ShareStrip,
+  SourceBars,
+  type Kpi,
+  type LeaderTile,
+} from '../src/dashboard/parts';
+import {
+  byClient,
+  byRecruiter,
+  bySource,
+  byStatus,
+  change,
+  formatNumber,
+  formatPercent,
+  formatRange,
+  inRange,
+  isInterview,
+  isJoined,
+  periodRanges,
+  monthlySeries,
+  percent,
+  shortName,
+} from '../src/dashboard/metrics';
+import { setPeriod, usePeriod } from '../src/dashboard/prefs';
+import { can } from '../src/lib/can';
 import { useAccess, useUser } from '../src/lib/session';
-import { useColors } from '../src/theme/theme';
-import { radius, type } from '../src/theme/type';
-import { Skeleton } from '../src/ui/components';
+import { Card, ErrorBox, Skeleton } from '../src/ui/components';
 
-// Approvers' landing: today across the team (hero), what waits for a decision, quick links, and
-// their own punch card.
+// The web dashboard (src/features/dashboard/dashboard-page.tsx) on a phone: same reads,
+// same numbers, same permission rules (RBAC §10), one column. The Work Status Report is
+// left out on mobile by request; punching stays on Home and approvals on Approvals.
+/** Stands in for "no window" so the filters stay unconditional. */
+const ALL_TIME = { start: new Date(0), end: new Date(8.64e15) };
 
-const WHITE_MUTED = 'rgba(255,255,255,0.62)';
-const WHITE_FAINT = 'rgba(255,255,255,0.12)';
-
-type Decidable = { _id: string; approvalStatus?: string; status?: string };
-const undecided = (v: string | undefined) => !v || v === 'inprocessing';
-
-function usePendingCount(path: string, field: 'approvalStatus' | 'status', enabled: boolean) {
-  return useQuery({
-    queryKey: ['pending', path],
-    queryFn: async () => ((await api.get<Decidable[]>(path)).data ?? []).filter((r) => undecided(r[field])).length,
-    enabled,
-    retry: 0,
-  });
-}
-
-export default function DashboardScreen() {
-  const c = useColors();
-  const router = useRouter();
-  const qc = useQueryClient();
+export default function Dashboard() {
   const user = useUser();
   const access = useAccess();
-  const team = useTeamToday();
+  const queryClient = useQueryClient();
+
+  const allTasksScope = can(access, 'TK-TSK', 'view');
+  const canSeeUsers = can(access, 'HR-EMP', 'view');
+  const canSeeAttendance = can(access, 'AT-ATT', 'view');
+  const canManageNotices = can(access, 'CM-NTC', 'view');
+  const teamOverview = canSeeUsers && canSeeAttendance;
+
+  const period = usePeriod();
+  const [clientKey, setClientKey] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const leave = usePendingCount('/api/leave-requests', 'approvalStatus', canPerm(access, 'LV-REQ:approve'));
-  const payslip = usePendingCount('/api/payslip-requests', 'status', canPerm(access, 'PY-REQ:approve'));
+  const tasksQuery = useTaskStats(user?._id, allTasksScope);
+  const usersQuery = useAllUsers(teamOverview);
+  const attendanceQuery = useTodayAttendanceAll(teamOverview);
+  const { data: notices = [] } = useNotices();
+  const { data: events = [] } = useEvents();
 
-  const present = team.members.filter((m) => m.state === 'in' || m.state === 'closed').length;
-  const onLeave = team.members.filter((m) => m.state === 'leave').length;
-  const notIn = team.members.length - present - onLeave;
-  const total = team.members.length || 1;
+  const allTasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
+  // the chosen window and the one of the same length before it; All time has neither
+  const windows = useMemo(() => periodRanges(period), [period]);
+  const timeframeOn = windows.range !== null;
+  const current = useMemo(() => windows.range ?? ALL_TIME, [windows]);
+  const previous = useMemo(() => windows.previous ?? ALL_TIME, [windows]);
 
-  async function refresh() {
+  const view = useMemo(() => {
+    const tasks = timeframeOn ? allTasks.filter((t) => inRange(t.createdAt, current)) : allTasks;
+    const previousTasks = allTasks.filter((t) => inRange(t.createdAt, previous));
+    const joined = tasks.filter(isJoined).length;
+    const previousJoined = previousTasks.filter(isJoined).length;
+    const rate = percent(joined, tasks.length);
+    const previousRate = percent(previousJoined, previousTasks.length);
+    return {
+      tasks,
+      previousTasks,
+      joined,
+      rate,
+      rateDelta: timeframeOn && previousTasks.length ? rate - previousRate : null,
+      tasksDelta: timeframeOn ? change(tasks.length, previousTasks.length) : null,
+      recruiters: byRecruiter(tasks),
+      clients: byClient(tasks),
+      sources: bySource(tasks),
+      statuses: byStatus(tasks),
+    };
+  }, [allTasks, timeframeOn, current, previous]);
+
+  const selectedClient = view.clients.find((cl) => cl.key === clientKey) ?? view.clients[0];
+  const clientTasks = useMemo(
+    () => (selectedClient ? allTasks.filter((t) => t.client?._id === selectedClient.key) : allTasks),
+    [allTasks, selectedClient],
+  );
+
+  const presentToday = new Set((attendanceQuery.data ?? []).filter((r) => r.officeIn).map((r) => r.user?._id)).size;
+  const activeEmployees = (usersQuery.data ?? []).filter((p) => p.isActive !== false).length;
+  const interviews = view.tasks.filter(isInterview).length;
+
+  const kpis: Kpi[] = teamOverview
+    ? [
+        { label: 'Employees', value: formatNumber(activeEmployees), sub: 'active', href: '/users' },
+        {
+          label: 'Present',
+          value: formatNumber(presentToday),
+          sub: `${formatPercent(percent(presentToday, activeEmployees), 0)} today`,
+          highlight: true,
+          href: '/all-attendance',
+        },
+        { label: 'Join rate', value: formatPercent(view.rate, 0), delta: view.rateDelta, href: '/tasks' },
+      ]
+    : [
+        { label: 'Joined', value: formatNumber(view.joined), sub: 'candidates', href: '/tasks' },
+        { label: 'Interviews', value: formatNumber(interviews), sub: 'in pipeline', highlight: true, href: '/tasks' },
+        { label: 'Join rate', value: formatPercent(view.rate, 0), delta: view.rateDelta, href: '/tasks' },
+      ];
+
+  const topRecruiter = view.recruiters[0];
+  const topClient = view.clients[0];
+  const leader: LeaderTile = allTasksScope
+    ? {
+        title: 'Top recruiter',
+        href: '/tasks',
+        ...(topRecruiter && {
+          value: formatNumber(topRecruiter.tasks.length),
+          person: topRecruiter.meta,
+          name: shortName(topRecruiter.meta),
+        }),
+      }
+    : {
+        title: 'Top client',
+        href: '/tasks',
+        ...(topClient && { value: formatNumber(topClient.tasks.length), name: topClient.label }),
+      };
+
+  const shareItems = allTasksScope
+    ? view.recruiters.slice(0, 4).map((g) => ({ key: g.key, label: g.label, person: g.meta, count: g.tasks.length, tasks: g.tasks }))
+    : view.statuses.slice(0, 4).map((g) => ({ key: g.key, label: g.label, count: g.tasks.length, tasks: g.tasks }));
+
+  const rangeLabel = timeframeOn ? formatRange(current) : 'All time';
+  const greeting = `Welcome ${user?.firstName ?? ''} ${user?.lastName ?? ''}`;
+
+  const onRefresh = async () => {
     setRefreshing(true);
-    await qc.invalidateQueries();
-    setRefreshing(false);
-  }
+    try {
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
-  const subtitle = [refName(user?.designation), refName(user?.department)].filter(Boolean).join(' · ');
-  const count = (q: { data?: number; error: unknown; isLoading: boolean }) => (q.isLoading ? '…' : q.error ? '—' : String(q.data ?? 0));
+  const diff = view.tasks.length - view.previousTasks.length;
 
   return (
-    <ScreenFrame
-      title={`${greeting()}, ${user?.firstName ?? ''}`.trim()}
-      subtitle={subtitle || undefined}
-      back={false}
-      onRefresh={() => void refresh()}
-      refreshing={refreshing}
-    >
-      {team.isLoading ? (
-        <Skeleton height={180} label="Loading today's team" />
-      ) : (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Team today: ${present} present, ${notIn} not in, ${onLeave} on leave. Open Team`} onPress={() => router.navigate('/team')}>
-          <View style={[s.hero, { backgroundColor: c.hero }]}>
-            <View style={s.row}>
-              <Text style={[type.overline, { color: WHITE_MUTED, flex: 1 }]}>Team today · {formatDayShort(new Date())}</Text>
-              <Icon name="chevron" size={18} color={WHITE_MUTED} />
-            </View>
-            <View style={s.row}>
-              <Text style={[type.hero, { color: '#ffffff' }]}>{present}</Text>
-              <Text style={[type.bodyMedium, { color: WHITE_MUTED }]}>of {team.members.length} in the office</Text>
-            </View>
-            <View style={[s.bar, { backgroundColor: WHITE_FAINT }]}>
-              <View style={{ width: `${(present / total) * 100}%`, backgroundColor: c.primary }} />
-              <View style={{ width: `${(onLeave / total) * 100}%`, backgroundColor: 'rgba(255,255,255,0.45)' }} />
-            </View>
-            <View style={s.counts}>
-              <HeroCount label="Present" value={present} />
-              <HeroCount label="Not in" value={notIn} />
-              <HeroCount label="On leave" value={onLeave} />
-            </View>
+    <ScreenFrame title="Dashboard" subtitle={greeting} back={false} onRefresh={onRefresh} refreshing={refreshing}>
+      <View style={{ gap: 16 }}>
+        <DashboardHeader
+          people={view.recruiters.slice(0, 3).map((g) => g.meta)}
+          period={period}
+          onPeriodChange={setPeriod}
+          rangeLabel={rangeLabel}
+          canSeeUsers={canSeeUsers}
+        />
+
+        {tasksQuery.isError ? (
+          <ErrorBox message={(tasksQuery.error as Error)?.message ?? 'Could not load the dashboard.'} onRetry={() => void tasksQuery.refetch()} />
+        ) : null}
+
+        <Headline
+          label={allTasksScope ? 'Tasks' : 'My tasks'}
+          value={view.tasks.length}
+          delta={view.tasksDelta}
+          badge={timeframeOn ? `${diff >= 0 ? '+' : '−'}${formatNumber(Math.abs(diff))}` : `${formatNumber(view.joined)} joined`}
+          isLoading={tasksQuery.isLoading}
+          trend={monthlySeries(allTasks, 6).map((m) => m.tasks)}
+          footnote={timeframeOn ? `vs prev. ${formatNumber(view.previousTasks.length)} · ${formatRange(previous)}` : 'Across all recorded tasks'}
+        />
+
+        {tasksQuery.isLoading ? (
+          <View style={{ gap: 12 }}>
+            <Skeleton height={96} label="Loading figures" />
+            <Skeleton height={180} />
+            <Skeleton height={220} />
+            <Skeleton height={260} />
           </View>
-        </Pressable>
-      )}
-
-      <View style={s.tiles}>
-        {canPerm(access, 'LV-REQ:approve') ? <StatTile label="Leave" value={count(leave)} caption="Waiting for you" icon="calendar" /> : null}
-        {canPerm(access, 'PY-REQ:approve') ? <StatTile label="Payslip" value={count(payslip)} caption="Requests waiting" icon="rupee" /> : null}
+        ) : (
+          <>
+            <Leader leader={leader} />
+            <KpiRow kpis={kpis} />
+            <ShareStrip items={shareItems} total={view.tasks.length} />
+            <ClientList clients={view.clients} total={view.tasks.length} selected={selectedClient?.key ?? null} onSelect={setClientKey} />
+            <SourceBars sources={view.sources} />
+            <ClientTrend name={selectedClient?.label ?? 'All clients'} tasks={clientTasks} />
+            <Announcements notices={notices} events={events.slice(0, 5)} canManage={canManageNotices} />
+            <Card style={{ padding: 10 }}>
+              <RecruiterBoard recruiters={view.recruiters} allTasks={allTasks} />
+            </Card>
+          </>
+        )}
       </View>
-
-      <View style={s.links}>
-        <QuickLink icon="check" label="Approvals" onPress={() => router.navigate('/approvals')} />
-        <QuickLink icon="users" label="Team" onPress={() => router.navigate('/team')} />
-        <QuickLink icon="clock" label="My attendance" onPress={() => router.navigate('/attendance')} />
-      </View>
-
-      <Text accessibilityRole="header" style={[type.section, { color: c.ink }]}>
-        My day
-      </Text>
-      <PunchCard />
-      <NextHoliday />
     </ScreenFrame>
   );
 }
-
-function HeroCount({ label, value }: { label: string; value: number }) {
-  return (
-    <View style={{ flex: 1 }}>
-      <Text style={[type.number, { color: '#ffffff' }]}>{value}</Text>
-      <Text style={[type.caption, { color: WHITE_MUTED }]}>{label}</Text>
-    </View>
-  );
-}
-
-function QuickLink({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [s.link, { backgroundColor: c.surface, borderColor: c.line }, pressed && { opacity: 0.7 }]}
-    >
-      <IconBubble name={icon} size={36} fg={c['accent-ink']} bg={c.accent} />
-      <Text style={[type.meta, { color: c.ink, textAlign: 'center' }]} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-const s = StyleSheet.create({
-  hero: { borderRadius: radius.xl, padding: 20, gap: 14 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  bar: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden' },
-  counts: { flexDirection: 'row', gap: 10 },
-  tiles: { flexDirection: 'row', gap: 10 },
-  links: { flexDirection: 'row', gap: 10 },
-  link: { flex: 1, alignItems: 'center', gap: 8, borderRadius: radius.lg, borderWidth: 1, paddingVertical: 14, paddingHorizontal: 8 },
-});

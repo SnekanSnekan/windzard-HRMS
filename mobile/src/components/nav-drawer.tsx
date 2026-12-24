@@ -1,20 +1,30 @@
-import { usePathname, useRouter } from 'expo-router';
+import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { fullName, initials } from '../api/types';
 import { setDrawerOpen, useDrawerOpen } from '../lib/drawer';
-import { navFor } from '../lib/nav';
+import { drawerFor } from '../lib/nav';
 import { useSession } from '../lib/session';
 import { useColors } from '../theme/theme';
-import { type } from '../theme/type';
+import { FONT } from '../theme/type';
 import { Icon } from './icon';
 import { ThemeSwitch } from './theme-switch';
-import { Avatar, IconBubble, Logo, Overline } from './ui';
+import { IconBubble, Logo, Overline } from './ui';
 
-// "More" drawer: the full menu sliding in from the left over a fading scrim (the web sidebar on a
-// phone). Adapted from the Enterprise app's components/nav-drawer.tsx (commit c0679c14): HRMS
-// groups and permissions (lib/nav.ts), the signed-in person at the top, HRMS colours and Poppins.
+// "More" drawer in the Windzard Enterprise app's style (apps/mobile/components/nav-drawer.tsx):
+// a muted panel sliding in from the left on a spring over a fading scrim, the logo and a round
+// close button on top, each group an icon bubble and a bold name over its pages on a guide line,
+// the current page on a surface pill, and the theme switch at the bottom.
+// The contents are the HRMS web sidebar's menu (lib/nav.ts drawerFor), in HRMS colours and Poppins.
+
+/** Which drawer href the current screen belongs to (detail screens count as their list). */
+function currentHref(pathname: string, tab: string | undefined): string {
+  if (pathname === '/requests') return `/requests?tab=${tab === 'payslip' ? 'payslip' : 'leave'}`;
+  if (pathname.startsWith('/leave')) return '/requests?tab=leave';
+  if (pathname.startsWith('/payslip-requests')) return '/requests?tab=payslip';
+  if (pathname.startsWith('/admin/')) return pathname.split('/').slice(0, 3).join('/');
+  return pathname.split('/').slice(0, 2).join('/') || '/';
+}
 
 export function NavDrawer({ visible, current, onClose }: { visible: boolean; current: string; onClose: () => void }) {
   const c = useColors();
@@ -22,9 +32,9 @@ export function NavDrawer({ visible, current, onClose }: { visible: boolean; cur
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const panelWidth = Math.min(width * 0.82, 340);
-  const session = useSession();
-  const groups = navFor(session?.access);
+  const groups = drawerFor(useSession()?.access);
 
+  // 0 = closed, 1 = open. The modal stays mounted until the slide-out finishes.
   const [t] = useState(() => new Animated.Value(0));
   const [mounted, setMounted] = useState(visible);
   if (visible && !mounted) setMounted(true);
@@ -59,49 +69,38 @@ export function NavDrawer({ visible, current, onClose }: { visible: boolean; cur
           ]}
         >
           <View style={s.head}>
-            <Logo height={40} />
+            <Logo height={44} />
             <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close menu" style={[s.close, { backgroundColor: c.surface }]}>
               <Icon name="x" size={18} color={c.ink} />
             </Pressable>
           </View>
-          {session ? (
-            <View style={[s.me, { backgroundColor: c.surface }]}>
-              <Avatar initials={initials(session.user)} size={40} />
-              <View style={{ flex: 1 }}>
-                <Text style={[type.item, { color: c.ink }]} numberOfLines={1}>
-                  {fullName(session.user)}
-                </Text>
-                <Text style={[type.caption, { color: c['ink-muted'] }]} numberOfLines={1}>
-                  {session.user.email}
-                </Text>
-              </View>
-            </View>
-          ) : null}
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 18, paddingBottom: 16 }}>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 18, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
             {groups.map((g) => (
               <View key={g.id} style={{ gap: 6 }}>
                 <View style={s.groupHead}>
                   <IconBubble name={g.icon} size={32} fg={c['accent-ink']} bg={c.surface} />
-                  <Text accessibilityRole="header" style={[type.item, { color: c.ink }]}>
-                    {g.name}
+                  <Text accessibilityRole="header" style={[s.groupName, { color: c.ink }]}>
+                    {g.label}
                   </Text>
                 </View>
                 <View style={[s.items, { borderLeftColor: c.line }]}>
-                  {g.items.map((item) => {
-                    const on = current === item.href || current.startsWith(`${item.href}/`);
+                  {g.links.map((item) => {
+                    const on = current === item.href;
                     return (
                       <Pressable
-                        key={item.href}
+                        key={`${item.label}${item.href}`}
                         onPress={() => {
                           onClose();
-                          if (current !== item.href) router.navigate(item.href);
+                          if (!on) router.navigate(item.href as never);
                         }}
                         accessibilityRole="link"
                         accessibilityState={{ selected: on }}
                         style={[s.item, on && { backgroundColor: c.surface }]}
                       >
                         <Icon name={item.icon} size={18} color={on ? c['accent-ink'] : c['ink-muted']} />
-                        <Text style={[on ? type.item : type.body, { color: on ? c['accent-ink'] : c.ink, fontSize: 14 }]}>{item.label}</Text>
+                        <Text style={[s.itemText, { color: on ? c['accent-ink'] : c.ink, fontFamily: on ? FONT.bold : FONT.regular }]}>
+                          {item.label}
+                        </Text>
                       </Pressable>
                     );
                   })}
@@ -119,11 +118,12 @@ export function NavDrawer({ visible, current, onClose }: { visible: boolean; cur
   );
 }
 
-/** Mounted once in the root layout; header "More" buttons open it (lib/drawer.ts). */
+/** The drawer mounted once in the root layout; header "More" buttons open it (lib/drawer.ts). */
 export function AppDrawer() {
   const open = useDrawerOpen();
   const pathname = usePathname();
-  return <NavDrawer visible={open} current={pathname} onClose={() => setDrawerOpen(false)} />;
+  const { tab } = useGlobalSearchParams<{ tab?: string }>();
+  return <NavDrawer visible={open} current={currentHref(pathname, typeof tab === 'string' ? tab : undefined)} onClose={() => setDrawerOpen(false)} />;
 }
 
 const s = StyleSheet.create({
@@ -140,9 +140,10 @@ const s = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   footer: { gap: 8, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  me: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16 },
   close: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  groupName: { fontSize: 15, lineHeight: 21, fontFamily: FONT.bold },
   items: { marginLeft: 15, paddingLeft: 12, borderLeftWidth: 1, gap: 2 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 10, borderRadius: 12 },
+  itemText: { fontSize: 14, lineHeight: 20 },
 });

@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { fullName, initials, refName } from '../src/api/types';
 import { Icon } from '../src/components/icon';
@@ -16,6 +17,7 @@ import { Button, Card, useConfirm } from '../src/ui/components';
 export default function ProfileScreen() {
   const c = useColors();
   const confirm = useConfirm();
+  const router = useRouter();
   const user = useUser();
   if (!user) return null;
   const role = [refName(user.designation), refName(user.department)].filter(Boolean).join(' · ');
@@ -26,12 +28,7 @@ export default function ProfileScreen() {
   }
 
   function changePassword() {
-    void confirm({
-      title: 'Change password',
-      body: 'For now, change your password from Profile on the Windzard HRMS website. The new password works here straight away.',
-      variant: 'info',
-      confirmLabel: 'OK',
-    });
+    router.push('/settings');
   }
 
   return (

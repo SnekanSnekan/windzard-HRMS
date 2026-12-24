@@ -74,3 +74,17 @@ export function letterSalary(l: EmployeeLetter): number {
 }
 
 export const letterKeys = { mine: ['employee-letters', 'mine'] as const, one: (id: string) => ['employee-letters', id] as const };
+
+/* ---------- HR writes (web employee-letter-editor-page.tsx; LT-ISS create / edit / delete) ---------- */
+
+export async function createLetter(body: Record<string, unknown>): Promise<string | undefined> {
+  return (await api.post<unknown>('/api/employee-letters', body)).message;
+}
+
+export async function updateLetter(id: string, body: Record<string, unknown>): Promise<string | undefined> {
+  return (await api.put<unknown>('/api/employee-letters', { ...body, _id: id })).message;
+}
+
+export async function deleteLetter(id: string): Promise<string | undefined> {
+  return (await api.delete<unknown>(`/api/employee-letters/${encodeURIComponent(id)}`)).message;
+}
