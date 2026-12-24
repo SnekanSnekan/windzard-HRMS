@@ -36,7 +36,7 @@ const joinedDate = (value?: string) => toDateInput(value) || "-";
 
 const columns: TableColumn<UserDoc>[] = [
   { id: "userCode", header: "User Code", value: (row) => row.userCode, sortable: true },
-  { id: "user", header: "User", value: (row) => `${row.firstName} ${row.lastName}`, sortable: true },
+  { id: "user", header: "User", value: (row) => [row.firstName, row.lastName].filter(Boolean).join(" "), sortable: true },
   { id: "mobileNumber", header: "Phone", value: (row) => row.mobileNumber },
   { id: "email", header: "Email", value: (row) => row.email || "-" },
   { id: "department", header: "Department", value: (row) => refName(row.department) || "-" },
