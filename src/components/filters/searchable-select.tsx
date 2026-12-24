@@ -135,7 +135,7 @@ export function SearchableSelect({
           aria-controls={open ? listId : undefined}
           aria-label={ariaLabel}
           className={cn(
-            "flex min-h-10 w-full items-center justify-between gap-2 rounded-xl bg-surface px-3 text-left text-[13px] ring-1 ring-line transition-shadow outline-none focus-visible:ring-2 focus-visible:ring-brand-100 disabled:cursor-not-allowed disabled:opacity-50 data-popup-open:ring-2 data-popup-open:ring-brand-100",
+            "flex min-h-10 w-full items-center justify-between gap-2 rounded-xl bg-surface px-3 text-left text-[13px] ring-1 ring-input transition-shadow outline-none focus-visible:ring-2 focus-visible:ring-brand-100 disabled:cursor-not-allowed disabled:opacity-50 data-popup-open:ring-2 data-popup-open:ring-brand-100",
             clearable && value && "pr-14"
           )}
         >

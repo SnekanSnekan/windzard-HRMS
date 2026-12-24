@@ -10,6 +10,7 @@ import { Confirm } from "@/ui/confirm";
 import { DataTable } from "@/ui/data-table";
 import { SearchableSelect } from "@/components/filters/searchable-select";
 import { FieldShell } from "@/ui/form-controls";
+import { FilterDrawer } from "@/ui/filter-drawer";
 import { useCan } from "@/features/rbac/use-permissions";
 import { legacyDeleteConfirm } from "@/features/resources/types";
 import { fetchAllPages, useResourceList, useResourcePage } from "@/features/resources/use-resource";
@@ -35,21 +36,9 @@ const statusChoices = [
 
 const unique = (values: (string | undefined)[]) => [...new Set(values.filter((value): value is string => Boolean(value)))];
 
-/**
- * attendance/page.js: every attendance record with the Month / Email / User Code
- * search boxes (now native suggestion lists), the Status filter, Reset, and
- * edit / delete per row. Filters live in the URL.
- */
-export function AllAttendance() {
-  // GET /api/users feeds the email and user-code suggestions, as on the legacy page
-  const { data: users = [] } = useResourceList<AttendanceUser & { _id: string }>("/api/users");
-  const dateFilter = useDateRangeFilter();
-  const remove = useAttendanceDelete();
-  const canEdit = useCan("AT-ATT", "edit");
-  const canDelete = useCan("AT-ATT", "delete");
-  const [editing, setEditing] = useState<{ open: boolean; record: Attendance | null }>({ open: false, record: null });
-
-  const [filters, setFilters] = useQueryStates({
+/** The All Attendance filters, in the URL: shared by the list and its Filters drawer. */
+function useAllAttendanceFilters() {
+  return useQueryStates({
     month: parseAsString.withDefault(""),
     email: parseAsString.withDefault(""),
     code: parseAsString.withDefault(""),
@@ -60,6 +49,72 @@ export function AllAttendance() {
     sort: parseAsString,
     size: parseAsInteger,
   });
+}
+
+/**
+ * The "Filters" button beside the Attendance title and its drawer: Month,
+ * Email, User Code, Status and the date range. They apply as they change.
+ */
+function AllAttendanceFilters() {
+  const { data: users = [] } = useResourceList<AttendanceUser & { _id: string }>("/api/users");
+  const dateFilter = useDateRangeFilter();
+  const [filters, setFilters] = useAllAttendanceFilters();
+
+  const asOptions = (values: string[]) => values.map((value) => ({ value, label: value }));
+  /*
+   * The last two years of months. The legacy list was built from whatever rows
+   * happened to be loaded, which no longer makes sense now that one page is
+   * loaded at a time; the box still accepts free text either way.
+   */
+  const monthOptions = asOptions(
+    Array.from({ length: 24 }, (_, index) => formatMonthYear(new Date(new Date().getFullYear(), new Date().getMonth() - index, 1).toISOString()))
+  );
+  const emailOptions = asOptions(unique(users.map((user) => user.email)));
+  const codeOptions = asOptions(unique(users.map((user) => user.userCode)));
+
+  // a filter change always goes back to page 1
+  const set = (key: "month" | "email" | "code" | "status") => (value: string) =>
+    void setFilters({ [key]: value || null, page: null });
+
+  const active = [filters.month, filters.email, filters.code, filters.status].filter(Boolean).length + (dateFilter.active ? 1 : 0);
+  const reset = () => {
+    void setFilters({ month: null, email: null, code: null, status: null, page: null });
+    dateFilter.clear();
+  };
+
+  return (
+    <FilterDrawer active={active} onReset={reset}>
+      <FieldShell id="filter-month" label="Search by Month: ">
+        <SearchableSelect id="filter-month" options={monthOptions} value={filters.month} onValueChange={set("month")} placeholder="Ente your Month here" searchPlaceholder="Ente your Month here" allowCustomValue clearable />
+      </FieldShell>
+      <FieldShell id="filter-status" label="Status">
+        <SearchableSelect id="filter-status" options={statusChoices} value={filters.status} onValueChange={set("status")} placeholder="Status" searchPlaceholder="Search status" allLabel="ALL" />
+      </FieldShell>
+      <FieldShell id="filter-email" label="Search by Email: ">
+        <SearchableSelect id="filter-email" options={emailOptions} value={filters.email} onValueChange={set("email")} placeholder="Enter email to filter" searchPlaceholder="Enter email to filter" allowCustomValue clearable />
+      </FieldShell>
+      <FieldShell id="filter-code" label="Search by User Code: ">
+        <SearchableSelect id="filter-code" options={codeOptions} value={filters.code} onValueChange={set("code")} placeholder="Enter your User Code here" searchPlaceholder="Enter your User Code here" allowCustomValue clearable />
+      </FieldShell>
+      <DateRangeFilterControls filter={dateFilter} className="sm:col-span-2" />
+    </FilterDrawer>
+  );
+}
+
+/**
+ * attendance/page.js: every attendance record with the Month / Email / User Code
+ * search boxes (now native suggestion lists), the Status filter, Reset, and
+ * edit / delete per row. Filters live in the URL.
+ */
+export function AllAttendance() {
+  const dateFilter = useDateRangeFilter();
+  const remove = useAttendanceDelete();
+  const canEdit = useCan("AT-ATT", "edit");
+  const canDelete = useCan("AT-ATT", "delete");
+  const [editing, setEditing] = useState<{ open: boolean; record: Attendance | null }>({ open: false, record: null });
+
+  // the filters themselves are in the Filters drawer beside the title (AllAttendanceFilters)
+  const [filters] = useAllAttendanceFilters();
 
   /*
    * Month / Email / User Code / Status and the date range are all applied by
@@ -88,50 +143,16 @@ export function AllAttendance() {
   // (populate → null) are dropped, as the legacy screen did.
   const rows = useMemo(() => data.filter((row) => row.user), [data]);
 
-  const asOptions = (values: string[]) => values.map((value) => ({ value, label: value }));
-  /*
-   * The last two years of months. The legacy list was built from whatever rows
-   * happened to be loaded, which no longer makes sense now that one page is
-   * loaded at a time; the box still accepts free text either way.
-   */
-  const monthOptions = asOptions(
-    Array.from({ length: 24 }, (_, index) => formatMonthYear(new Date(new Date().getFullYear(), new Date().getMonth() - index, 1).toISOString()))
-  );
-  const emailOptions = asOptions(unique(users.map((user) => user.email)));
-  const codeOptions = asOptions(unique(users.map((user) => user.userCode)));
-
-  // a filter change always goes back to page 1
-  const set = (key: "month" | "email" | "code" | "status") => (value: string) =>
-    void setFilters({ [key]: value || null, page: null });
-
-  // Reset clears Month, Email and User Code; the Status filter stays, as today
-  const reset = () => void setFilters({ month: null, email: null, code: null, page: null });
-
   return (
     <>
-      <div className="grid grid-cols-1 gap-3 rounded-2xl bg-canvas p-3 ring-1 ring-line sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
-        <FieldShell id="filter-month" label="Search by Month: ">
-          <SearchableSelect id="filter-month" options={monthOptions} value={filters.month} onValueChange={set("month")} placeholder="Ente your Month here" searchPlaceholder="Ente your Month here" allowCustomValue clearable />
-        </FieldShell>
-        <FieldShell id="filter-email" label="Search by Email: ">
-          <SearchableSelect id="filter-email" options={emailOptions} value={filters.email} onValueChange={set("email")} placeholder="Enter email to filter" searchPlaceholder="Enter email to filter" allowCustomValue clearable />
-        </FieldShell>
-        <FieldShell id="filter-code" label="Search by User Code: ">
-          <SearchableSelect id="filter-code" options={codeOptions} value={filters.code} onValueChange={set("code")} placeholder="Enter your User Code here" searchPlaceholder="Enter your User Code here" allowCustomValue clearable />
-        </FieldShell>
-        <FieldShell id="filter-status" label="Status">
-          <SearchableSelect id="filter-status" options={statusChoices} value={filters.status} onValueChange={set("status")} placeholder="Status" searchPlaceholder="Search status" allLabel="ALL" />
-        </FieldShell>
-        <Button onClick={reset}>Reset</Button>
-        <DateRangeFilterControls filter={dateFilter} className="sm:col-span-2 lg:col-span-5" />
-      </div>
-
       <DataTable
         rows={rows}
         columns={allAttendanceColumns}
         rowKey={(row) => row._id}
         isLoading={isLoading}
         server={{ total }}
+        // the Filters button sits right of the search box
+        toolbar={<AllAttendanceFilters />}
         /*
          * Server-paged, so the table only has the page on screen. `fetchAll`
          * re-walks the SAME endpoint, which already carries the month, email,

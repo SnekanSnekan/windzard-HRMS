@@ -28,10 +28,26 @@ export const USER_SEARCH_FIELDS = ["userCode", "firstName", "lastName", "email",
 
 export const USER_STATUSES = ["active", "inactive"] as const;
 
+/* an empty string passes too: "not set" */
+const OBJECT_ID = /^(|[a-f0-9]{24})$/i;
+const DAY = /^(|\d{4}-\d{2}-\d{2})$/;
+
 export const userListQuerySchema = listQuerySchema.extend({
   /** department _id */
   dept: z.string().trim().max(64).catch("").default(""),
   status: z.union([z.enum(USER_STATUSES), z.literal("")]).catch("").default(""),
+  /* the Users page's Filters drawer; a malformed value is ignored, not an error */
+  /** designation, work location and role _ids */
+  designation: z.string().trim().regex(OBJECT_ID).catch("").default(""),
+  location: z.string().trim().regex(OBJECT_ID).catch("").default(""),
+  role: z.string().trim().regex(OBJECT_ID).catch("").default(""),
+  /** the stored choice values of the user form's selects */
+  jobType: z.string().trim().max(64).catch("").default(""),
+  shift: z.string().trim().max(64).catch("").default(""),
+  workingFor: z.string().trim().max(64).catch("").default(""),
+  /** Joined Date between these days (yyyy-MM-dd, both inclusive) */
+  joinedFrom: z.string().trim().regex(DAY).catch("").default(""),
+  joinedTo: z.string().trim().regex(DAY).catch("").default(""),
 });
 
 export type UserListQuery = z.infer<typeof userListQuerySchema>;

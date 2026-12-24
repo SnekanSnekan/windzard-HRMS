@@ -23,7 +23,7 @@ import { cn } from "@/lib/cn";
 
 // same chrome as the other form controls (the legacy CSS forces native inputs, so it is drawn on a wrapper)
 const chrome =
-  "flex min-h-10 w-full items-center gap-2 rounded-xl bg-surface px-3 text-[13px] ring-1 ring-line transition-shadow focus-within:ring-2 focus-within:ring-brand-100 has-[[aria-invalid=true]]:ring-brand";
+  "flex min-h-10 w-full items-center gap-2 rounded-xl bg-surface px-3 text-[13px] ring-1 ring-input transition-shadow focus-within:ring-2 focus-within:ring-brand-100 has-[[aria-invalid=true]]:ring-brand";
 
 const RED_BUTTON = "bg-[#ef4444] text-white hover:bg-[#dc2626]";
 

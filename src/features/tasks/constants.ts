@@ -119,23 +119,25 @@ export const statusShows = {
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
 
-/** CTC band select; the legacy copies differ only in the "Nil" and "30+" labels */
-export const ctcChoices = (nilLabel: string, plusLabel: string): SelectOption[] => [
-  { value: "Nil", label: nilLabel },
+/*
+ * The form dropdowns have no "Nil" entry: an empty box already saves nothing.
+ * (A task stored with "Nil" still opens; the box just shows its placeholder.)
+ */
+
+/** CTC band select; the legacy copies differ only in the "30+" label */
+export const ctcChoices = (plusLabel: string): SelectOption[] => [
   { value: "fresher", label: "Fresher" },
   ...range(1, 30).map((n) => ({ value: String(n), label: n === 1 ? "1 Lakh" : `${n} Lakhs` })),
   { value: "thirtyLakhsPlus", label: plusLabel },
 ];
 
 export const TOTAL_YEARS: SelectOption[] = [
-  { value: "Nil", label: "Nil" },
   { value: "fresher", label: "Fresher" },
   ...range(1, 20).map((n) => ({ value: String(n), label: n === 1 ? "1 Year" : `${n} Years` })),
   { value: "twentyAbove", label: "20 Years Plus" },
 ];
 
 const BASE_SOURCES: SelectOption[] = [
-  { value: "nil", label: "Nil" },
   { value: "hirect", label: "Hirect" },
   { value: "quiker", label: "Quiker" },
   { value: "expertai", label: "Expertai" },
@@ -167,7 +169,6 @@ export const CREATE_SOURCES: SelectOption[] = [
 ];
 
 export const WORKING_STATUS: SelectOption[] = [
-  { value: "Nil", label: "Nil" },
   { value: "fresher", label: "Fresher" },
   { value: "working", label: "Working" },
   { value: "noticePeriod", label: "Notice Period" },

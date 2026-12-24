@@ -13,6 +13,7 @@ import { useSession } from "@/features/resources/use-session";
 import { ReviewList, useStepper, type StepDef } from "@/ui/stepper";
 import { FormGrid, FormSection, StepperForm } from "@/ui/stepper-form";
 import { FieldShell, FileField, Select, TextArea, TextInput, type SelectOption } from "@/ui/form-controls";
+import { isRealValue, QuickAddSelect, TextAddSelect } from "@/features/master-data/quick-add";
 import { useTaskMutation } from "../api";
 import {
   ADMIN_STATUSES,
@@ -62,6 +63,11 @@ type Spec = {
   options?: SelectOption[];
   placeholder?: string;
   rows?: number;
+  /**
+   * select only: an "Add …" button under the options. A master-data key creates
+   * the entry there (quick-add.tsx); "text" types a value for this task alone.
+   */
+  add?: "experiences" | "status" | "clients" | "text";
   /** no past dates (follow-ups, interview) and ordering between them */
   dateRule?: DateRule;
 };
@@ -69,8 +75,8 @@ type Spec = {
 const spans: Record<Span, string> = { 3: "sm:col-span-3", 4: "sm:col-span-4", 6: "sm:col-span-6", 12: "sm:col-span-12" };
 
 const DATE_FIELDS = ["dob", "statusFollowUpDate", "statusecondFollowUpDate", "statusLastFollowUpDate", "statusInterviewDate"];
-const PHONE_FIELDS = ["candidatePhone", "candidateAlternatePhone"];
-const NIL: SelectOption = { value: "Nil", label: "Nil" };
+// typed boxes holding the stored default "Nil" open empty, so "Nil" is never shown as a value
+const PHONE_FIELDS = ["candidatePhone", "candidateAlternatePhone", "candidateEmail"];
 
 const idOf = (value: unknown) =>
   value && typeof value === "object" && "_id" in value ? String((value as Doc)._id) : typeof value === "string" ? value : "";
@@ -124,15 +130,16 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
       list.map((doc) => ({ value: String(doc[value] ?? ""), label: String(doc[label] ?? "") }));
     const statusList = (allTasks ? ADMIN_STATUSES : EMPLOYEE_STATUSES).map((status) => ({ value: status, label: status }));
     return {
-      experiences: [NIL, ...docs(experiences, "_id", "name")],
-      cityNames: [NIL, ...docs(cities, "name", "name")],
-      cityIds: [NIL, ...docs(cities, "_id", "name")],
+      // no "Nil" entries in these lists: leaving a box empty already saves nothing
+      experiences: docs(experiences, "_id", "name"),
+      cityNames: [...docs(cities, "name", "name")],
+      cityIds: [...docs(cities, "_id", "name")],
       stateIds: docs(states, "_id", "name"),
-      clients: [NIL, ...docs(clients, "_id", "clientName")],
+      clients: [...docs(clients, "_id", "clientName")],
       clientsNoNil: docs(clients, "_id", "clientName"),
-      users: [NIL, ...docs(users, "_id", "email")],
+      users: [...docs(users, "_id", "email")],
       // edit adds the /api/status names after the fixed list; create had the fixed list only
-      statuses: uniqueOptions([NIL, ...statusList, ...(edit ? docs(apiStatuses, "name", "name") : [])]),
+      statuses: uniqueOptions([...statusList, ...(edit ? docs(apiStatuses, "name", "name") : [])]),
     };
   }, [experiences, cities, states, clients, users, apiStatuses, allTasks, edit]);
 
@@ -175,6 +182,7 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
       span: 3,
       options: options.experiences,
       placeholder: "Select Your Experience",
+      add: "experiences",
     },
     candidateLocation: { name: "candidateLocation", label: "Candidate Location", kind: "select", span: 3, options: options.cityNames, placeholder: "Select a City" },
     totalYearsOfExp: {
@@ -185,11 +193,11 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
       options: TOTAL_YEARS,
       placeholder: "Select a Source",
     },
-    sourcedFrom: { name: "sourcedFrom", label: "Sourced From", kind: "select", span: 3, options: edit ? EDIT_SOURCES : CREATE_SOURCES, placeholder: "Select a Source" },
+    sourcedFrom: { name: "sourcedFrom", label: "Sourced From", kind: "select", span: 3, options: edit ? EDIT_SOURCES : CREATE_SOURCES, placeholder: "Select a Source", add: "text" },
     sourcedFromOthers: { name: "sourcedFromOthers", label: "Other Sources", kind: "text", span: 3, required: edit },
-    currentCtc: { ...ctc, name: "currentCtc", label: "Current CTC", options: ctcChoices("Nil", "30 Lakhs Plus") },
-    expectedCtc: { ...ctc, name: "expectedCtc", label: "Expected CTC", options: ctcChoices("Nil", "30 Lakhs PLUS") },
-    workingStatus: { name: "workingStatus", label: "Working Status", kind: "select", span: 4, options: WORKING_STATUS, placeholder: "" },
+    currentCtc: { ...ctc, name: "currentCtc", label: "Current CTC", options: ctcChoices("30 Lakhs Plus") },
+    expectedCtc: { ...ctc, name: "expectedCtc", label: "Expected CTC", options: ctcChoices("30 Lakhs PLUS") },
+    workingStatus: { name: "workingStatus", label: "Working Status", kind: "select", span: 4, options: WORKING_STATUS, placeholder: "", add: "text" },
     CurrentOrganisation: {
       name: "CurrentOrganisation",
       label: edit ? "Current Organisation / Last Organisation" : "Current Organisation",
@@ -197,15 +205,15 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
       span: 4,
       required: edit,
     },
-    client: { name: "client", label: "Select Client", kind: "select", span: 4, options: options.clients, placeholder: "Select a client name" },
+    client: { name: "client", label: "Select Client", kind: "select", span: 4, options: options.clients, placeholder: "Select a client name", add: "clients" },
     assignedTo: { name: "assignedTo", label: "Assigned To", kind: "select", span: 4, options: options.users, placeholder: "Select a Assigned To" },
-    taskStatus: { name: "taskStatus", label: allTasks ? "Admin Status " : "Status", kind: "select", span: 12, options: options.statuses, placeholder: "Select a Task Status" },
+    taskStatus: { name: "taskStatus", label: allTasks ? "Admin Status " : "Status", kind: "select", span: 12, options: options.statuses, placeholder: "Select a Task Status", add: "status" },
     // status sub-forms
     statusFollowUpDate: { name: "statusFollowUpDate", label: "Followup Date", kind: "date", span: 4, required: true, dateRule: { notPast: true } },
     statusecondFollowUpDate: { name: "statusecondFollowUpDate", label: "2nd Followup Date", kind: "date", span: 4, dateRule: { notPast: true, after: "statusFollowUpDate", afterLabel: "the first follow-up" } },
     statusLastFollowUpDate: { name: "statusLastFollowUpDate", label: "Final Followup Date", kind: "date", span: 4, dateRule: { notPast: true, after: "statusecondFollowUpDate", afterLabel: "the 2nd follow-up" } },
-    highCurrentCtc: { ...ctc, name: "currentCtc", label: "CURRENT CTC", span: 3, options: ctcChoices("Select One", "30 Lakhs PLUS") },
-    highExpectedCtc: { ...ctc, name: "expectedCtc", label: "Expected CTC ", span: 3, options: ctcChoices("Select One", "30 Lakhs Plus") },
+    highCurrentCtc: { ...ctc, name: "currentCtc", label: "CURRENT CTC", span: 3, placeholder: "Select One", options: ctcChoices("30 Lakhs PLUS") },
+    highExpectedCtc: { ...ctc, name: "expectedCtc", label: "Expected CTC ", span: 3, placeholder: "Select One", options: ctcChoices("30 Lakhs Plus") },
     statusCity: { name: "statusCity", label: "Select City ", kind: "select", span: 3, options: options.cityIds, placeholder: "Select a City" },
     statusState: { name: "statusState", label: "Select State ", kind: "select", span: 3, options: options.stateIds, placeholder: "Select a State" },
     statusExceededAge: { name: "statusExceededAge", label: "Enter Age ", kind: "integer", span: 4, required: true },
@@ -214,9 +222,9 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
     statusInterviewBranch: { name: "statusInterviewBranch", label: "Interview Branch", kind: "text", span: 4, ...sub },
     statusCompanyFor: { name: "statusCompanyFor", label: "Company", kind: "text", span: 4, ...sub },
     statusCibilScore: { name: "statusCibilScore", label: "Cibil Score", kind: "integer", span: 4, ...sub },
-    statusCurrentCtc: { ...ctc, name: "statusCurrentCtc", label: "Current CTC", options: ctcChoices("Nil", "30 Lakhs Plus") },
+    statusCurrentCtc: { ...ctc, name: "statusCurrentCtc", label: "Current CTC", options: ctcChoices("30 Lakhs Plus") },
     differentCompany: { name: "scheduledForDiffCompany", label: "Select Company", kind: "select", span: 4, options: options.clientsNoNil, placeholder: "Select a Company Name" },
-    statusExpectedCtc: { ...ctc, name: "statusExpectedCtc", label: "Expected CTC", options: ctcChoices("Nil", "30 Lakhs Plus") },
+    statusExpectedCtc: { ...ctc, name: "statusExpectedCtc", label: "Expected CTC", options: ctcChoices("30 Lakhs Plus") },
     statusJoinedOrganisation: { name: "statusJoinedOrganisation", label: "Employee Code", kind: "code", span: 4, ...sub },
     joinedClient: { name: "scheduledForDiffCompany", label: "Select Client", kind: "select", span: 3, options: options.clients, placeholder: "Select a Company" },
     remarks: { name: "remarks", label: "Remarks", kind: "notes", span: 12, rows: 3, placeholder: "Input your Description Here" },
@@ -371,7 +379,24 @@ export function TaskForm({ mode, task, onClose }: TaskFormProps) {
     const liveDate = DATE_FIELDS.includes(spec.name) ? dateError(spec.dateRule, value, values, initial[spec.name] ?? "") : undefined;
     let input: ReactNode;
     if (spec.kind === "select") {
-      input = <Select id={id} value={value} onValueChange={set(spec.name)} options={spec.options ?? []} placeholder={spec.placeholder} />;
+      const selectProps = { id, value, onValueChange: set(spec.name), options: spec.options ?? [], placeholder: spec.placeholder };
+      if (spec.add === "text") {
+        input = <TextAddSelect {...selectProps} label={spec.label.replace(/[:\s]+$/, "").trim()} />;
+      } else if (spec.add) {
+        // a just-added status is not in the create form's fixed list yet: keep it visible
+        const known = selectProps.options.some((option) => option.value === value);
+        input = (
+          <QuickAddSelect
+            {...selectProps}
+            options={isRealValue(value) && !known ? [...selectProps.options, { value, label: value }] : selectProps.options}
+            kind={spec.add}
+            // task statuses are stored by name, the others by id
+            pickValue={spec.add === "status" ? (doc) => String(doc.name ?? "") : undefined}
+          />
+        );
+      } else {
+        input = <Select {...selectProps} />;
+      }
     } else if (spec.kind === "notes") {
       input = <TextArea id={id} value={value} onValueChange={set(spec.name)} rows={spec.rows} placeholder={spec.placeholder} />;
     } else if (spec.kind === "email") {

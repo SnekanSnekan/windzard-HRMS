@@ -45,21 +45,21 @@ const genderChoices: SelectOption[] = [
 ];
 
 
-const jobTypeChoices: SelectOption[] = [
+export const jobTypeChoices: SelectOption[] = [
   { value: "fullTime", label: " FULL TIME" },
   { value: "partTime", label: " PART TIME" },
   { value: "internship", label: " INTERNSHIP" },
   { value: "workFromHome", label: " WORK FROM HOME" },
 ];
 
-const shiftChoices: SelectOption[] = [
+export const shiftChoices: SelectOption[] = [
   { value: "Day Shift", label: " DAY SHIFT" },
   { value: "Mid Shift", label: " MID SHIFT" },
   { value: "Night Shift", label: " NIGHT SHIFT" },
   { value: "Weekend Shift", label: " WEEKEND SHIFT" },
 ];
 
-const workingForChoices: SelectOption[] = [
+export const workingForChoices: SelectOption[] = [
   { value: "windzardTech", label: " WINDZARD TECHNOLOGIES PRIVATE LIMITED" },
   { value: "windzardEcommerce", label: " WINDZARD ECOMMERCE PRIVATE LIMITED" },
   { value: "ternateSouls", label: " TERNATE SOULS" },
@@ -123,6 +123,7 @@ export const sections: Section[] = [
       { name: "userCode", label: "User Code", kind: "code", required: true, span: 3 },
       {
         name: "workLocation",
+        quickAdd: "cities",
         label: "Work Location",
         kind: "select",
         placeholder: "Select a Location",
@@ -134,6 +135,7 @@ export const sections: Section[] = [
       // No "User Type" select: roles replace it (RBAC; Users & access on the record). The API ignores userType on writes.
       {
         name: "department",
+        quickAdd: "departments",
         label: "Department",
         kind: "select",
         placeholder: "Select a Department",
@@ -143,6 +145,7 @@ export const sections: Section[] = [
       },
       {
         name: "designation",
+        quickAdd: "designations",
         label: "Designation",
         kind: "select",
         placeholder: "Select a Designation",

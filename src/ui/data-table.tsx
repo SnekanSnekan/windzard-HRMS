@@ -292,7 +292,7 @@ export function DataTable<T>({
     <div className="flex flex-col gap-3">
       {/* a filter with its label on top is taller than the search box: line up the controls, not the centres */}
       <div className="flex flex-wrap items-center gap-2 has-[[data-labelled-filter]]:items-end">
-        <label className="flex h-10 w-full items-center gap-2 rounded-full bg-surface pl-4 pr-3 ring-1 ring-line focus-within:ring-2 focus-within:ring-brand-100 sm:w-72">
+        <label className="flex h-10 w-full items-center gap-2 rounded-full bg-surface pl-4 pr-3 ring-1 ring-subtle focus-within:ring-2 focus-within:ring-brand sm:w-72">
           <Search size={15} className="shrink-0 text-muted" />
           <span className="sr-only">Search</span>
           <input
@@ -303,16 +303,17 @@ export function DataTable<T>({
             className="min-w-0 flex-1 border-0 bg-transparent text-[13px] outline-none placeholder:text-subtle"
           />
         </label>
+        {toolbar}
+        <p className="ml-auto text-xs text-muted">
+          {isLoading ? "Loading…" : `${filteredCount} record${filteredCount === 1 ? "" : "s"}`}
+        </p>
+        {/* last on the row, at the right edge */}
         {canExport && (
           <Button onClick={runExport} loading={exporting} disabled={isLoading}>
             {!exporting && <Download size={15} />}
             {exporting ? "Exporting…" : "Export as CSV"}
           </Button>
         )}
-        {toolbar}
-        <p className="ml-auto text-xs text-muted">
-          {isLoading ? "Loading…" : `${filteredCount} record${filteredCount === 1 ? "" : "s"}`}
-        </p>
       </div>
 
       {/* The table scrolls inside this box so the column headers can stay put:

@@ -1,7 +1,7 @@
 import Department from "@/models/Department";
 import Job from "@/models/Job";
 import JobApplication from "@/models/JobApplication";
-import { jobSchema } from "@/features/jobs/schemas";
+import { EMPLOYMENT_TYPES, JOB_STATUSES, jobSchema } from "@/features/jobs/schemas";
 import type { ResourceRouteConfig } from "./resource-route";
 
 /*
@@ -27,9 +27,16 @@ export const jobsResource: ResourceRouteConfig = {
   searchFields: ["role", "location", "experience"],
   sortFields: { role: "role", status: "status", createdAt: "createdAt", deadline: "deadline" },
   defaultSort: { createdAt: -1 },
+  /* the Job Postings filters: status, department and type; an unknown value is ignored */
   filters: (searchParams) => {
     const status = searchParams.get("status");
-    return status ? { status } : {};
+    const department = searchParams.get("department");
+    const type = searchParams.get("type");
+    return {
+      ...(status && (JOB_STATUSES as readonly string[]).includes(status) ? { status } : {}),
+      ...(department && /^[0-9a-fA-F]{24}$/.test(department) ? { department } : {}),
+      ...(type && (EMPLOYMENT_TYPES as readonly string[]).includes(type) ? { employmentType: type } : {}),
+    };
   },
   messages: {
     list: "Jobs fetched successfully",

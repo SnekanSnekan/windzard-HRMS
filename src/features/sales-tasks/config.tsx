@@ -11,6 +11,7 @@ import { defaultFormValues } from "@/features/resources/resource-page";
 import type { FieldConfig, FormValues, ResourceConfig } from "@/features/resources/types";
 import { useResourceList, type Doc } from "@/features/resources/use-resource";
 import { FileLinks } from "@/ui/form-controls";
+import { SalesStatusSelect } from "./status-select";
 
 const statusEndpoint = "/api/sales-tasks/status";
 
@@ -53,12 +54,14 @@ const fields: FieldConfig[] = [
     span: 6,
     required: true,
     requiredMessage: "Client is required",
+    quickAdd: "clients",
     options: { endpoint: "/api/clients", value: (doc) => doc._id, label: (doc) => String(doc.clientName ?? "") },
   },
   {
     name: "salesStatus",
     label: "Status",
     kind: "select",
+    quickAdd: "salesStatus",
     placeholder: "Select a Status",
     span: 6,
     options: { endpoint: statusEndpoint, value: (doc) => doc._id, label: (doc) => String(doc.name ?? "") },
@@ -122,7 +125,10 @@ export const salesTasksConfig: ResourceConfig<SalesTask> = {
       id: "status",
       header: "Status",
       value: (row) => field(row.salesStatus, "name"),
-      cell: (row) => <StatusName value={row.salesStatus} />,
+      // changed right here by whoever may edit the task; others see the name
+      cell: (row) => (
+        <SalesStatusSelect id={row._id} status={row.salesStatus} assignedTo={row.assignedTo} fallback={<StatusName value={row.salesStatus} />} />
+      ),
       sortable: true,
     },
     {

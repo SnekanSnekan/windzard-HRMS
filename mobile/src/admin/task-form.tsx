@@ -19,20 +19,18 @@ import { FormHeading, SelectField, refId, useListOptions, useUserOptions, type O
 
 const NBSP = '\u00a0';
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
-const ctcChoices = (nilLabel: string, plusLabel: string): Option[] => [
-  { value: 'Nil', label: nilLabel },
+// no "Nil" entries in the form's lists: leaving a box empty already saves nothing
+const ctcChoices = (plusLabel: string): Option[] => [
   { value: 'fresher', label: 'Fresher' },
   ...range(1, 30).map((n) => ({ value: String(n), label: n === 1 ? '1 Lakh' : `${n} Lakhs` })),
   { value: 'thirtyLakhsPlus', label: plusLabel },
 ];
 const TOTAL_YEARS: Option[] = [
-  { value: 'Nil', label: 'Nil' },
   { value: 'fresher', label: 'Fresher' },
   ...range(1, 20).map((n) => ({ value: String(n), label: n === 1 ? '1 Year' : `${n} Years` })),
   { value: 'twentyAbove', label: '20 Years Plus' },
 ];
 const EDIT_SOURCES: Option[] = [
-  { value: 'nil', label: 'Nil' },
   { value: 'hirect', label: 'Hirect' },
   { value: 'quiker', label: 'Quiker' },
   { value: 'expertai', label: 'Expertai' },
@@ -52,7 +50,6 @@ const EDIT_SOURCES: Option[] = [
   { value: 'others', label: 'Others (Specify)' },
 ];
 const WORKING_STATUS: Option[] = [
-  { value: 'Nil', label: 'Nil' },
   { value: 'fresher', label: 'Fresher' },
   { value: 'working', label: 'Working' },
   { value: 'noticePeriod', label: 'Notice Period' },
@@ -60,7 +57,6 @@ const WORKING_STATUS: Option[] = [
   { value: 'noJob', label: 'No Job' },
   { value: 'pending', label: 'Pending' },
 ];
-const NIL: Option = { value: 'Nil', label: 'Nil' };
 
 /* web constants.ts statusShows */
 const shows = {
@@ -79,7 +75,8 @@ type Spec = { name: string; label: string; kind: 'text' | 'email' | 'phone' | 'n
 type Values = Record<string, string>;
 
 const DATE_FIELDS = ['dob', 'statusFollowUpDate', 'statusecondFollowUpDate', 'statusLastFollowUpDate', 'statusInterviewDate'];
-const PHONE_FIELDS = ['candidatePhone', 'candidateAlternatePhone'];
+// typed boxes holding the stored default "Nil" open empty, so "Nil" is never shown as a value
+const PHONE_FIELDS = ['candidatePhone', 'candidateAlternatePhone', 'candidateEmail'];
 
 function initialValues(task: Task): Values {
   const v: Values = {};
@@ -147,7 +144,7 @@ function TaskForm({ task, onSaved }: { task: Task; onSaved: () => void }) {
   const apiStatuses = useListOptions('/api/status', 'name', 'name');
 
   const statuses = useMemo(
-    () => unique([NIL, ...(allTasks ? ADMIN_STATUSES : EMPLOYEE_STATUSES).map((s) => ({ value: s, label: s })), ...apiStatuses]),
+    () => unique([...(allTasks ? ADMIN_STATUSES : EMPLOYEE_STATUSES).map((s) => ({ value: s, label: s })), ...apiStatuses]),
     [allTasks, apiStatuses],
   );
 
@@ -172,36 +169,36 @@ function TaskForm({ task, onSaved }: { task: Task; onSaved: () => void }) {
     candidateAlternatePhone: { name: 'candidateAlternatePhone', label: 'Candidate Alternative Number', kind: 'phone' },
     candidateEmail: { name: 'candidateEmail', label: 'Candidate Email', kind: 'email', required: true },
     dob: { name: 'dob', label: 'Candidate DOB', kind: 'date' },
-    experienceIn: { name: 'experienceIn', label: 'Experienced In / interested In ', kind: 'select', options: [NIL, ...experiences], placeholder: 'Select Your Experience' },
-    candidateLocation: { name: 'candidateLocation', label: 'Candidate Location', kind: 'select', options: [NIL, ...cityNames], placeholder: 'Select a City' },
+    experienceIn: { name: 'experienceIn', label: 'Experienced In / interested In ', kind: 'select', options: [...experiences], placeholder: 'Select Your Experience' },
+    candidateLocation: { name: 'candidateLocation', label: 'Candidate Location', kind: 'select', options: [...cityNames], placeholder: 'Select a City' },
     totalYearsOfExp: { name: 'totalYearsOfExp', label: 'Total Years Of Experience', kind: 'select', options: TOTAL_YEARS, placeholder: 'Select a Source' },
     sourcedFrom: { name: 'sourcedFrom', label: 'Sourced From', kind: 'select', options: EDIT_SOURCES, placeholder: 'Select a Source' },
     sourcedFromOthers: { name: 'sourcedFromOthers', label: 'Other Sources', kind: 'text', required: true },
-    currentCtc: { ...ctc, name: 'currentCtc', label: 'Current CTC', options: ctcChoices('Nil', '30 Lakhs Plus') },
-    expectedCtc: { ...ctc, name: 'expectedCtc', label: 'Expected CTC', options: ctcChoices('Nil', '30 Lakhs PLUS') },
+    currentCtc: { ...ctc, name: 'currentCtc', label: 'Current CTC', options: ctcChoices('30 Lakhs Plus') },
+    expectedCtc: { ...ctc, name: 'expectedCtc', label: 'Expected CTC', options: ctcChoices('30 Lakhs PLUS') },
     workingStatus: { name: 'workingStatus', label: 'Working Status', kind: 'select', options: WORKING_STATUS, placeholder: '' },
     CurrentOrganisation: { name: 'CurrentOrganisation', label: 'Current Organisation / Last Organisation', kind: 'text' },
-    client: { name: 'client', label: 'Select Client', kind: 'select', options: [NIL, ...clients], placeholder: 'Select a client name' },
-    assignedTo: { name: 'assignedTo', label: 'Assigned To', kind: 'select', options: [NIL, ...users.options], placeholder: 'Select a Assigned To' },
+    client: { name: 'client', label: 'Select Client', kind: 'select', options: [...clients], placeholder: 'Select a client name' },
+    assignedTo: { name: 'assignedTo', label: 'Assigned To', kind: 'select', options: [...users.options], placeholder: 'Select a Assigned To' },
     taskStatus: { name: 'taskStatus', label: allTasks ? 'Admin Status ' : 'Status', kind: 'select', options: statuses, placeholder: 'Select a Task Status' },
     statusFollowUpDate: { name: 'statusFollowUpDate', label: 'Followup Date', kind: 'date', required: true },
     statusecondFollowUpDate: { name: 'statusecondFollowUpDate', label: '2nd Followup Date', kind: 'date' },
     statusLastFollowUpDate: { name: 'statusLastFollowUpDate', label: 'Final Followup Date', kind: 'date' },
-    highCurrentCtc: { ...ctc, name: 'currentCtc', label: 'CURRENT CTC', options: ctcChoices('Select One', '30 Lakhs PLUS') },
-    highExpectedCtc: { ...ctc, name: 'expectedCtc', label: 'Expected CTC ', options: ctcChoices('Select One', '30 Lakhs Plus') },
-    statusCity: { name: 'statusCity', label: 'Select City ', kind: 'select', options: [NIL, ...cityIds], placeholder: 'Select a City' },
+    highCurrentCtc: { ...ctc, name: 'currentCtc', label: 'CURRENT CTC', placeholder: 'Select One', options: ctcChoices('30 Lakhs PLUS') },
+    highExpectedCtc: { ...ctc, name: 'expectedCtc', label: 'Expected CTC ', placeholder: 'Select One', options: ctcChoices('30 Lakhs Plus') },
+    statusCity: { name: 'statusCity', label: 'Select City ', kind: 'select', options: [...cityIds], placeholder: 'Select a City' },
     statusState: { name: 'statusState', label: 'Select State ', kind: 'select', options: stateIds, placeholder: 'Select a State' },
     statusExceededAge: { name: 'statusExceededAge', label: 'Enter Age ', kind: 'number', required: true },
-    statusInterviewLocation: { name: 'statusInterviewLocation', label: 'Interview Location', kind: 'select', options: [NIL, ...cityNames], placeholder: 'Select a City' },
+    statusInterviewLocation: { name: 'statusInterviewLocation', label: 'Interview Location', kind: 'select', options: [...cityNames], placeholder: 'Select a City' },
     statusInterviewDate: { name: 'statusInterviewDate', label: 'Interview Date', kind: 'date', required: true },
     statusInterviewBranch: { name: 'statusInterviewBranch', label: 'Interview Branch', kind: 'text', required: true },
     statusCompanyFor: { name: 'statusCompanyFor', label: 'Company', kind: 'text', required: true },
     statusCibilScore: { name: 'statusCibilScore', label: 'Cibil Score', kind: 'number', required: true },
-    statusCurrentCtc: { ...ctc, name: 'statusCurrentCtc', label: 'Current CTC', options: ctcChoices('Nil', '30 Lakhs Plus') },
+    statusCurrentCtc: { ...ctc, name: 'statusCurrentCtc', label: 'Current CTC', options: ctcChoices('30 Lakhs Plus') },
     differentCompany: { name: 'scheduledForDiffCompany', label: 'Select Company', kind: 'select', options: clients, placeholder: 'Select a Company Name' },
-    statusExpectedCtc: { ...ctc, name: 'statusExpectedCtc', label: 'Expected CTC', options: ctcChoices('Nil', '30 Lakhs Plus') },
+    statusExpectedCtc: { ...ctc, name: 'statusExpectedCtc', label: 'Expected CTC', options: ctcChoices('30 Lakhs Plus') },
     statusJoinedOrganisation: { name: 'statusJoinedOrganisation', label: 'Employee Code', kind: 'text', required: true },
-    joinedClient: { name: 'scheduledForDiffCompany', label: 'Select Client', kind: 'select', options: [NIL, ...clients], placeholder: 'Select a Company' },
+    joinedClient: { name: 'scheduledForDiffCompany', label: 'Select Client', kind: 'select', options: [...clients], placeholder: 'Select a Company' },
     remarks: { name: 'remarks', label: 'Remarks', kind: 'notes', placeholder: 'Input your Description Here' },
   };
 

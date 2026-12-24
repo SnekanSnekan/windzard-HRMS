@@ -9,7 +9,8 @@ import { http } from "@/lib/http";
 import { notify } from "@/lib/toast";
 import { toDateInput } from "@/lib/dates";
 import { legacyDeleteConfirm } from "@/features/resources/types";
-import { resourceKey, useResourceList, useResourcePage } from "@/features/resources/use-resource";
+import { fetchAllPages, resourceKey, useResourceList, useResourcePage } from "@/features/resources/use-resource";
+import { datedFilename } from "@/lib/csv";
 import { DEFAULT_PAGE_SIZE } from "@/components/table/page-sizes";
 import { SearchableSelect } from "@/components/filters/searchable-select";
 import { Button } from "@/ui/button";
@@ -17,6 +18,10 @@ import { Confirm } from "@/ui/confirm";
 import { DataTable, type TableColumn } from "@/ui/data-table";
 import { Dialog } from "@/ui/dialog";
 import { Page } from "@/ui/page";
+import { FilterDrawer } from "@/ui/filter-drawer";
+import { FieldShell } from "@/ui/form-controls";
+import { DateRangePicker } from "@/ui/date-picker";
+import { jobTypeChoices, shiftChoices, workingForChoices } from "./fields";
 import { isDemoActive } from "@/lib/demo";
 import { rbacApi, rbacKeys } from "@/features/rbac/api";
 import { RoleChips } from "@/features/rbac/user-access-panel";
@@ -86,9 +91,14 @@ const rowRoleIds = (row: UserDoc): string[] | null => {
   return Array.isArray(ids) ? ids.map(String) : null;
 };
 
+/** The filters in the Users page's drawer; each is a query parameter of /api/users/allusers. */
+const DRAWER_KEYS = ["dept", "status", "designation", "location", "role", "jobType", "shift", "workingFor", "joinedFrom", "joinedTo"] as const;
+
 function UsersList({ rights }: { rights: ReturnType<typeof useUserRecordAccess> }) {
   const queryClient = useQueryClient();
   const { data: departments = [] } = useResourceList("/api/departments");
+  const { data: designations = [] } = useResourceList("/api/designations");
+  const { data: cities = [] } = useResourceList("/api/cities");
   /*
    * Every one of these is sent to the API; the table owns q / sort / page / size
    * and this page owns dept / status, but they all live in the same URL (nuqs),
@@ -97,6 +107,14 @@ function UsersList({ rights }: { rights: ReturnType<typeof useUserRecordAccess> 
   const [filters, setFilters] = useQueryStates({
     dept: parseAsString.withDefault(""),
     status: parseAsString.withDefault(""),
+    designation: parseAsString.withDefault(""),
+    location: parseAsString.withDefault(""),
+    role: parseAsString.withDefault(""),
+    jobType: parseAsString.withDefault(""),
+    shift: parseAsString.withDefault(""),
+    workingFor: parseAsString.withDefault(""),
+    joinedFrom: parseAsString.withDefault(""),
+    joinedTo: parseAsString.withDefault(""),
     q: parseAsString.withDefault(""),
     sort: parseAsString.withDefault(""),
     page: parseAsInteger.withDefault(1),
@@ -106,8 +124,7 @@ function UsersList({ rights }: { rights: ReturnType<typeof useUserRecordAccess> 
   const endpoint = useMemo(() => {
     const params = new URLSearchParams({ page: String(filters.page), limit: String(filters.size) });
     if (filters.q) params.set("q", filters.q);
-    if (filters.dept) params.set("dept", filters.dept);
-    if (filters.status) params.set("status", filters.status);
+    for (const key of DRAWER_KEYS) if (filters[key]) params.set(key, filters[key]);
     if (filters.sort) params.set("sort", filters.sort);
     return `${LIST}?${params}`;
   }, [filters]);
@@ -143,11 +160,39 @@ function UsersList({ rights }: { rights: ReturnType<typeof useUserRecordAccess> 
     () => departments.map((doc) => ({ value: String(doc._id), label: String(doc.name ?? doc._id) })),
     [departments]
   );
-  const hasFilters = Boolean(filters.dept || filters.status || filters.q);
+  const toOptions = (docs: { _id: unknown; name?: unknown }[]) =>
+    docs.map((doc) => ({ value: String(doc._id), label: String(doc.name ?? doc._id) }));
+  const designationOptions = useMemo(() => toOptions(designations), [designations]);
+  const locationOptions = useMemo(() => toOptions(cities), [cities]);
+  const roleOptions = useMemo(() => (rolesQuery.data ?? []).map((role) => ({ value: role._id, label: role.name })), [rolesQuery.data]);
+  const trimmed = (choices: { value: string; label: string }[]) => choices.map((choice) => ({ ...choice, label: choice.label.trim() }));
+
+  // one count per filter; the joined-date range counts once
+  const activeFilters =
+    (["dept", "status", "designation", "location", "role", "jobType", "shift", "workingFor"] as const).filter((key) => filters[key]).length +
+    (filters.joinedFrom || filters.joinedTo ? 1 : 0);
+  const hasFilters = activeFilters > 0 || Boolean(filters.q);
   const router = useRouter();
 
-  const setFilter = (key: "dept" | "status") => (value: string) => void setFilters({ [key]: value || null, page: null });
-  const clearFilters = () => void setFilters({ q: null, dept: null, status: null, page: null });
+  const setFilter = (key: (typeof DRAWER_KEYS)[number]) => (value: string) => void setFilters({ [key]: value || null, page: null });
+  const resetDrawer = () => void setFilters({ ...Object.fromEntries(DRAWER_KEYS.map((key) => [key, null])), page: null });
+  const clearFilters = () => void setFilters({ q: null, ...Object.fromEntries(DRAWER_KEYS.map((key) => [key, null])), page: null });
+
+  /** One searchable dropdown in the drawer. */
+  const select = (key: (typeof DRAWER_KEYS)[number], label: string, options: { value: string; label: string }[], all: string) => (
+    <FieldShell id={`users-filter-${key}`} label={label}>
+      <SearchableSelect
+        id={`users-filter-${key}`}
+        options={options}
+        value={filters[key]}
+        onValueChange={setFilter(key)}
+        allLabel={all}
+        placeholder={all}
+        searchPlaceholder={`Search ${label.toLowerCase()}`}
+        emptyText="Nothing found"
+      />
+    </FieldShell>
+  );
 
   // reset on every Add, so Add after Edit always creates (ledger #37)
   const [modal, setModal] = useState<{ open: boolean; record: UserDoc | null }>({ open: false, record: null });
@@ -196,6 +241,16 @@ function UsersList({ rights }: { rights: ReturnType<typeof useUserRecordAccess> 
       <DataTable
         rows={rows}
         columns={tableColumns}
+        /*
+         * Export as CSV: every user the current search and filters match (all
+         * pages, not just this one), in the table's own columns. Needs
+         * HR-EMP:export; without it the button is not shown.
+         */
+        exportCsv={{
+          filename: datedFilename("users"),
+          module: "HR-EMP",
+          fetchAll: () => fetchAllPages<UserDoc>(endpoint),
+        }}
         rowKey={(row) => row._id}
         isLoading={isLoading}
         server={{ total }}
@@ -204,35 +259,26 @@ function UsersList({ rights }: { rights: ReturnType<typeof useUserRecordAccess> 
            open the row) */
         onRowClick={(row) => router.push(`/allusers/${row._id}`)}
         toolbar={
-          <>
-            <SearchableSelect
-              id="users-filter-dept"
-              aria-label="Filter by department"
-              className="sm:w-52"
-              options={departmentOptions}
-              value={filters.dept}
-              onValueChange={setFilter("dept")}
-              allLabel="All departments"
-              placeholder="All departments"
-              searchPlaceholder="Search departments"
-              emptyText="No departments found"
-            />
-            <SearchableSelect
-              id="users-filter-status"
-              aria-label="Filter by status"
-              className="sm:w-40"
-              options={statusOptions}
-              value={filters.status}
-              onValueChange={setFilter("status")}
-              allLabel="All statuses"
-              placeholder="All statuses"
-              searchPlaceholder="Search status"
-            />
-            <Button onClick={clearFilters} disabled={!hasFilters}>
-              <FilterX size={14} />
-              Clear Filters
-            </Button>
-          </>
+          /* the Filters button sits right of the search box; every filter is in its drawer */
+          <FilterDrawer active={activeFilters} onReset={resetDrawer}>
+            {select("dept", "Department", departmentOptions, "All departments")}
+            {select("designation", "Designation", designationOptions, "All designations")}
+            {select("status", "Status", statusOptions, "All statuses")}
+            {roleOptions.length > 0 && select("role", "Role", roleOptions, "All roles")}
+            {select("location", "Work Location", locationOptions, "All locations")}
+            {select("jobType", "Job Type", trimmed(jobTypeChoices), "All job types")}
+            {select("shift", "Working Shift", trimmed(shiftChoices), "All shifts")}
+            {select("workingFor", "Working For", trimmed(workingForChoices), "All companies")}
+            <FieldShell id="users-filter-joined" label="Joined Date" className="sm:col-span-2">
+              <DateRangePicker
+                id="users-filter-joined"
+                from={filters.joinedFrom}
+                to={filters.joinedTo}
+                onChange={(from, to) => void setFilters({ joinedFrom: from || null, joinedTo: to || null, page: null })}
+                placeholder="Any date"
+              />
+            </FieldShell>
+          </FilterDrawer>
         }
         emptyState={
           hasFilters ? (

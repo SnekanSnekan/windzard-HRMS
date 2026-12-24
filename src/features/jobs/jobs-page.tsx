@@ -2,21 +2,25 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Link2, Lock, LockOpen, Pencil, Plus, Trash2 } from "lucide-react";
+import { FilterX, Link2, Lock, LockOpen, Pencil, Plus, Trash2 } from "lucide-react";
+import { parseAsString, useQueryStates } from "nuqs";
+import { SearchableSelect } from "@/components/filters/searchable-select";
 
 import { cn } from "@/lib/cn";
 import { formatDateTime, toDateInput } from "@/lib/dates";
 import { notify } from "@/lib/toast";
 import { ResourceForm } from "@/features/resources/resource-form";
 import { legacyDeleteConfirm, type FormValues } from "@/features/resources/types";
-import { useResourceMutations, useServerList } from "@/features/resources/use-resource";
+import { useResourceList, useResourceMutations, useServerList } from "@/features/resources/use-resource";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
 import { useCan } from "@/features/rbac/use-permissions";
 import { DataTable, type TableColumn } from "@/ui/data-table";
 import { Dialog } from "@/ui/dialog";
+import { Select } from "@/ui/form-controls";
 import { Page } from "@/ui/page";
 import { jobFields } from "./fields";
+import { EMPLOYMENT_TYPES } from "./schemas";
 import { applyUrl, refId, refName, type Job } from "./lib";
 
 /*
@@ -71,7 +75,24 @@ export function JobsPage() {
   const canEdit = useCan("RC-JOB", "edit");
   const canDelete = useCan("RC-JOB", "delete");
   const canSeeApplicants = useCan("RC-CAN", "view");
-  const { rows, total, isLoading } = useServerList<Job>(ENDPOINT);
+  /* Status / Department / Type filters, inline on the search row; in the URL like the table's own */
+  const [filters, setFilters] = useQueryStates({
+    status: parseAsString.withDefault(""),
+    department: parseAsString.withDefault(""),
+    type: parseAsString.withDefault(""),
+    page: parseAsString,
+    q: parseAsString,
+  });
+  const { data: departments = [] } = useResourceList("/api/departments");
+  const departmentOptions = departments.map((doc) => ({ value: String(doc._id), label: String(doc.name ?? doc._id) }));
+  const setFilter = (key: "status" | "department" | "type") => (value: string) => void setFilters({ [key]: value || null, page: null });
+  const hasFilters = Boolean(filters.status || filters.department || filters.type || filters.q);
+  const clearFilters = () => void setFilters({ status: null, department: null, type: null, q: null, page: null });
+  const { rows, total, isLoading } = useServerList<Job>(ENDPOINT, true, {
+    status: filters.status,
+    department: filters.department,
+    type: filters.type,
+  });
   const { create, update, remove } = useResourceMutations(ENDPOINT);
   // reset on every Add, so Add after Edit always creates (ledger #37)
   const [modal, setModal] = useState<{ open: boolean; record: Job | null }>({ open: false, record: null });
@@ -105,7 +126,36 @@ export function JobsPage() {
     { id: "department", header: "Department", value: (row) => refName(row.department) },
     { id: "location", header: "Location", value: (row) => row.location },
     { id: "employmentType", header: "Type", value: (row) => row.employmentType },
-    { id: "status", header: "Status", value: (row) => row.status, cell: (row) => <StatusBadge value={row.status} />, sortable: true },
+    {
+      id: "status",
+      header: "Status",
+      value: (row) => row.status,
+      /*
+       * Changed right here by an RC-JOB:edit holder: the same save as the
+       * Close / Reopen button (role travels with it, as the route requires).
+       * Closed stops the application link; applicants already in are kept.
+       */
+      cell: (row) =>
+        canEdit ? (
+          <Select
+            id={`job-status-${row._id}`}
+            value={row.status === "closed" ? "closed" : "open"}
+            options={[
+              { value: "open", label: "Open" },
+              { value: "closed", label: "Closed" },
+            ]}
+            disabled={update.isPending}
+            className="min-h-8 w-32 text-xs"
+            onValueChange={(next) => {
+              if (!next || next === (row.status === "closed" ? "closed" : "open")) return;
+              update.mutate({ _id: row._id, role: row.role, status: next });
+            }}
+          />
+        ) : (
+          <StatusBadge value={row.status} />
+        ),
+      sortable: true,
+    },
     {
       id: "applicationCount",
       header: "Applications",
@@ -147,6 +197,51 @@ export function JobsPage() {
         rowKey={(row) => row._id}
         isLoading={isLoading}
         server={{ total }}
+        toolbar={
+          <>
+            <SearchableSelect
+              id="jobs-filter-status"
+              aria-label="Filter by status"
+              className="sm:w-36"
+              options={[
+                { value: "open", label: "Open" },
+                { value: "closed", label: "Closed" },
+              ]}
+              value={filters.status}
+              onValueChange={setFilter("status")}
+              allLabel="All statuses"
+              placeholder="All statuses"
+              searchPlaceholder="Search status"
+            />
+            <SearchableSelect
+              id="jobs-filter-department"
+              aria-label="Filter by department"
+              className="sm:w-48"
+              options={departmentOptions}
+              value={filters.department}
+              onValueChange={setFilter("department")}
+              allLabel="All departments"
+              placeholder="All departments"
+              searchPlaceholder="Search departments"
+              emptyText="No departments found"
+            />
+            <SearchableSelect
+              id="jobs-filter-type"
+              aria-label="Filter by type"
+              className="sm:w-40"
+              options={EMPLOYMENT_TYPES.map((value) => ({ value, label: value }))}
+              value={filters.type}
+              onValueChange={setFilter("type")}
+              allLabel="All types"
+              placeholder="All types"
+              searchPlaceholder="Search type"
+            />
+            <Button onClick={clearFilters} disabled={!hasFilters}>
+              <FilterX size={14} />
+              Clear Filters
+            </Button>
+          </>
+        }
         actions={(row) => (
           <>
             {canEdit && (

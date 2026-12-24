@@ -118,7 +118,21 @@ export function PayslipsScreen() {
     <Page
       title={allRows ? "All payslips" : "My payslips"}
       description="Payslips"
-      titleAside={
+      actions={
+        canCreate && (
+        <Button
+          variant="primary"
+          onClick={() => router.push("/payslips/new")}
+        >
+          <Plus size={15} />
+          Add Payslip
+        </Button>
+        )
+      }
+    >
+      <DataTable
+        // Filters sits on the search row, right of the search box
+        toolbar={
         <FilterDrawer active={active} onReset={resetFilters}>
           {allRows && (
             <FieldShell id="filter-employee" label="Employee" className="sm:col-span-2">
@@ -154,20 +168,7 @@ export function PayslipsScreen() {
             />
           </FieldShell>
         </FilterDrawer>
-      }
-      actions={
-        canCreate && (
-        <Button
-          variant="primary"
-          onClick={() => router.push("/payslips/new")}
-        >
-          <Plus size={15} />
-          Add Payslip
-        </Button>
-        )
-      }
-    >
-      <DataTable
+        }
         rows={rows}
         columns={columns}
         rowKey={(row) => row._id}

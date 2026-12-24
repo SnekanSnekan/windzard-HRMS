@@ -12,9 +12,9 @@ import { useResourceList } from "@/features/resources/use-resource";
 import { useSession } from "@/features/resources/use-session";
 import { useCan } from "@/features/rbac/use-permissions";
 import { AllAttendance } from "./all-attendance";
+import { FilterDrawer } from "@/ui/filter-drawer";
 import { DateRangeFilterControls, useDateRangeFilter } from "./date-range-filter";
 import { userAttendanceColumns } from "./columns";
-import { PunchRegister } from "./punch-register";
 import type { AttendanceUser } from "./types";
 import { attendanceEndpoints, useAttendanceList } from "./use-attendance";
 
@@ -59,17 +59,26 @@ function OwnAttendance({ userId }: { userId: string }) {
   const { data: rows = [], isLoading } = useAttendanceList(endpoint, Boolean(userId));
   return (
     <>
-      <div className="rounded-2xl bg-canvas p-3 ring-1 ring-line">
-        <DateRangeFilterControls filter={filter} />
-      </div>
       <DataTable
         rows={rows}
         columns={userAttendanceColumns}
         rowKey={(row) => row._id}
         isLoading={isLoading}
+        // the Filters button sits right of the search box
+        toolbar={<OwnAttendanceFilters />}
         exportCsv={{ filename: datedFilename("my-attendance") }}
       />
     </>
+  );
+}
+
+/** An employee's Filters drawer: the date range over their own records. */
+function OwnAttendanceFilters() {
+  const filter = useDateRangeFilter();
+  return (
+    <FilterDrawer active={filter.active ? 1 : 0} onReset={filter.clear}>
+      <DateRangeFilterControls filter={filter} className="sm:col-span-2" />
+    </FilterDrawer>
   );
 }
 
@@ -99,7 +108,6 @@ function MonthByUser({ userId, onUserChange }: { userId: string; onUserChange: (
 export function AttendancePage() {
   const { user } = useSession();
   const allRows = useCan("AT-ATT", "view");
-  const canPunch = useCan("SS-ATT", "create");
   const [query, setQuery] = useQueryStates({
     view: parseAsStringLiteral(views).withDefault("all"),
     user: parseAsString.withDefault(""),
@@ -115,8 +123,7 @@ export function AttendancePage() {
 
   return (
     <Page title="Attendance">
-      {canPunch && <PunchRegister userId={user?._id} />}
-
+      {/* punching is on the dashboard's punch card; this page only lists records */}
       {allRows ? (
         <>
           <div role="tablist" aria-label="Attendance views" className="flex w-fit flex-wrap gap-1 rounded-full bg-well p-1">

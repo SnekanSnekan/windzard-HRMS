@@ -13,6 +13,7 @@ import { FieldShell, FileField, MultiSelect, Select, TextArea, TextInput, type S
 import type { FieldConfig, FormValue, FormValues, Session } from "./types";
 import { useResourceList } from "./use-resource";
 import { useSession } from "./use-session";
+import { QuickAddSelect } from "@/features/master-data/quick-add";
 
 const spans = { 3: "sm:col-span-3", 4: "sm:col-span-4", 6: "sm:col-span-6", 8: "sm:col-span-8", 12: "sm:col-span-12" };
 
@@ -56,6 +57,9 @@ export function FieldControl({ field, value, onChange, onBlur, invalid, min }: C
 
   switch (field.kind) {
     case "select":
+      if (field.quickAdd) {
+        return <QuickAddSelect kind={field.quickAdd} id={id} value={value as string} onValueChange={onChange} options={options} placeholder={placeholder} invalid={invalid} disabled={field.disabled} />;
+      }
       return <Select id={id} value={value as string} onValueChange={onChange} options={options} placeholder={placeholder} invalid={invalid} disabled={field.disabled} />;
     case "multiselect":
       return <MultiSelect id={id} value={value as string[]} onValueChange={onChange} options={options} placeholder={placeholder} invalid={invalid} disabled={field.disabled} />;

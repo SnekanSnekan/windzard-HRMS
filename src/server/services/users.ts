@@ -71,7 +71,7 @@ export function parseUserListQuery(searchParams: URLSearchParams) {
 }
 
 /** The Mongo filter for a parsed list query. */
-export function userListFilter({ q, dept, status }: UserListQuery) {
+export function userListFilter({ q, dept, status, designation, location, role, jobType, shift, workingFor, joinedFrom, joinedTo }: UserListQuery) {
   const filter: Record<string, unknown> = {};
 
   if (q) {
@@ -82,6 +82,20 @@ export function userListFilter({ q, dept, status }: UserListQuery) {
   if (status === "active") filter.activeStatus = "active";
   // same rule as the Status column: anything set that is not "active" counts as inactive
   if (status === "inactive") filter.activeStatus = { $nin: ["active", "", null] };
+  if (designation) filter.designation = designation;
+  if (location) filter.workLocation = location;
+  // holds that role (an account the RBAC migration never touched has no roleIds yet)
+  if (role) filter.roleIds = role;
+  if (jobType) filter.jobType = jobType;
+  if (shift) filter.workingShift = shift;
+  if (workingFor) filter.workingFor = workingFor;
+  // the days are read as UTC, the same as the attendance date filters; `to` covers that whole day
+  if (joinedFrom || joinedTo) {
+    filter.joinedDate = {
+      ...(joinedFrom ? { $gte: new Date(`${joinedFrom}T00:00:00.000Z`) } : {}),
+      ...(joinedTo ? { $lte: new Date(`${joinedTo}T23:59:59.999Z`) } : {}),
+    };
+  }
 
   return filter;
 }

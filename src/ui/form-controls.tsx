@@ -2,7 +2,7 @@
 
 import { useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { Select as BaseSelect } from "@base-ui/react/select";
-import { Check, ChevronDown, Eye, EyeOff, FileText, Loader2, Paperclip, UploadCloud, X } from "lucide-react";
+import { Check, ChevronDown, Eye, Plus, EyeOff, FileText, Loader2, Paperclip, UploadCloud, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { notify } from "@/lib/toast";
@@ -19,7 +19,7 @@ import { DatePicker } from "@/ui/date-picker";
  * wrapper and keeps the native element transparent.
  */
 const chrome =
-  "flex min-h-10 w-full items-center rounded-xl bg-surface px-3 text-[13px] ring-1 ring-line transition-shadow focus-within:ring-2 focus-within:ring-brand-100 has-[[aria-invalid=true]]:ring-brand";
+  "flex min-h-10 w-full items-center rounded-xl bg-surface px-3 text-[13px] ring-1 ring-input transition-shadow focus-within:ring-2 focus-within:ring-brand-100 has-[[aria-invalid=true]]:ring-brand";
 
 /* ---------- field shell: label, hint, error ---------- */
 
@@ -153,7 +153,7 @@ export function TextArea({ value, onValueChange, invalid, className, ...props }:
       maxLength={kinds.notes.maxLength}
       onChange={(event) => onValueChange(event.target.value)}
       className={cn(
-        "min-h-24 w-full rounded-xl bg-surface px-3 py-2 text-[13px] text-ink outline-none ring-1 ring-line placeholder:text-subtle focus:ring-2 focus:ring-brand-100 aria-invalid:ring-brand",
+        "min-h-24 w-full rounded-xl bg-surface px-3 py-2 text-[13px] text-ink outline-none ring-1 ring-input placeholder:text-subtle focus:ring-2 focus:ring-brand-100 aria-invalid:ring-brand",
         className
       )}
       {...props}
@@ -174,15 +174,21 @@ type SelectProps = {
   invalid?: boolean;
   disabled?: boolean;
   className?: string;
+  /** an "Add …" button pinned under the options (e.g. create a department without leaving the form) */
+  onAdd?: () => void;
+  addLabel?: string;
 };
 
-export function Select({ id, value, onValueChange, options, placeholder = "Select", invalid, disabled, className }: SelectProps) {
+export function Select({ id, value, onValueChange, options, placeholder = "Select", invalid, disabled, className, onAdd, addLabel = "Add new" }: SelectProps) {
   const selected = options.find((option) => option.value === value);
+  const [open, setOpen] = useState(false);
   return (
     <BaseSelect.Root
       value={value || null}
       onValueChange={(next) => onValueChange((next as string | null) ?? "")}
       disabled={disabled}
+      open={open}
+      onOpenChange={setOpen}
     >
       <BaseSelect.Trigger
         id={id}
@@ -212,6 +218,21 @@ export function Select({ id, value, onValueChange, options, placeholder = "Selec
                 </BaseSelect.ItemIndicator>
               </BaseSelect.Item>
             ))}
+            {onAdd && (
+              <div className="sticky -bottom-1 -mx-1 -mb-1 mt-1 border-t border-line bg-surface p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onAdd();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left font-medium text-brand outline-none hover:bg-brand-50 focus-visible:bg-brand-50"
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  {addLabel}
+                </button>
+              </div>
+            )}
           </BaseSelect.Popup>
         </BaseSelect.Positioner>
       </BaseSelect.Portal>

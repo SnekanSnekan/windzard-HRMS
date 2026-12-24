@@ -200,6 +200,8 @@ type TasksTableProps = {
   selection: RowSelectionState;
   onSelectionChange: (selection: RowSelectionState) => void;
   actions: (task: Task) => ReactNode;
+  /** Replaces the Status cell (the inline status dropdown); without it the status is plain text */
+  statusCell?: (task: Task) => ReactNode;
 };
 
 export function TasksTable({
@@ -215,6 +217,7 @@ export function TasksTable({
   selection,
   onSelectionChange,
   actions,
+  statusCell,
 }: TasksTableProps) {
   const columns = useMemo(
     () =>
@@ -347,7 +350,7 @@ export function TasksTable({
                     </td>
                     {COLUMNS.map((column) => (
                       <td key={column.id} className={cn("whitespace-nowrap border-t border-line px-3 py-2", column.className)}>
-                        {column.cell(task)}
+                        {column.id === "taskStatus" && statusCell ? statusCell(task) : column.cell(task)}
                       </td>
                     ))}
                     <td className={cn("sticky right-0 z-10 border-t border-line px-3 py-2", selected ? "bg-brand-50" : "bg-surface group-hover:bg-canvas")}>

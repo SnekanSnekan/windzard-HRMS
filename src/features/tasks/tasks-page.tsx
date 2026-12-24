@@ -18,6 +18,7 @@ import { tasksToCsv } from "./csv";
 import { AddTaskForm, BulkAssignForm } from "./components/assign-forms";
 import { TaskFilters } from "./components/task-filters";
 import { TaskForm } from "./components/task-form";
+import { TaskStatusSelect } from "./components/task-status-select";
 import { TasksTable } from "./components/tasks-table";
 import type { Task } from "./types";
 import { useDebounced, useTaskQuery } from "./use-task-query";
@@ -156,6 +157,8 @@ export function TasksPage() {
         onSortChange={(sort) => void setQuery({ sort: sort || null })}
         selection={selected}
         onSelectionChange={(ids) => setSelection({ url, ids })}
+        // the status changes right in the table, for anyone who may edit the row
+        statusCell={canEditRow ? (task) => <TaskStatusSelect task={task} allTasks={allTasks} /> : undefined}
         actions={(task) => (
           <>
             {canEditRow && (
