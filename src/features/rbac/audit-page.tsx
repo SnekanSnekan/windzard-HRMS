@@ -210,7 +210,7 @@ function AuditLog() {
       ) : (
         <div className="max-h-[70vh] overflow-auto rounded-2xl ring-1 ring-line">
           <table data-wz className="w-full min-w-[48rem] border-separate border-spacing-0 text-left text-[13px]">
-            <thead className="sticky top-0 z-20 bg-well text-xs text-muted">
+            <thead className="sticky top-0 z-20 bg-well text-[13px] text-ink-2 [&_th]:font-semibold">
               <tr>
                 <th className="w-10 px-2 py-3" aria-label="Details" />
                 <th className="w-44 px-4 py-3 font-medium">When</th>

@@ -11,6 +11,8 @@ import { Page } from "@/ui/page";
 import { sections } from "./fields";
 import { formFieldRules, useUserRecordAccess } from "./user-access";
 import { UserForm } from "./user-form";
+import { useNewUserRoles } from "./new-user-roles";
+import { rbacErrorMessage } from "@/features/rbac/api";
 import type { UserDoc } from "./user-model";
 
 const LIST = "/api/users/allusers";
@@ -31,6 +33,8 @@ function UserEditor({ id, rights }: { id?: string; rights: ReturnType<typeof use
   // one request for the record being edited, instead of the whole user list
   const { data: record, isLoading, isError } = useResourceDoc<UserDoc>("/api/users", id);
   const { hidden, locked } = formFieldRules(rights, sectionFieldNames, Boolean(id));
+  // Add User only: the roles to give the new account (see ./new-user-roles.tsx)
+  const newRoles = useNewUserRoles();
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
       id ? http.put(REGISTER, { ...body, _id: id }) : http.post(REGISTER, body),
@@ -54,7 +58,24 @@ function UserEditor({ id, rights }: { id?: string; rights: ReturnType<typeof use
        id && (isError || !record) ? <p role="alert" className="text-sm text-muted">User not found or unable to load user.</p> :
        <UserForm key={id ?? "new"} record={record ?? null} onCancel={back} submitting={save.isPending}
          hiddenFields={hidden} lockedFields={locked}
-         onSubmit={async (body) => { await save.mutateAsync(body); back(); }} />}
+         basicExtra={id ? undefined : newRoles.section}
+         reviewExtra={id ? undefined : newRoles.review}
+         onSubmit={async (body) => {
+           if (!id && newRoles.validate()) throw new Error("roles");
+           const response = (await save.mutateAsync(body)) as { data?: { _id?: string } | null };
+           const newId = id ? undefined : response.data?._id;
+           if (newId) {
+             try {
+               await newRoles.apply(newId);
+             } catch (failure) {
+               // the user exists; only the roles did not take, so open their record to fix it on the Access tab
+               notify.error(new Error(`User created, but the roles were not saved: ${rbacErrorMessage(failure)}`));
+               router.push(`/allusers/${newId}`);
+               return;
+             }
+           }
+           back();
+         }} />}
     </Page>
   );
 }

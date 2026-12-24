@@ -1,18 +1,23 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
-import { isPending, leaveKeys, listLeaveRequests, type LeaveRequest } from '../src/api/leave';
+import { Pressable, Text, View } from 'react-native';
+import { decideLeaveRequest, isPending, leaveKeys, listLeaveRequests, ownerId, type LeaveRequest } from '../src/api/leave';
 import { listPayslipRequests, payslipRequestKeys, type PayslipRequest } from '../src/api/payslip-requests';
+import { Icon } from '../src/components/icon';
 import { ScreenFrame } from '../src/components/screen-frame';
 import { can } from '../src/lib/can';
-import { useAccess } from '../src/lib/session';
-import { EmptyState, ErrorBox, Segmented, Skeleton } from '../src/ui/components';
-import { LeaveRow, PayslipRequestRow } from '../src/ui/request-parts';
+import { useAccess, useUser } from '../src/lib/session';
+import { useColors } from '../src/theme/theme';
+import { type } from '../src/theme/type';
+import { Button, EmptyState, ErrorBox, Segmented, Skeleton, useConfirm, useToast } from '../src/ui/components';
+import { HeaderPill, LeaveRow, PayslipRequestRow } from '../src/ui/request-parts';
 
 // Approvals: everyone's leave and payslip requests for an approver (LV-REQ:approve /
 // PY-REQ:approve), Pending (oldest first, the queue) or Completed (newest decision first).
-// A row opens the request, where Approve / Reject live.
+// A row opens the request, where Approve / Reject live. "Select" on the Pending tab ticks
+// several leave requests to approve or reject together (the web's bulk approve); an approver's
+// own request is never offered, as the server would refuse it.
 
 type Item =
   | { kind: 'leave'; row: LeaveRequest; at: string }
@@ -27,7 +32,14 @@ const TABS = [
 export default function ApprovalsScreen() {
   const router = useRouter();
   const access = useAccess();
+  const me = useUser();
+  const c = useColors();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const confirm = useConfirm();
   const [tab, setTab] = useState<Tab>('pending');
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const canLeave = can(access, 'LV-REQ', 'approve');
   const canPayslip = can(access, 'PY-REQ', 'approve');
 
@@ -66,6 +78,50 @@ export default function ApprovalsScreen() {
     .filter((x) => (tab === 'pending' ? x.pending : !x.pending))
     .sort((a, b) => (tab === 'pending' ? a.at.localeCompare(b.at) : b.at.localeCompare(a.at)));
 
+  // the leave requests a bulk decision may take: pending, and not the approver's own
+  const bulkRows =
+    canLeave && tab === 'pending'
+      ? (leave.data ?? []).filter((r) => isPending(r.approvalStatus) && ownerId(r.requestedBy) !== me?._id)
+      : [];
+  const pickedIds = picked.filter((id) => bulkRows.some((r) => r._id === id));
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const stopSelecting = () => {
+    setSelecting(false);
+    setPicked([]);
+  };
+
+  const bulk = useMutation({
+    mutationFn: async (decision: 'yes' | 'no') => {
+      let done = 0;
+      for (const id of pickedIds) {
+        try {
+          await decideLeaveRequest(id, decision, '', me?._id ?? '');
+        } catch (e) {
+          throw new Error(`${done} of ${pickedIds.length} saved. ${(e as Error).message}`);
+        }
+        done++;
+      }
+      return done;
+    },
+    onSuccess: (n, decision) => {
+      toast(`${n} leave request${n === 1 ? '' : 's'} ${decision === 'yes' ? 'approved' : 'rejected'}`);
+      stopSelecting();
+    },
+    onError: (e: Error) => toast(e.message, 'danger'),
+    onSettled: () => void qc.invalidateQueries({ queryKey: leaveKeys.all }),
+  });
+
+  async function decideAll(decision: 'yes' | 'no') {
+    const n = pickedIds.length;
+    const ok = await confirm({
+      title: `${decision === 'yes' ? 'Approve' : 'Reject'} ${n} leave request${n === 1 ? '' : 's'}?`,
+      body: 'You are recorded as the approver on each one.',
+      confirmLabel: decision === 'yes' ? 'Approve' : 'Reject',
+      variant: decision === 'yes' ? 'primary' : 'danger',
+    });
+    if (ok) bulk.mutate(decision);
+  }
+
   const pendingCount = [
     ...(canLeave ? (leave.data ?? []).map((r) => r.approvalStatus) : []),
     ...(canPayslip ? (payslip.data ?? []).map((r) => r.status) : []),
@@ -78,13 +134,90 @@ export default function ApprovalsScreen() {
       back={false}
       onRefresh={refetch}
       refreshing={leave.isRefetching || payslip.isRefetching}
+      headerRight={
+        selecting ? (
+          <HeaderPill label="Cancel" onPress={stopSelecting} />
+        ) : bulkRows.length > 0 ? (
+          <HeaderPill label="Select" onPress={() => setSelecting(true)} />
+        ) : undefined
+      }
+      footer={
+        selecting ? (
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                label={`Reject (${pickedIds.length})`}
+                variant="danger"
+                disabled={!pickedIds.length || bulk.isPending}
+                onPress={() => void decideAll('no')}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button
+                label={`Approve (${pickedIds.length})`}
+                busy={bulk.isPending}
+                disabled={!pickedIds.length}
+                onPress={() => void decideAll('yes')}
+              />
+            </View>
+          </View>
+        ) : undefined
+      }
     >
       {!canLeave && !canPayslip ? (
         <EmptyState title="Nothing to approve">Your role does not decide leave or payslip requests.</EmptyState>
       ) : (
         <>
-          <Segmented options={TABS} value={tab} onChange={setTab} />
-          {loading ? (
+          <Segmented
+            options={TABS}
+            value={tab}
+            onChange={(t) => {
+              stopSelecting();
+              setTab(t);
+            }}
+          />
+          {selecting ? (
+            <View style={{ gap: 10 }}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setPicked(pickedIds.length === bulkRows.length ? [] : bulkRows.map((r) => r._id))}
+                style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
+              >
+                <Text style={[type.meta, { color: c.primary }]}>
+                  {pickedIds.length === bulkRows.length ? 'Clear all' : `Select all (${bulkRows.length})`}
+                </Text>
+              </Pressable>
+              {bulkRows.map((row) => {
+                const on = pickedIds.includes(row._id);
+                return (
+                  <View key={row._id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      accessibilityLabel="Select leave request"
+                      onPress={() => toggle(row._id)}
+                      hitSlop={8}
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: 12,
+                        borderWidth: 2,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderColor: on ? c.primary : c['ink-muted'],
+                        backgroundColor: on ? c.primary : 'transparent',
+                      }}
+                    >
+                      {on ? <Icon name="check" size={14} color="#ffffff" /> : null}
+                    </Pressable>
+                    <View style={{ flex: 1 }}>
+                      <LeaveRow row={row} showPerson onPress={() => toggle(row._id)} />
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          ) : loading ? (
             <View style={{ gap: 10 }}>
               <Skeleton label="Loading approvals" />
               <Skeleton />

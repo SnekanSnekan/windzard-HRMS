@@ -34,7 +34,7 @@ export function StatusHistory({ taskId }: { taskId: string }) {
       </h4>
       <div className="max-h-96 overflow-auto rounded-2xl ring-1 ring-line">
         <table className="w-full min-w-[40rem] border-separate border-spacing-0 text-left text-[13px]">
-          <thead className="sticky top-0 bg-well text-xs text-muted">
+          <thead className="sticky top-0 bg-well text-[13px] text-ink-2 [&_th]:font-semibold">
             <tr>
               {["S.No", "Previous Status", "Updated Status", "Remarks", "Updated By", "Changes Date & Time"].map((title) => (
                 <th key={title} className="px-3 py-2.5 font-medium">

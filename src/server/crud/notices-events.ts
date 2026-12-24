@@ -4,6 +4,7 @@ import Event from "@/models/Event";
 import Notice from "@/models/Notice";
 import { eventSchema, noticeSchema } from "@/features/notices-events/schemas";
 import type { ResourceRouteConfig } from "./resource-route";
+import { isObjectId } from "@/server/http/object-id";
 
 /*
  * Notices and Events run on the shared CRUD route (resource-route.ts). Only the
@@ -17,6 +18,16 @@ import type { ResourceRouteConfig } from "./resource-route";
  */
 void Department;
 void Client;
+
+/* The All Notices / All Events Department and Company filters: rows addressed to that one. */
+const audienceFilter = (params: URLSearchParams) => {
+  const department = params.get("department");
+  const client = params.get("client");
+  return {
+    ...(isObjectId(department) ? { departments: department } : {}),
+    ...(isObjectId(client) ? { clients: client } : {}),
+  };
+};
 
 export const noticesEvents = {
   notices: {
@@ -32,6 +43,7 @@ export const noticesEvents = {
     ],
     searchFields: ["name", "description", "reason"],
     sortFields: { name: "name" },
+    filters: audienceFilter,
     messages: {
       list: "All Notices Fetched Successfully",
       create: "Notice created successfully",
@@ -53,6 +65,7 @@ export const noticesEvents = {
     ],
     searchFields: ["name", "description", "reason"],
     sortFields: { name: "name", eventDate: "eventDate" },
+    filters: audienceFilter,
     messages: {
       list: "All Events Fetched Successfully",
       /* lower case, as the legacy route returned it */

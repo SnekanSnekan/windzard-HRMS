@@ -88,6 +88,8 @@ export function TasksPage() {
   return (
     <Page
       title={allTasks ? "All Tasks" : "Tasks"}
+      // Filters sits right beside the title; the drawer it opens is portalled
+      titleAside={<TaskFilters session={session} query={query} setFilter={setFilter} reset={reset} rows={rows} />}
       actions={
         <>
           {canAssign ? (
@@ -142,8 +144,6 @@ export function TasksPage() {
         </>
       }
     >
-      <TaskFilters session={session} query={query} setFilter={setFilter} reset={reset} rows={rows} />
-
       <TasksTable
         rows={data?.data ?? undefined}
         isLoading={isLoading}

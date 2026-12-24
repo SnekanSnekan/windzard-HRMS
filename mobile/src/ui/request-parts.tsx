@@ -82,16 +82,24 @@ export function Tiles<T extends string>({
   options,
   value,
   onChange,
+  required = false,
+  error,
 }: {
   label: string;
   options: readonly { id: T; label: string }[];
-  value: T;
+  /** '' when nothing is picked yet */
+  value: T | '';
   onChange: (id: T) => void;
+  required?: boolean;
+  error?: string | undefined;
 }) {
   const c = useColors();
   return (
     <View style={{ gap: 6 }}>
-      <Text style={[type.meta, { color: c.ink }]}>{label}</Text>
+      <Text style={[type.meta, { color: c.ink }]}>
+        {label}
+        {required ? ' *' : ''}
+      </Text>
       <View accessibilityRole="radiogroup" accessibilityLabel={label} style={s.tiles}>
         {options.map((o) => {
           const on = o.id === value;
@@ -102,13 +110,23 @@ export function Tiles<T extends string>({
               accessibilityState={{ checked: on }}
               accessibilityLabel={o.label}
               onPress={() => onChange(o.id)}
-              style={[s.tile, on ? { backgroundColor: c.primary, borderColor: c.primary } : { backgroundColor: c.surface, borderColor: c.line }]}
+              style={[
+                s.tile,
+                on
+                  ? { backgroundColor: c.primary, borderColor: c.primary }
+                  : { backgroundColor: c.surface, borderColor: error ? c.destructive : c.line },
+              ]}
             >
               <Text style={[type.meta, { color: on ? '#ffffff' : c.ink }]}>{o.label}</Text>
             </Pressable>
           );
         })}
       </View>
+      {error ? (
+        <Text accessibilityRole="alert" style={[type.caption, { color: c.destructive }]}>
+          {error}
+        </Text>
+      ) : null}
     </View>
   );
 }

@@ -263,7 +263,7 @@ export function TasksTable({
           {/* z-20 on the group, so the checkbox column's own sticky-left cell
               (z-10 below) stays inside this header's stacking context and the
               corner cell pins in both directions. */}
-          <thead className="sticky top-0 z-20 bg-well text-xs text-muted">
+          <thead className="sticky top-0 z-20 bg-well text-[13px] text-ink-2 [&_th]:font-semibold">
             <tr>
               <th className="sticky left-0 z-10 w-11 bg-well px-3 py-3">
                 <Checkbox

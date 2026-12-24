@@ -16,7 +16,7 @@ import { can } from '../src/lib/can';
 import { formatDate, formatTime } from '../src/lib/format';
 import { useAccess } from '../src/lib/session';
 import { useColors } from '../src/theme/theme';
-import { type } from '../src/theme/type';
+import { FONT, type } from '../src/theme/type';
 import { Button, Chip, EmptyState, ErrorBox, Sheet, Skeleton, TextField, useConfirm, useToast } from '../src/ui/components';
 import { DateInput, DatePickerSheet, dayLabel, monthLabel } from '../src/ui/date-picker-sheet';
 
@@ -193,7 +193,7 @@ export default function AllAttendanceScreen() {
           <View style={[s.table, { backgroundColor: c.surface, borderColor: c.line }]}>
             <View style={[s.tr, { backgroundColor: c.muted }]}>
               {COLUMNS.map((h, i) => (
-                <Text key={h} style={[type.caption, s.td, i === 0 && s.first, { color: c['ink-muted'], fontWeight: '600' }]}>
+                <Text key={h} style={[type.caption, s.td, i === 0 && s.first, { color: c['ink-2'], fontFamily: FONT.semibold, fontSize: 13 }]}>
                   {h}
                 </Text>
               ))}

@@ -60,6 +60,12 @@ const commonColumns = {
   clients: { id: "clients", header: "Company", value: (row: Notice) => names(row.clients, "clientName") },
 };
 
+/* filter by audience, as the Users page filters by department (the API reads ?department= / ?client=) */
+const audienceFilters: NonNullable<ResourceConfig<Notice>["selectFilters"]> = [
+  { key: "department", label: "Department", placeholder: "All departments", options: departmentOptions },
+  { key: "client", label: "Company", placeholder: "All companies", options: clientOptions },
+];
+
 /* ---------- /notices ---------- */
 const noticeFields: FieldConfig[] = [
   filesField("notices"),
@@ -75,6 +81,7 @@ export const noticesConfig: ResourceConfig<Notice> = {
   module: "CM-NTC",
   server: true,
   title: "All Notices",
+  selectFilters: audienceFilters,
   description: "Notices",
   addLabel: "Add Notice",
   modalTitle: { create: "Create notice", update: "Update  notice" },
@@ -101,6 +108,7 @@ export const eventsConfig: ResourceConfig<HrmsEvent> = {
   module: "CM-NTC",
   server: true,
   title: "All Events",
+  selectFilters: audienceFilters,
   description: "Notices",
   addLabel: "Add event",
   modalTitle: { create: "Create event", update: "Update  event" },

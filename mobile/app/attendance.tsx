@@ -15,7 +15,7 @@ import { ScreenFrame } from '../src/components/screen-frame';
 import { formatDayShort, formatDuration, formatTime, istDayOf } from '../src/lib/format';
 import { useUser } from '../src/lib/session';
 import { useColors, useTones } from '../src/theme/theme';
-import { radius, type } from '../src/theme/type';
+import { FONT, radius, type } from '../src/theme/type';
 import { EmptyState, ErrorBox, Skeleton } from '../src/ui/components';
 import { CalendarLegend, MonthCalendar, type DayTone } from '../src/ui/month-calendar';
 
@@ -129,7 +129,7 @@ export default function AttendanceScreen() {
         <View style={[s.table, { backgroundColor: c.surface, borderColor: c.line }]}>
           <View style={[s.tr, { backgroundColor: c.muted }]}>
             {COLUMNS.map((h, i) => (
-              <Text key={h} style={[type.caption, s.td, i === 0 && s.first, { color: c['ink-muted'], fontWeight: '600' }]}>
+              <Text key={h} style={[type.caption, s.td, i === 0 && s.first, { color: c['ink-2'], fontFamily: FONT.semibold, fontSize: 13 }]}>
                 {h}
               </Text>
             ))}

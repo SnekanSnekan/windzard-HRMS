@@ -7,6 +7,7 @@ import { format, isValid, parseISO } from "date-fns";
 
 import { cn } from "@/lib/cn";
 import { canDeleteRequest } from "@/features/resources/request-status";
+import { ApprovalBulkActions, ApprovalSelect } from "./approval-select";
 import { HOW_MANY_DAYS, MANY_DAYS, ONE_DAY, howManyDaysOf, legacyEntries } from "./days";
 import { str, type FormValues, type ResourceConfig } from "@/features/resources/types";
 import type { Doc } from "@/features/resources/use-resource";
@@ -122,7 +123,13 @@ export function leaveRequestsConfig(allRows: boolean): ResourceConfig<LeaveReque
         id: "approvalStatus",
         header: "Approval Status",
         value: (row) => approvalLabel(row.approvalStatus),
-        cell: (row) => <ApprovalBadge value={row.approvalStatus} />,
+        // the approver changes it right here; others see the badge
+        cell: (row) =>
+          allRows ? (
+            <ApprovalSelect id={row._id} value={row.approvalStatus} fallback={<ApprovalBadge value={row.approvalStatus} />} />
+          ) : (
+            <ApprovalBadge value={row.approvalStatus} />
+          ),
       },
     ],
     fields: [
@@ -146,6 +153,7 @@ export function leaveRequestsConfig(allRows: boolean): ResourceConfig<LeaveReque
         label: "How Many Days",
         kind: "select",
         span: 6,
+        required: true,
         placeholder: "Select One",
         choices: [
           { value: ONE_DAY, label: "1 Day" },
@@ -238,10 +246,13 @@ export function leaveRequestsConfig(allRows: boolean): ResourceConfig<LeaveReque
     module: "LV-REQ",
     can: (session) => ({
       create: session.canAny(["LV-REQ:create", "SS-LV:create"]),
-      // approving is done in the edit form (Approval Status)
+      // approving: the Approval Status dropdown in the table, or the edit form
       update: session.canAny(["LV-REQ:edit", "LV-REQ:approve", "SS-LV:edit"]),
       delete: session.canAny(["LV-REQ:delete", "SS-LV:delete"]),
     }),
+    // tick rows and approve them together (Leave Requests screen, approvers only)
+    canSelect: (session) => allRows && session.can("LV-REQ", "approve"),
+    bulkActions: (selected, _session, clear) => <ApprovalBulkActions ids={selected.map((row) => row._id)} clear={clear} />,
     canDeleteRow: (row, session) =>
       canDeleteRequest(
         { ownerId: row.requestedBy, status: row.approvalStatus },

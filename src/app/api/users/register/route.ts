@@ -210,9 +210,14 @@ export async function POST(request: NextRequest) {
     // both paths: every account starts with the Employee system role (when it exists)
     const roleIds = await employeeRoleIds();
     if (roleIds) data.roleIds = roleIds;
-    await User.create(data);
+    const created = await User.create(data);
 
-    return NextResponse.json({ message: byAdmin ? messages.auth.registerOk : messages.auth.registerPending });
+    /* the admin's Add User form assigns the picked roles next, so it needs the new id */
+    return NextResponse.json(
+      byAdmin
+        ? { message: messages.auth.registerOk, data: { _id: String(created._id) } }
+        : { message: messages.auth.registerPending }
+    );
   } catch (error) {
     if (error instanceof HttpError) return NextResponse.json(errorBody(error), { status: error.status });
     if (isDuplicate(error)) return NextResponse.json({ message: duplicateMessage(error) }, { status: 400 });

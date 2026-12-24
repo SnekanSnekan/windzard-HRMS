@@ -247,6 +247,8 @@ export function DatePicker({ id, kind, value, onValueChange, min, max, invalid, 
           aria-invalid={invalid || undefined}
           aria-describedby={invalid && id ? `${id}-error` : undefined}
           onChange={(event) => commitTyped(event.target.value)}
+          // clicking anywhere on the box opens the calendar, not only the icon
+          onClick={() => !open && openCalendar()}
           onBlur={() => {
             // a half-typed date is passed on as typed so the form can report it
             if (text && text.length < 10) onValueChange(text);

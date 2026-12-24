@@ -27,7 +27,7 @@ const todayIst = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice
 const startOf = (day: string) => new Date(`${day}T09:30:00+05:30`).toISOString();
 const endOf = (day: string) => new Date(`${day}T18:30:00+05:30`).toISOString();
 
-type Errors = Partial<Record<'startDate' | 'endDate' | 'reason', string>>;
+type Errors = Partial<Record<'howMany' | 'startDate' | 'endDate' | 'reason', string>>;
 
 export default function LeaveFormScreen() {
   const router = useRouter();
@@ -43,7 +43,8 @@ export default function LeaveFormScreen() {
     enabled: editing,
   });
 
-  const [howMany, setHowMany] = useState<HowMany>(ONE_DAY);
+  // nothing picked on a new request: How Many Days is required
+  const [howMany, setHowMany] = useState<HowMany | ''>('');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [reason, setReason] = useState('');
@@ -67,6 +68,7 @@ export default function LeaveFormScreen() {
   function validate(): Errors {
     const out: Errors = {};
     const today = todayIst();
+    if (!howMany) out.howMany = 'How Many Days is required';
     if (!start) out.startDate = 'Start Date is required';
     else if (start !== initial.start && start < today) out.startDate = 'Date cannot be in the past';
     if (howMany === MANY_DAYS) {
@@ -125,9 +127,11 @@ export default function LeaveFormScreen() {
             label="How Many Days"
             options={HOW_MANY}
             value={howMany}
+            required
+            error={errors.howMany}
             onChange={(v) => {
               setHowMany(v);
-              setErrors((e) => ({ ...e, endDate: undefined }));
+              setErrors((e) => ({ ...e, howMany: undefined, endDate: undefined }));
             }}
           />
           <DateInput

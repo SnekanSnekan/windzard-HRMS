@@ -48,12 +48,13 @@ describe("the wrapper's default", () => {
   });
 });
 
-describe("both menus that use it", () => {
+describe("the menu that uses it", () => {
   /*
    * Neither passes the prop, so both rely on the default above — which is the
    * point of defaulting it in one place rather than patching two call sites.
    */
-  for (const path of ["src/features/tasks/components/work-status-report.tsx", "src/features/theme/theme-toggle.tsx"]) {
+  // the theme toggle used to be the second one; it is now a one-click button, not a menu
+  for (const path of ["src/features/tasks/components/work-status-report.tsx"]) {
     test(`${path} is a single-choice menu`, () => {
       const source = code(path);
       assert.match(source, /DropdownMenuRadioGroup/, "a radio group is one choice");

@@ -148,6 +148,28 @@ function AccessPanel({ userId }: { userId: string }) {
 
   const effectiveGrants = cleanGrants(data.effective.grants);
 
+  /*
+   * While roles are being picked, the grid below previews what the user WOULD
+   * get, so ticking Admin shows Admin's access before Save. It needs every
+   * role's grants (rolesQuery); without them the saved access stays shown.
+   * Changed boxes are marked against the saved access.
+   */
+  const fullRoles: Role[] = rolesQuery.data ?? [];
+  const preview = dirty && fullRoles.length > 0
+    ? (() => {
+        const picked = fullRoles.filter((role) => selected.includes(role._id));
+        const sources: Record<string, string[]> = {};
+        const union: Record<string, string[]> = {};
+        for (const role of picked) {
+          for (const [moduleKey, actions] of Object.entries(cleanGrants(role.grants))) {
+            union[moduleKey] = [...new Set([...(union[moduleKey] ?? []), ...actions])];
+            for (const action of actions) (sources[`${moduleKey}:${action}`] ??= []).push(role.name);
+          }
+        }
+        return { grants: cleanGrants(union), superAdmin: picked.some((role) => role.superAdmin), sources };
+      })()
+    : null;
+
   return (
     <div className="flex flex-col gap-5">
       <div>
@@ -229,13 +251,24 @@ function AccessPanel({ userId }: { userId: string }) {
       )}
 
       <div>
-        <p className="mb-2 text-xs font-medium text-muted">Effective permissions</p>
-        <p className="mb-3 text-xs text-muted">
-          {data.effective.superAdmin
-            ? "Holds the Admin role: every permission, always."
-            : "Everything this user's roles allow together. Hover a tick to see which role grants it."}
+        <p className="mb-2 text-xs font-medium text-muted">
+          Effective permissions
+          {preview && <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand">Preview — not saved yet</span>}
         </p>
-        <PermissionGrid grants={effectiveGrants} superAdmin={data.effective.superAdmin} sources={data.sources} />
+        <p className="mb-3 text-xs text-muted">
+          {(preview ? preview.superAdmin : data.effective.superAdmin)
+            ? preview
+              ? "With the Admin role picked: every permission, always."
+              : "Holds the Admin role: every permission, always."
+            : preview
+              ? "What the picked roles would allow together. Marked boxes change on Save roles."
+              : "Everything this user's roles allow together. Hover a tick to see which role grants it."}
+        </p>
+        {preview ? (
+          <PermissionGrid grants={preview.grants} superAdmin={preview.superAdmin} sources={preview.sources} baseline={data.effective.superAdmin ? undefined : effectiveGrants} />
+        ) : (
+          <PermissionGrid grants={effectiveGrants} superAdmin={data.effective.superAdmin} sources={data.sources} />
+        )}
       </div>
     </div>
   );

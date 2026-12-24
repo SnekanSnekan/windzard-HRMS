@@ -83,6 +83,10 @@ type UserFormProps = {
    */
   hiddenFields?: ReadonlySet<string>;
   lockedFields?: ReadonlySet<string>;
+  /** shown under Basic details (Add User: the role picker) */
+  basicExtra?: ReactNode;
+  /** an extra group on the review step, after Basic details */
+  reviewExtra?: ReviewGroup;
 };
 
 const NONE: ReadonlySet<string> = new Set();
@@ -104,7 +108,16 @@ export const USER_FORM_ID = "user-form";
  * order: photo, basic, personal, education, experience, salary, bank, earnings,
  * checklist + signer.
  */
-export function UserForm({ record, onSubmit, onCancel, submitting = false, hiddenFields = NONE, lockedFields = NONE }: UserFormProps) {
+export function UserForm({
+  record,
+  onSubmit,
+  onCancel,
+  submitting = false,
+  hiddenFields = NONE,
+  lockedFields = NONE,
+  basicExtra,
+  reviewExtra,
+}: UserFormProps) {
   const isEdit = Boolean(record);
   /** Only the fields the caller may see, with the ones they may not change disabled. */
   const visible = (fields: FieldConfig[]) =>
@@ -359,6 +372,7 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false, hidde
     const sec = (id: string) => sections.find((section) => section.id === id)!;
     return [
       group("Basic details", stepIndex("basic"), sec("basic").fields),
+      ...(reviewExtra ? [{ ...reviewExtra, step: stepIndex("basic") }] : []),
       group("Personal details", stepIndex("personal"), sec("personal").fields),
       { title: "Education", step: stepIndex("education"), items: rows(educationRepeater) },
       { title: "Employment experience", step: stepIndex("experience"), items: [...[empExpField].map((field) => ({ label: field.label, value: <ReviewValue field={field} value={state.values[field.name]} /> })), ...(experienced ? rows(experienceRepeater) : [])] },
@@ -461,6 +475,7 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false, hidde
         )}
 
         {show("basic") && sectionBlock("basic")}
+        {steps[stepper.index].sections.includes("basic") && basicExtra}
         {show("personal") && sectionBlock("personal")}
 
         {show("education") && (

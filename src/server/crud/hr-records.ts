@@ -78,6 +78,35 @@ const requiredDate = (label: string) => required(label, 64);
 const requiredRef = (label: string) =>
   z.string({ error: `${label} is required` }).regex(/^[0-9a-fA-F]{24}$/, `${label} is required`);
 
+/**
+ * The All Payslips filter drawer: `?employee=<user id>` and a period range of
+ * months, `?from=yyyy-MM` / `?to=yyyy-MM` (both inclusive, IST months).
+ *
+ * The employee goes in `$and`, never as a plain `user` key: the route spreads
+ * these filters AFTER the owner filter, so a plain key would replace an
+ * employee's own `user` scope and let them read someone else's pay.
+ */
+export function payslipFilters(params: URLSearchParams): Record<string, unknown> {
+  const month = (value: string | null) => (value && /^\d{4}-\d{2}$/.test(value) ? value : null);
+  const from = month(params.get("from"));
+  const to = month(params.get("to"));
+  const employee = params.get("employee");
+  const startOf = (ym: string) => new Date(`${ym}-01T00:00:00+05:30`);
+  const afterMonth = (ym: string) => {
+    const [y, m] = ym.split("-").map(Number);
+    const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+    return startOf(next);
+  };
+  const and: Record<string, unknown>[] = [];
+  if (employee && /^[a-f\d]{24}$/i.test(employee)) and.push({ user: employee });
+  if (from || to) {
+    and.push({
+      payslipDateAndTime: { ...(from ? { $gte: startOf(from) } : {}), ...(to ? { $lt: afterMonth(to) } : {}) },
+    });
+  }
+  return and.length ? { $and: and } : {};
+}
+
 /* ---------- schemas ---------- */
 
 export const leaveRequestSchema = z.object({
@@ -354,8 +383,9 @@ export const hrRecords = {
         PAYSLIP_REFS,
       ],
     ],
-    searchFields: ["status", "netEarnings"],
+    searchFields: ["status", "netEarnings", "user.firstName", "user.lastName", "user.email", "user.mobileNumber"],
     sortFields: { payslipDateAndTime: "payslipDateAndTime", netEarnings: "netEarnings", status: "status" },
+    filters: payslipFilters,
     messages: {
       list: "All payslips Fetched Successfully",
       create: "payslip created successfully",

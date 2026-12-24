@@ -211,7 +211,8 @@ export function PunchRegister({ userId }: { userId?: string }) {
                 return (
                   <div key={field} className="flex flex-col items-center gap-1">
                     <Button
-                      className="w-full"
+                      // a spent punch stays readable: grey fill instead of the 50% fade
+                      className="w-full disabled:bg-well disabled:text-ink-2 disabled:opacity-100 disabled:ring-0"
                       // the day-opening punch keeps the legacy dark button
                       variant={field === "officeIn" && !record ? "dark" : undefined}
                       disabled={blocked || busy}
@@ -225,7 +226,7 @@ export function PunchRegister({ userId }: { userId?: string }) {
                       <span className={cn("size-2 rounded-full", dot)} aria-hidden="true" />
                       {label}
                     </Button>
-                    {time ? <span className="text-[11px] tabular-nums text-muted">{formatTime(time)}</span> : null}
+                    {time ? <span className="text-[11px] font-medium tabular-nums text-ink-2">{formatTime(time)}</span> : null}
                   </div>
                 );
               })}

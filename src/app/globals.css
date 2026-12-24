@@ -38,12 +38,12 @@
 
   --color-ink: #1c1c20;
   --color-ink-2: #4b4a52;
-  --color-muted: #8d8b93;
-  --color-subtle: #bdbbc2;
+  --color-muted: #6e6c74;
+  --color-subtle: #9e9ca4;
   --color-line: #eeecef;
-  --color-canvas: #f3eff1;
+  --color-canvas: #ece7ea;
   --color-surface: #ffffff;
-  --color-well: #ebe6e9;
+  --color-well: #e2dce0;
 
   /* Always-dark surface with white text (punch card, dark CTA cards, active pills) */
   --color-inverse: #1c1c20;
@@ -103,7 +103,7 @@
  * screen follows the theme without touching its classes.
  */
 :root {
-  --background: #f3eff1;
+  --background: #ece7ea;
   --foreground: #1c1c20;
   --card: #ffffff;
   --card-foreground: #1c1c20;
@@ -111,10 +111,10 @@
   --popover-foreground: #1c1c20;
   --primary: #e6494c;
   --primary-foreground: #ffffff;
-  --secondary: #ebe6e9;
+  --secondary: #e2dce0;
   --secondary-foreground: #1c1c20;
-  --muted-foreground: #8d8b93;
-  --accent: #ebe6e9;
+  --muted-foreground: #6e6c74;
+  --accent: #e2dce0;
   --accent-foreground: #1c1c20;
   --destructive: #cf3a3d;
   --border: #eeecef;
@@ -130,7 +130,7 @@
   --sidebar-foreground: #1c1c20;
   --sidebar-primary: #e6494c;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ebe6e9;
+  --sidebar-accent: #e2dce0;
   --sidebar-accent-foreground: #1c1c20;
   --sidebar-border: #eeecef;
   --sidebar-ring: #e6494c;

@@ -124,7 +124,15 @@ export type ResourceConfig<T extends Doc = Doc> = {
    * Server-driven screens only: a client-side list is already filtered in the
    * browser by the search box.
    */
-  selectFilters?: { key: string; label: string; placeholder?: string; choices: { value: string; label: string }[] }[];
+  selectFilters?: {
+    key: string;
+    label: string;
+    placeholder?: string;
+    /** a short fixed set of choices ... */
+    choices?: { value: string; label: string }[];
+    /** ...or read from an API list, as a select field's `options` (e.g. departments) */
+    options?: OptionSource;
+  }[];
   /** narrow the list for this user (e.g. employees see their own requests) */
   selectRows?: (rows: T[], session: Session) => T[];
   /**
@@ -148,6 +156,15 @@ export type ResourceConfig<T extends Doc = Doc> = {
   canDeleteRow?: (row: T, session: Session) => boolean;
   /** extra per-row buttons, rendered before Edit/Delete */
   rowActions?: (row: T, session: Session) => ReactNode;
+  /**
+   * Bulk actions: when this returns something for the session, the table gets
+   * a checkbox column and these controls show in the page header while rows
+   * are ticked (the Tasks page's "Edit Selected" pattern). `clear` unticks
+   * every row, for after a successful action.
+   */
+  bulkActions?: (selected: T[], session: Session, clear: () => void) => ReactNode;
+  /** Who gets the checkbox column at all; without it, nobody (default). */
+  canSelect?: (session: Session) => boolean;
   /** extra header buttons, rendered before "Add …" */
   headerActions?: (session: Session) => ReactNode;
   /** content between the header and the table (stats, filters) */

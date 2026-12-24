@@ -1,15 +1,21 @@
 
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { parseAsString, useQueryStates } from "nuqs";
 import { ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { legacyDeleteConfirm } from "@/features/resources/types";
 import {
+  useResourceList,
   useServerList,
   useResourceMutations,
 } from "@/features/resources/use-resource";
+import { SearchableSelect } from "@/components/filters/searchable-select";
+import { DatePicker } from "@/ui/date-picker";
+import { FilterDrawer } from "@/ui/filter-drawer";
+import { FieldShell } from "@/ui/form-controls";
 import { formatMonth } from "@/lib/dates";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
@@ -75,7 +81,28 @@ export function PayslipsScreen() {
   const canEdit = useCan("PY-PSL", "edit");
   const canDelete = useCan("PY-PSL", "delete");
 
-  const { rows, total, isLoading } = useServerList<Payslip>(ENDPOINT);
+  // the filter drawer's values live in the URL, like the table's own q / sort / page
+  const [filters, setFilters] = useQueryStates({
+    employee: parseAsString.withDefault(""),
+    from: parseAsString.withDefault(""),
+    to: parseAsString.withDefault(""),
+  });
+  const setFilter = (key: keyof typeof filters, value: string) => void setFilters({ [key]: value || null });
+  const resetFilters = () => void setFilters({ employee: null, from: null, to: null });
+  const active = Object.values(filters).filter(Boolean).length;
+
+  // Employee is only for someone who sees everyone's payslips
+  const { data: users = [] } = useResourceList("/api/users/allusers", allRows);
+  const employeeOptions = useMemo(
+    () =>
+      users.map((user) => {
+        const name = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
+        return { value: String(user._id), label: name ? `${name} (${user.email ?? ""})` : String(user.email ?? "") };
+      }),
+    [users]
+  );
+
+  const { rows, total, isLoading } = useServerList<Payslip>(ENDPOINT, true, filters);
 
   const { remove } = useResourceMutations(ENDPOINT);
 
@@ -91,6 +118,43 @@ export function PayslipsScreen() {
     <Page
       title={allRows ? "All payslips" : "My payslips"}
       description="Payslips"
+      titleAside={
+        <FilterDrawer active={active} onReset={resetFilters}>
+          {allRows && (
+            <FieldShell id="filter-employee" label="Employee" className="sm:col-span-2">
+              <SearchableSelect
+                id="filter-employee"
+                options={employeeOptions}
+                value={filters.employee}
+                onValueChange={(value) => setFilter("employee", value)}
+                placeholder="All Employees"
+                searchPlaceholder="Search employee..."
+                clearable
+              />
+            </FieldShell>
+          )}
+          <FieldShell id="filter-from" label="Period From">
+            <DatePicker
+              id="filter-from"
+              kind="month"
+              value={filters.from}
+              max={filters.to || undefined}
+              onValueChange={(value) => setFilter("from", value)}
+              placeholder="Select month"
+            />
+          </FieldShell>
+          <FieldShell id="filter-to" label="Period To">
+            <DatePicker
+              id="filter-to"
+              kind="month"
+              value={filters.to}
+              min={filters.from || undefined}
+              onValueChange={(value) => setFilter("to", value)}
+              placeholder="Select month"
+            />
+          </FieldShell>
+        </FilterDrawer>
+      }
       actions={
         canCreate && (
         <Button

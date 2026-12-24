@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { ResourcePage } from "@/features/resources/resource-page";
 import { useCan } from "@/features/rbac/use-permissions";
 import { canDeleteRequest } from "@/features/resources/request-status";
+import { ApprovalBulkActions, ApprovalSelect, type ApprovalTarget } from "@/features/resources/approval-controls";
 import { str, type ResourceConfig, type Session } from "@/features/resources/types";
 import { Button } from "@/ui/button";
 import { compact, formatDayMonthYear, refId, toMonthInput } from "./format";
@@ -17,6 +18,9 @@ import type { Doc } from "@/features/resources/use-resource";
 import type { Payslip, PayslipRequest } from "./types";
 
 const ENDPOINT = "/api/payslip-requests";
+
+/** Deciding from the table, as on Leave Requests: the decision is `status`, gated by PY-REQ:approve. */
+const APPROVAL: ApprovalTarget = { endpoint: ENDPOINT, module: "PY-REQ", field: "status", noun: "payslip request" };
 
 /** " Status" badge (legacy antd Badge): yes → Approved, no → Not Approved, else In Processing */
 function StatusBadge({ status }: { status?: string }) {
@@ -94,10 +98,21 @@ export function payslipRequestsConfig(allRows: boolean): ResourceConfig<PayslipR
         id: "status",
         header: " Status",
         value: (row) => (row.status === "yes" ? "Approved" : row.status === "no" ? "Not Approved" : "In Processing"),
-        cell: (row) => <StatusBadge status={row.status} />,
+        // the approver changes it right here (Requests screen); others see the badge
+        cell: (row) =>
+          allRows ? (
+            <ApprovalSelect target={APPROVAL} id={row._id} value={row.status} fallback={<StatusBadge status={row.status} />} />
+          ) : (
+            <StatusBadge status={row.status} />
+          ),
       },
     ],
     rowActions: (row) => <ViewPayslipButton row={row} />,
+    // tick rows and decide them together (Requests screen, approvers only)
+    canSelect: (session) => allRows && session.can("PY-REQ", "approve"),
+    bulkActions: (selected, _session, clear) => (
+      <ApprovalBulkActions target={APPROVAL} ids={selected.map((row) => row._id)} clear={clear} />
+    ),
     fields: [
       { name: "payslipPeriod", label: "Payslip Month", kind: "month" },
       {

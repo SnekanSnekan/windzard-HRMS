@@ -27,6 +27,7 @@ import { downloadCsv } from "@/lib/csv";
 import { displayValue } from "@/lib/display";
 import { notify } from "@/lib/toast";
 import { Button } from "@/ui/button";
+import { Checkbox } from "@/ui/checkbox";
 import { tableToCsv } from "./table-csv";
 import { usePermissions } from "@/features/rbac/use-permissions";
 import { can } from "@/lib/rbac/can";
@@ -85,6 +86,12 @@ type DataTableProps<T> = {
   toolbar?: ReactNode;
   /** Replaces the default empty-row text (e.g. a message with a "Clear Filters" action) */
   emptyState?: ReactNode;
+  /**
+   * Adds a checkbox column (pinned left, before S.No) for bulk actions, as on
+   * the Tasks table. `selected` holds `rowKey` values; the header box toggles
+   * every row on the page in view.
+   */
+  selection?: { selected: string[]; onChange: (ids: string[]) => void };
   /**
    * Server-driven mode. `rows` is then one page the API already searched,
    * sorted and paged, and `total` is how many rows match the current query.
@@ -151,6 +158,7 @@ export function DataTable<T>({
   emptyState,
   server,
   exportCsv,
+  selection,
 }: DataTableProps<T>) {
   const [query, setQuery] = useQueryStates({
     q: parseAsString.withDefault(""),
@@ -248,7 +256,16 @@ export function DataTable<T>({
   const filteredCount = server ? server.total : table.getFilteredRowModel().rows.length;
   const pageCount = Math.max(1, table.getPageCount());
   const firstIndex = pagination.pageIndex * pageSize;
-  const columnCount = columns.length + (serialNumber ? 1 : 0) + (actions ? 1 : 0);
+  const columnCount = columns.length + (serialNumber ? 1 : 0) + (actions ? 1 : 0) + (selection ? 1 : 0);
+
+  // the page in view, for the header checkbox
+  const pageKeys = pageRows.map((row) => rowKey(row.original as T));
+  const picked = new Set(selection?.selected ?? []);
+  const pagePicked = pageKeys.filter((key) => picked.has(key)).length;
+  const toggleRow = (key: string, on: boolean) =>
+    selection?.onChange(on ? [...picked, key] : [...picked].filter((id) => id !== key));
+  const togglePage = (on: boolean) =>
+    selection?.onChange(on ? [...new Set([...picked, ...pageKeys])] : [...picked].filter((id) => !pageKeys.includes(id)));
 
   // Filtering can shrink the result set below the URL's page: step back to the last valid page
   const pageOutOfRange = !isLoading && pagination.pageIndex >= pageCount;
@@ -305,13 +322,24 @@ export function DataTable<T>({
           table shorter than the cap is unaffected. */}
       <div className= "tasks-table-scroll max-h-[70vh] overflow-auto rounded-2xl ring-1 ring-line">
         <table data-wz className="w-full min-w-[40rem] border-separate border-spacing-0 text-left text-[13px]">
-          <thead className="sticky top-0 z-20 bg-well text-xs text-muted">
+          <thead className="sticky top-0 z-20 bg-well text-[13px] text-ink-2 [&_th]:font-semibold">
             <tr>
               {/* Pinned left, the mirror of the Action column below: the row
                   number is how a person keeps their place while the columns
                   scroll, so it is the one thing that must not scroll away. */}
+              {selection && (
+                <th className="sticky left-0 z-10 w-11 bg-well px-3 py-3">
+                  <Checkbox
+                    aria-label="Select all rows on this page"
+                    checked={pageKeys.length > 0 && pagePicked === pageKeys.length}
+                    indeterminate={pagePicked > 0 && pagePicked < pageKeys.length}
+                    onChange={(event) => togglePage(event.target.checked)}
+                  />
+                </th>
+              )}
+              {/* left-11 = the checkbox column's width (size-5 box + px-3 each side) */}
               {serialNumber && (
-                <th className="sticky left-0 z-10 w-16 bg-well px-4 py-3 font-medium">S.No</th>
+                <th className={cn("sticky z-10 w-16 bg-well px-4 py-3 font-medium", selection ? "left-11" : "left-0")}>S.No</th>
               )}
               {headerGroup.headers.map((header, index) => {
                 const column = columns[index];
@@ -360,9 +388,13 @@ export function DataTable<T>({
             {!isLoading &&
               pageRows.map((row, index) => {
                 const original = row.original as T;
+                const key = rowKey(original);
+                const isPicked = picked.has(key);
+                // a sticky cell paints its own background, so it follows the row's
+                const pinnedBg = isPicked ? "bg-brand-50" : "bg-surface group-hover:bg-canvas";
                 return (
                   <tr
-                    key={rowKey(original)}
+                    key={key}
                     /*
                      * Focusable and Enter/Space-activated, so the row is not a
                      * mouse-only affordance. The row stays a row for screen
@@ -386,12 +418,22 @@ export function DataTable<T>({
                       },
                     })}
                     className={cn(
-                      "group hover:bg-canvas",
+                      "group",
+                      isPicked ? "bg-brand-50" : "hover:bg-canvas",
                       onRowClick && "cursor-pointer focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand"
                     )}
                   >
+                    {selection && (
+                      <td className={cn("sticky left-0 z-10 w-11 border-t border-line px-3 py-2", pinnedBg)}>
+                        <Checkbox
+                          aria-label="Select row"
+                          checked={isPicked}
+                          onChange={(event) => toggleRow(key, event.target.checked)}
+                        />
+                      </td>
+                    )}
                     {serialNumber && (
-                      <td className="sticky left-0 z-10 border-t border-line bg-surface px-4 py-3 text-muted group-hover:bg-canvas">
+                      <td className={cn("sticky z-10 border-t border-line px-4 py-3 text-muted", selection ? "left-11" : "left-0", pinnedBg)}>
                         {firstIndex + index + 1}
                       </td>
                     )}
@@ -409,7 +451,7 @@ export function DataTable<T>({
                        * group-hover follows the row's hover so the pinned cell
                        * does not stay a different colour from its own row.
                        */
-                      <td className="sticky right-0 z-10 border-t border-line bg-surface px-4 py-2 group-hover:bg-canvas">
+                      <td className={cn("sticky right-0 z-10 border-t border-line px-4 py-2", pinnedBg)}>
                         <div className="flex justify-end gap-1.5">{actions(original)}</div>
                       </td>
                     )}

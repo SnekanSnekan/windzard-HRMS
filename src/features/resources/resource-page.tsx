@@ -1,24 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import {
-  ChevronDown,
+  FilterX,
   Pencil,
   Plus,
   RotateCcw,
   SlidersHorizontal,
   Trash2,
+  X,
 } from "lucide-react";
 
 import { DatePicker } from "@/ui/date-picker";
 import { SearchableSelect } from "@/components/filters/searchable-select";
-import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
 import { DataTable } from "@/ui/data-table";
 import { Dialog } from "@/ui/dialog";
 import { Page } from "@/ui/page";
-import { ResourceForm } from "./resource-form";
+import { ResourceForm, useFieldOptions } from "./resource-form";
 import { arrayKinds } from "@/fields/kinds";
 import { legacyDeleteConfirm, type FormValue, type FormValues, type ResourceConfig } from "./types";
 import { useResourceList, useResourceMutations, useResourcePage, type Doc } from "./use-resource";
@@ -112,7 +113,7 @@ const resetSalesFilters = () => void setSalesQuery({ from: null, to: null, clien
   /* the parser map is built at runtime, so the keys are not in its type */
   const filterValue = (key: string) => String((filterValues as Record<string, unknown>)[key] ?? "");
 
-  const [tableState] = useQueryStates({
+  const [tableState, setTableState] = useQueryStates({
     q: parseAsString.withDefault(""),
     sort: parseAsString.withDefault(""),
     page: parseAsInteger.withDefault(1),
@@ -242,6 +243,12 @@ const activeSalesFilters = Object.values(salesFilters).filter(
 
   const close = () => setModal((state) => ({ ...state, open: false }));
 
+  // bulk selection: only rows still on screen count, so paging or filtering drops the rest
+  const selectable = Boolean(config.bulkActions && config.canSelect?.(session));
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
+  const pickedRows = selectable ? (rows ?? []).filter((row) => pickedIds.includes(row._id)) : [];
+  const clearPicked = () => setPickedIds([]);
+
   const submit = async (values: FormValues) => {
     const record = modal.record;
     const body = config.toPayload ? await config.toPayload(values, record, session) : { ...values };
@@ -256,8 +263,29 @@ const activeSalesFilters = Object.values(salesFilters).filter(
     <Page
       title={config.title}
       description={config.description}
+      // Sales Tasks: Filters beside the title, opening a drawer (the All Tasks layout)
+      titleAside={
+        isSalesTasks ? (
+          <div className="flex items-center gap-2">
+            <Button className="h-11 px-6 text-sm" onClick={() => setFiltersOpen(true)} aria-haspopup="dialog">
+              <SlidersHorizontal size={17} className="text-brand" />
+              Filters
+              {activeSalesFilters > 0 && (
+                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand">{activeSalesFilters}</span>
+              )}
+            </Button>
+            {activeSalesFilters > 0 && (
+              <Button size="sm" variant="ghost" onClick={resetSalesFilters}>
+                <RotateCcw size={13} />
+                Reset
+              </Button>
+            )}
+          </div>
+        ) : undefined
+      }
       actions={
         <>
+          {pickedRows.length > 0 && config.bulkActions?.(pickedRows, session, clearPicked)}
           {config.headerActions?.(session)}
           {can.create && (
             <Button variant="primary" onClick={() => setModal({ open: true, record: null })}>
@@ -271,53 +299,32 @@ const activeSalesFilters = Object.values(salesFilters).filter(
       {config.above?.(rows, session)}
 
 {isSalesTasks && (
-  <section className="overflow-hidden rounded-2xl bg-canvas ring-1 ring-line">
-    <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-      <button
-        type="button"
-        aria-expanded={filtersOpen}
-        aria-controls="sales-task-filters"
-        onClick={() => setFiltersOpen((prev) => !prev)}
-        className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-semibold text-ink"
-      >
-        <SlidersHorizontal size={16} className="text-brand" />
+        <DialogPrimitive.Root open={filtersOpen} onOpenChange={setFiltersOpen}>
+          <DialogPrimitive.Portal>
+            <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/30 duration-150 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+            <DialogPrimitive.Popup
+              aria-describedby={undefined}
+              className="wz-app fixed inset-y-1 right-1 z-50 flex w-full max-w-[680px] flex-col rounded-3xl bg-surface text-sm text-ink shadow-2xl ring-1 ring-line outline-none duration-200 data-open:animate-in data-open:slide-in-from-right data-closed:animate-out data-closed:slide-out-to-right"
+            >
+              <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+                <div className="flex items-center gap-3">
+                  <span className="flex size-9 items-center justify-center rounded-xl bg-brand-50 text-brand">
+                    <SlidersHorizontal size={16} aria-hidden="true" />
+                  </span>
+                  <DialogPrimitive.Title className="text-[15px] font-semibold">
+                    Filters{activeSalesFilters > 0 ? ` (${activeSalesFilters})` : ""}
+                  </DialogPrimitive.Title>
+                </div>
+                <DialogPrimitive.Close
+                  aria-label="Close"
+                  className="flex size-8 items-center justify-center rounded-full text-muted hover:bg-well hover:text-ink"
+                >
+                  <X size={16} aria-hidden="true" />
+                </DialogPrimitive.Close>
+              </header>
 
-        <span>Filters</span>
-
-        {activeSalesFilters > 0 && (
-          <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand">
-            {activeSalesFilters}
-          </span>
-        )}
-
-        <ChevronDown
-          size={16}
-          className={cn(
-            "ml-1 text-muted transition-transform duration-200",
-            filtersOpen && "rotate-180"
-          )}
-        />
-      </button>
-
-      <Button size="sm" onClick={resetSalesFilters}>
-        <RotateCcw size={13} />
-        Reset
-      </Button>
-    </div>
-
-    <div
-      id="sales-task-filters"
-      aria-hidden={!filtersOpen}
-      inert={!filtersOpen}
-      className={cn(
-        "grid transition-[grid-template-rows,opacity] duration-300 ease-in-out",
-        filtersOpen
-          ? "grid-rows-[1fr] opacity-100"
-          : "grid-rows-[0fr] opacity-0"
-      )}
-    >
-      <div className="min-h-0 overflow-hidden">
-        <div className="grid grid-cols-1 gap-3 border-t border-line p-4 sm:grid-cols-2 lg:grid-cols-4">
+              {/* each filter applies as it changes; the drawer only holds them (same as All Tasks) */}
+              <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-1 gap-3 overflow-y-auto px-5 py-4 sm:grid-cols-2">
 
 <div className="flex flex-col gap-1.5">
   <label
@@ -422,37 +429,58 @@ const activeSalesFilters = Object.values(salesFilters).filter(
               clearable
             />
           </div>
-        </div>
-      </div>
-    </div>
-  </section>
-)}
+              </div>
+
+              <footer className="flex justify-end gap-2 border-t border-line px-5 py-4">
+                <Button onClick={resetSalesFilters}>
+                  <RotateCcw size={13} />
+                  Reset
+                </Button>
+                <Button variant="primary" onClick={() => setFiltersOpen(false)}>
+                  Done
+                </Button>
+              </footer>
+            </DialogPrimitive.Popup>
+          </DialogPrimitive.Portal>
+        </DialogPrimitive.Root>
+      )}
 
       <DataTable
         rows={rows}
         columns={config.columns}
         rowKey={(row) => row._id}
         isLoading={isLoading}
+        selection={selectable ? { selected: pickedRows.map((row) => row._id), onChange: setPickedIds } : undefined}
         server={serverTotal === undefined ? undefined : { total: serverTotal }}
         searchPlaceholder={config.searchPlaceholder}
         emptyText={typeof config.emptyText === "string" ? config.emptyText : undefined}
         /* the table puts its toolbar on the search row, to the right of the box */
-        toolbar={selectFilters.map((filter) => (
-          <div key={filter.key} data-labelled-filter className="flex w-full flex-col gap-1.5 sm:w-48">
-            <label htmlFor={`filter-${filter.key}`} className="text-xs font-medium text-ink-2">
-              {filter.label}
-            </label>
-            <SearchableSelect
-              id={`filter-${filter.key}`}
-              options={filter.choices}
-              value={filterValue(filter.key)}
-              onValueChange={(value) => setSelectFilter(filter.key, value)}
-              placeholder={filter.placeholder ?? "All"}
-              searchPlaceholder={filter.placeholder ?? "All"}
-              allLabel="All"
-            />
-          </div>
-        ))}
+        toolbar={
+          selectFilters.length > 0 && (
+            <>
+              {selectFilters.map((filter) => (
+                <SelectFilterControl
+                  key={filter.key}
+                  filter={filter}
+                  value={filterValue(filter.key)}
+                  onValueChange={(value) => setSelectFilter(filter.key, value)}
+                />
+              ))}
+              {/* the Users page's button: drops every filter and the search, back to page 1 */}
+              <Button
+                className="self-end"
+                disabled={!tableState.q && !selectFilters.some((filter) => filterValue(filter.key))}
+                onClick={() => {
+                  void setFilterValues({ ...Object.fromEntries(selectFilters.map((filter) => [filter.key, null])), page: null });
+                  void setTableState({ q: null, page: null });
+                }}
+              >
+                <FilterX size={14} />
+                Clear Filters
+              </Button>
+            </>
+          )
+        }
         actions={(row) => (
           <>
             {config.rowActions?.(row, session)}
@@ -496,5 +524,29 @@ const activeSalesFilters = Object.values(salesFilters).filter(
         )}
       </Dialog>
     </Page>
+  );
+}
+
+type SelectFilter = NonNullable<ResourceConfig<Doc>["selectFilters"]>[number];
+
+/** One labelled dropdown filter above the table; its options are fixed or read from an API list. */
+function SelectFilterControl({ filter, value, onValueChange }: { filter: SelectFilter; value: string; onValueChange: (value: string) => void }) {
+  const { options, isLoading } = useFieldOptions({ name: filter.key, label: filter.label, kind: "select", choices: filter.choices, options: filter.options });
+  const placeholder = isLoading ? "Loading…" : (filter.placeholder ?? "All");
+  return (
+    <div data-labelled-filter className="flex w-full flex-col gap-1.5 sm:w-48">
+      <label htmlFor={`filter-${filter.key}`} className="text-xs font-medium text-ink-2">
+        {filter.label}
+      </label>
+      <SearchableSelect
+        id={`filter-${filter.key}`}
+        options={options}
+        value={value}
+        onValueChange={onValueChange}
+        placeholder={placeholder}
+        searchPlaceholder={`Search ${filter.label.toLowerCase()}`}
+        allLabel="All"
+      />
+    </div>
   );
 }

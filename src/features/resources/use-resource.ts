@@ -163,6 +163,24 @@ export function useResourceMutations(endpoint: string, listEndpoint = endpoint) 
       },
       ...handlers,
     }),
+    /** Several updates (each body carries its `_id`), one at a time; a failure says how many went through. */
+    updateMany: useMutation({
+      mutationFn: async ({ bodies, message }: { bodies: Record<string, unknown>[]; message: string }) => {
+        let done = 0;
+        for (const body of bodies) {
+          try {
+            await http.put(endpoint, body);
+          } catch (error) {
+            if (done) await refresh();
+            const reason = error instanceof Error ? error.message : String(error);
+            throw new Error(`${done} of ${bodies.length} updated. ${reason}`);
+          }
+          done++;
+        }
+        return { message };
+      },
+      ...handlers,
+    }),
   };
 }
 
@@ -171,14 +189,17 @@ export function useResourceMutations(endpoint: string, listEndpoint = endpoint) 
  * query string the API reads. Lets a plain list screen be server-driven
  * without reimplementing search, sorting or paging.
  */
-export function useServerList<T extends Doc>(endpoint: string, enabled = true) {
+export function useServerList<T extends Doc>(endpoint: string, enabled = true, extra: Record<string, string> = {}) {
   const [tableState] = useQueryStates({
     q: parseAsString.withDefault(""),
     sort: parseAsString.withDefault(""),
     page: parseAsInteger.withDefault(1),
     size: parseAsInteger.withDefault(DEFAULT_PAGE_SIZE),
   });
-  const query = useResourcePage<T>(`${endpoint}?${listSearchParams(tableState)}`, enabled);
+  // `extra`: a screen's own filters (e.g. ?employee=), sent alongside q / sort / page
+  const params = listSearchParams(tableState);
+  for (const [key, value] of Object.entries(extra)) if (value) params.set(key, value);
+  const query = useResourcePage<T>(`${endpoint}?${params}`, enabled);
   return {
     rows: query.data?.rows ?? [],
     total: query.data?.total ?? 0,

@@ -89,7 +89,7 @@ export function PermissionGrid({ grants, onChange, superAdmin = false, sources, 
 
       <div className="overflow-auto rounded-2xl ring-1 ring-line">
         <table data-wz className="w-full min-w-[44rem] border-separate border-spacing-0 text-left text-[13px]">
-          <thead className="sticky top-0 z-20 bg-well text-xs text-muted">
+          <thead className="sticky top-0 z-20 bg-well text-[13px] text-ink-2 [&_th]:font-semibold">
             <tr>
               <th className="px-4 py-3 font-medium">Module</th>
               {ACTIONS.map((action) => (
