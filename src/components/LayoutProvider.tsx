@@ -7,6 +7,7 @@ import { endDemoSession, isDemoMode, readDemoAccount } from "@/lib/demo";
 import { notify } from "@/lib/toast";
 import { useSessionStore } from "@/features/session/session-store";
 import { ThemeProvider } from "@/features/theme/theme-provider";
+import { BootScreen } from "@/ui/boot-screen";
 import { Toaster } from "@/ui/toaster";
 
 // Pages that need no session
@@ -20,12 +21,9 @@ const isPublicPath = (pathname: string) =>
 // Pages that bounce a signed-in user to the dashboard
 const guestOnlyPaths = ["/login", "/register", "/forgot-password"];
 
+/** The Windzard loading screen, held until the user is known (src/ui/boot-screen.tsx). */
 function Loading() {
-  return (
-    <div role="status" className="flex min-h-screen items-center justify-center bg-canvas text-[13px] text-muted">
-      Loading…
-    </div>
-  );
+  return <BootScreen hold />;
 }
 
 /**

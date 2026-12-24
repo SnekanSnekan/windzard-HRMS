@@ -351,3 +351,17 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * The opening screen, once per tab (src/ui/boot-screen.tsx, src/ui/boot-script.ts).
+ * `html[data-booted]` is set in <head> before first paint, so a tab that has
+ * already booted never flashes the server-rendered logo on a reload: the page's
+ * copy is hidden outright, and the session gate's copy shows only its spinner.
+ */
+html[data-booted] [data-boot-screen]:not([data-hold]) {
+  display: none;
+}
+html[data-booted] [data-boot-screen][data-hold] .boot-full,
+html:not([data-booted]) [data-boot-screen] .boot-mini {
+  display: none;
+}
