@@ -270,11 +270,12 @@ body {
 
 .tasks-table-scroll {
   scrollbar-width: thin;
-  scrollbar-color: var(--color-line) transparent;
+  scrollbar-color: var(--color-muted) transparent;
 }
 
 .tasks-table-scroll::-webkit-scrollbar {
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 
 .tasks-table-scroll::-webkit-scrollbar-track {
@@ -282,7 +283,7 @@ body {
 }
 
 .tasks-table-scroll::-webkit-scrollbar-thumb {
-  background: var(--color-line);
+  background: var(--color-muted);
   border-radius: 9999px;
 }
 
