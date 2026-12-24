@@ -19,6 +19,7 @@ import { PUNCH_COLORS, useColors } from '../theme/theme';
 import { FONT, radius, type } from '../theme/type';
 import { ErrorBox, SHADOW_BRAND, Skeleton, useConfirm, useToast } from '../ui/components';
 import { Icon, type IconName } from './icon';
+import { serverNow } from '../lib/server-clock';
 
 // The hero punch card (Enterprise hero-card pattern, HRMS inverse surface): live worked time,
 // the day's punch steps in the web's dot colours, a bar to 9 h, and ONE red action — the next
@@ -46,10 +47,11 @@ export function PunchCard() {
   const state = punchState(record);
   const working = Boolean(record?.officeIn) && !state.closed;
 
-  const [now, setNow] = useState(() => new Date());
+  // server-aligned, like the web: the punch stamps are the server's, so the timer measures against its clock
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
     if (!working) return;
-    const t = setInterval(() => setNow(new Date()), 1000);
+    const t = setInterval(() => setNow(serverNow()), 1000);
     return () => clearInterval(t);
   }, [working]);
 
@@ -87,7 +89,7 @@ export function PunchCard() {
     if (field === 'officeOut') {
       const ok = await confirm({
         title: 'Office Out?',
-        body: `You have worked ${formatDuration(workedMs(record, new Date()))} today. This closes your day.`,
+        body: `You have worked ${formatDuration(workedMs(record, serverNow()))} today. This closes your day.`,
         confirmLabel: 'Office Out',
         variant: 'danger',
       });

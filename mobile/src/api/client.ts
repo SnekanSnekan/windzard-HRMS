@@ -7,6 +7,8 @@
 //
 // Every HRMS route answers `{ data, message, total?, page?, limit? }`, or `{ message }` on error.
 
+import { recordServerDate } from '../lib/server-clock';
+
 export type ApiMode = 'mock' | 'real';
 export const API_MODE: ApiMode = process.env.EXPO_PUBLIC_API_MODE === 'real' ? 'real' : 'mock';
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? '';
@@ -64,6 +66,7 @@ export async function request<T>(method: Method, path: string, body?: unknown): 
     return res.body as Envelope<T>;
   }
   let res: Response;
+  const sentAt = Date.now();
   try {
     res = await fetch(`${API_URL}${path}`, {
       method,
@@ -77,6 +80,8 @@ export async function request<T>(method: Method, path: string, body?: unknown): 
   } catch {
     throw new ApiError('No connection. Check your internet and try again.', 0);
   }
+  // every response's Date header tunes the server-aligned clock the attendance timer runs on
+  recordServerDate(res.headers.get('date'), sentAt, Date.now(), res.headers.has('age'));
   const json = (await res.json().catch(() => ({}))) as Envelope<T> & { message?: string };
   if (!res.ok) throw new ApiError(json.message ?? `Request failed (${res.status})`, res.status);
   return json;

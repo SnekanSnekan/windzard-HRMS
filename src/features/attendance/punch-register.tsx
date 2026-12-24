@@ -131,8 +131,8 @@ export function PunchRegister({ userId }: { userId?: string }) {
   const [closing, setClosing] = useState<Attendance | null>(null);
 
   const officeIn = () => {
-    // new Date() serialised as the JSON body did before: an ISO string
-    const stamp = new Date().toISOString();
+    // an ISO string on the server's clock, the one the timer reads (the server stamps it too)
+    const stamp = serverNow().toISOString();
     create.mutate({ user: userId, date: stamp, officeIn: stamp, status: "Present", ipAddress });
   };
 
@@ -144,7 +144,9 @@ export function PunchRegister({ userId }: { userId?: string }) {
       setClosing(record);
       return;
     }
-    const stamp = new Date().toISOString();
+    // serverNow(), not new Date(): the cached stamp is what freezes the timer,
+    // and the timer runs on the server's clock — a local stamp made it jump
+    const stamp = serverNow().toISOString();
     const flag = `buttonDisabled${field[0].toUpperCase()}${field.slice(1)}`;
     /*
      * `update` patches the cached record before it sends, so the stamp is in

@@ -1,5 +1,6 @@
 import { api, qs } from './client';
 import type { AttendanceRecord, PunchField } from './attendance-rules';
+import { serverNow } from '../lib/server-clock';
 
 export * from './attendance-rules';
 
@@ -40,7 +41,8 @@ export async function listAttendance(
 
 /** Takes one punch now. Office In creates the day; every later punch updates `record`. */
 export async function punch(field: PunchField, record?: AttendanceRecord | null): Promise<AttendanceRecord> {
-  const stamp = new Date().toISOString();
+  // the server's clock, the one the timer reads (the server stamps the punch itself too)
+  const stamp = serverNow().toISOString();
   if (field === 'officeIn') {
     return (await api.post<AttendanceRecord>('/api/attendance', { date: stamp, officeIn: stamp, status: 'Present' })).data;
   }

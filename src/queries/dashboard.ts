@@ -198,7 +198,8 @@ export function usePunch(userId?: string) {
 
   return useMutation({
     mutationFn: async ({ action, workSummary, dayStatus }: { action: PunchAction; workSummary?: string; dayStatus?: string }) => {
-      const now = new Date().toISOString();
+      // the server's clock, as the timer reads it (the server stamps the punch itself anyway)
+      const now = serverNow().toISOString();
 
       if (action === "officeIn") {
         return http.post(attendanceEndpoints.all, { user: userId, date: now, officeIn: now, status: "Present" });
@@ -259,7 +260,13 @@ export function usePunch(userId?: string) {
 
       await queryClient.cancelQueries({ predicate: isAttendanceQuery });
       const flag = `buttonDisabled${action[0].toUpperCase()}${action.slice(1)}`;
-      return patchCachedPunch(queryClient, record._id, { [action]: new Date().toISOString(), [flag]: true });
+      /*
+       * serverNow(), not new Date(): the timer measures against serverNow(), so
+       * a stamp from the local clock froze it at a different figure on a PC
+       * whose clock is off — and it moved again when the server's stamp came
+       * back. Both now come from the same clock.
+       */
+      return patchCachedPunch(queryClient, record._id, { [action]: serverNow().toISOString(), [flag]: true });
     },
     onError: (error: unknown, _variables, snapshot?: AttendanceSnapshot) => {
       // a refused punch must not leave the timer paused
