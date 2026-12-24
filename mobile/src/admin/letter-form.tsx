@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { api } from '../api/client';
 import { createLetter, getLetter, letterKeys, updateLetter, type EmployeeLetter } from '../api/letters';
 import { ScreenFrame } from '../components/screen-frame';
+import { FORM_RECORD, formRecordLoading } from '../lib/query';
 import { DetailRow } from '../components/ui';
 import { Button, Card, ErrorBox, Skeleton, TextField, useToast } from '../ui/components';
 import { DatePickerSheet, DateInput, dayLabel } from '../ui/date-picker-sheet';
@@ -40,11 +41,11 @@ export function LetterEditor({ id }: { id?: string }) {
   const router = useRouter();
   const toast = useToast();
   const qc = useQueryClient();
-  const loaded = useQuery({ queryKey: letterKeys.one(id ?? ''), queryFn: () => getLetter(id ?? ''), enabled: Boolean(id) });
+  const loaded = useQuery({ queryKey: letterKeys.one(id ?? ''), queryFn: () => getLetter(id ?? ''), enabled: Boolean(id), ...FORM_RECORD });
 
   return (
     <ScreenFrame title={id ? 'Update Employee Letter' : 'Create Employee Letter'} subtitle="Employee Letters">
-      {id && loaded.isPending ? (
+      {id && formRecordLoading(loaded) ? (
         <Skeleton height={240} label="Loading employee letter" />
       ) : id && (loaded.isError || !loaded.data) ? (
         <ErrorBox message="Employee letter not found or unable to load it." onRetry={() => void loaded.refetch()} />

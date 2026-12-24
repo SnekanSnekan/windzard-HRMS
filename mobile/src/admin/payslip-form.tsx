@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { api } from '../api/client';
 import { createPayslip, payslipKeys, updatePayslip, type Payslip } from '../api/payslips';
 import { ScreenFrame } from '../components/screen-frame';
+import { FORM_RECORD, formRecordLoading } from '../lib/query';
 import { Button, ErrorBox, Skeleton, TextField, useToast } from '../ui/components';
 import { DatePickerSheet, DateInput, monthLabel } from '../ui/date-picker-sheet';
 import { FormHeading, ReadOnlyField, SelectField, numberError, refId, useUserOptions, type Option } from './form-parts';
@@ -125,11 +126,12 @@ export function PayslipEditor({ id }: { id?: string }) {
     queryKey: payslipKeys.one(id ?? ''),
     queryFn: async () => (await api.get<Payslip>(`/api/payslips/${encodeURIComponent(id ?? '')}`)).data,
     enabled: edit,
+    ...FORM_RECORD,
   });
 
   return (
     <ScreenFrame title={edit ? 'Update Payslip' : 'Create Payslip'} subtitle="Payslips">
-      {edit && loaded.isPending ? (
+      {edit && formRecordLoading(loaded) ? (
         <Skeleton height={240} label="Loading payslip" />
       ) : edit && (loaded.isError || !loaded.data) ? (
         <ErrorBox message={loaded.error?.message ?? 'Payslip not found.'} onRetry={() => void loaded.refetch()} />

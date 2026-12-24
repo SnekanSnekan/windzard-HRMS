@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { api } from '../api/client';
 import { ADMIN_STATUSES, EMPLOYEE_STATUSES, getTask, taskKeys, type Task } from '../api/tasks';
 import { ScreenFrame } from '../components/screen-frame';
+import { FORM_RECORD, formRecordLoading } from '../lib/query';
 import { canAny } from '../lib/can';
 import { useAccess, useUser } from '../lib/session';
 import { Button, ErrorBox, Skeleton, TextField, useToast } from '../ui/components';
@@ -103,11 +104,11 @@ export function TaskEditor({ id }: { id: string }) {
   const user = useUser();
   const access = useAccess();
   const admin = canAny(access, ['TK-TSK:view']);
-  const q = useQuery({ queryKey: taskKeys.one(id), queryFn: () => getTask(id, admin ? undefined : user?._id), enabled: Boolean(id) });
+  const q = useQuery({ queryKey: taskKeys.one(id), queryFn: () => getTask(id, admin ? undefined : user?._id), enabled: Boolean(id), ...FORM_RECORD });
 
   return (
     <ScreenFrame title="Update Task" subtitle="Tasks">
-      {q.isPending ? (
+      {formRecordLoading(q) ? (
         <Skeleton height={240} label="Loading task" />
       ) : q.isError || !q.data ? (
         <ErrorBox message={q.error?.message ?? 'Task data unavailable.'} onRetry={() => void q.refetch()} />

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { formFieldRules, getUser, updateUser, userKeys, userRights } from '../../../src/api/users';
 import { ScreenFrame } from '../../../src/components/screen-frame';
+import { FORM_RECORD, formRecordLoading } from '../../../src/lib/query';
 import { useAccess } from '../../../src/lib/session';
 import { EmptyState, ErrorBox, Skeleton, useToast } from '../../../src/ui/components';
 import { UserForm } from '../../../src/users/user-form';
@@ -16,7 +17,7 @@ export default function EditUserScreen() {
   const rights = userRights(useAccess());
   const { hidden, locked } = formFieldRules(rights, true);
 
-  const user = useQuery({ queryKey: userKeys.one(id), queryFn: () => getUser(id), enabled: rights.edit && Boolean(id) });
+  const user = useQuery({ queryKey: userKeys.one(id), queryFn: () => getUser(id), enabled: rights.edit && Boolean(id), ...FORM_RECORD });
 
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) => updateUser(id, body),
@@ -38,7 +39,7 @@ export default function EditUserScreen() {
 
   return (
     <ScreenFrame title="Edit User">
-      {user.isPending ? (
+      {formRecordLoading(user) ? (
         <>
           <Skeleton label="Loading user" />
           <Skeleton height={240} />
