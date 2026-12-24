@@ -253,10 +253,65 @@ export const punchStamp = () => new Date().toISOString();
  * Break cannot stay active and the next day's register starts clean.
  *
  * Runs on the server before each Office In, so it never depends on anyone
- * opening the dashboard.
+ * opening the dashboard. A night shift still open from before midnight is
+ * shown as today's (OPEN_SESSION_HOURS) and closed with Office Out; only a new
+ * Office In, which means that session is over, closes it here. Today's own
+ * open row is never touched, so a repeated Office In cannot close it.
  */
 export function closeStaleSessions(repo: AttendanceRepo, userId: string) {
   return repo.closeStaleSessions(userId, todayWindow().$gte, { ...ALL_FLAGS, status: AUTO_CLOSED });
+}
+
+/**
+ * How long an Office In without an Office Out stays the CURRENT session.
+ *
+ * Attendance is filed by calendar day, but a night shift (say 21:00 to 06:00)
+ * crosses midnight: from 00:00 its row belongs to yesterday, the register found
+ * no row for "today", offered Office In again and could not take Office Out.
+ * So a session opened within this many hours and still open keeps showing as
+ * today's until it is closed. Older than this, it is left for the next Office
+ * In to auto-close.
+ */
+export const OPEN_SESSION_HOURS = 16;
+
+/** Opened (Office In), not closed (no Office Out) and not auto-closed. */
+export const isOpenSession = (r: { officeIn?: unknown; officeOut?: unknown; status?: unknown }) =>
+  Boolean(r.officeIn) && !r.officeOut && r.status !== AUTO_CLOSED;
+
+/** `[now - OPEN_SESSION_HOURS, start of today)`, or null once that is empty (late in the day). */
+export function carryOverWindow(now = new Date()) {
+  const from = new Date(now.getTime() - OPEN_SESSION_HOURS * 3_600_000);
+  const to = todayWindow().$gte;
+  return from < to ? { $gte: from, $lt: to } : null;
+}
+
+/** A punch as milliseconds, whether stored as a Date or an ISO string. */
+const stampOf = (value: unknown) => new Date(value as string).getTime() || 0;
+
+/** The owner's id whether `user` is populated or not. */
+const ownerIdOf = (r: { user?: any }) => String(r.user?._id ?? r.user ?? "");
+
+/**
+ * Today's rows plus, for each user with no row today, a session they opened
+ * before midnight and have not closed yet (a night shift). `readEarlier`
+ * lists the caller's rows (their attendanceScope) for a window.
+ */
+export async function withCarriedSessions<T extends { user?: any; officeIn?: unknown; officeOut?: unknown; status?: unknown }>(
+  todayRows: T[],
+  readEarlier: (window: { $gte: Date; $lt: Date }) => Promise<T[]>
+): Promise<T[]> {
+  const window = carryOverWindow();
+  if (!window) return todayRows;
+  const hasToday = new Set(todayRows.map(ownerIdOf));
+  const carried = new Map<string, T>();
+  // newest first, so each user keeps their latest open session
+  for (const row of (await readEarlier(window)).filter(isOpenSession)) {
+    const owner = ownerIdOf(row);
+    if (hasToday.has(owner)) continue;
+    const kept = carried.get(owner);
+    if (!kept || stampOf(row.officeIn) > stampOf(kept.officeIn)) carried.set(owner, row);
+  }
+  return [...carried.values(), ...todayRows];
 }
 
 /**

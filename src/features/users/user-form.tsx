@@ -21,6 +21,7 @@ import { educationRepeater, empExpField, experienceRepeater, sections, allFields
 import { PhotoField } from "./photo-field";
 import { isEnforcedField } from "./required-fields";
 import { emptyRow, toFormState, type RepeaterRow, type UserDoc, type UserFormState } from "./user-model";
+import { ageFrom } from "./age";
 
 const spans = {
   3: "sm:col-span-6 lg:col-span-3",
@@ -148,8 +149,11 @@ export function UserForm({ record, onSubmit, onCancel, submitting = false, hidde
     });
 
   const setValue = (name: string, value: FormValue) => {
-    setState((current) => ({ ...current, values: { ...current.values, [name]: value } }));
+    // Date Of Birth fills Age (still editable); an incomplete date leaves Age as it is
+    const age = name === "dob" ? ageFrom(String(value)) : "";
+    setState((current) => ({ ...current, values: { ...current.values, [name]: value, ...(age ? { age } : {}) } }));
     clearError(name);
+    if (age) clearError("age");
   };
 
   const setRows = (repeater: Repeater, update: (rows: RepeaterRow[]) => RepeaterRow[]) =>

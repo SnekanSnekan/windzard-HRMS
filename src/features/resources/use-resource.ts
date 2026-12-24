@@ -133,6 +133,24 @@ export function useResourceMutations(endpoint: string, listEndpoint = endpoint) 
     create: useMutation({ mutationFn: (body: Record<string, unknown>) => http.post(endpoint, body), ...handlers }),
     update: useMutation({ mutationFn: (body: Record<string, unknown>) => http.put(endpoint, body), ...handlers }),
     remove: useMutation({ mutationFn: (id: string) => http.delete(`${endpoint}/${id}`), ...handlers }),
+    /** Several creates, one at a time; a failure says how many went through. */
+    createMany: useMutation({
+      mutationFn: async ({ bodies, noun }: { bodies: Record<string, unknown>[]; noun: string }) => {
+        let done = 0;
+        for (const body of bodies) {
+          try {
+            await http.post(endpoint, body);
+          } catch (error) {
+            if (done) await refresh();
+            const reason = error instanceof Error ? error.message : String(error);
+            throw new Error(`${done} of ${bodies.length} saved. ${reason}`);
+          }
+          done++;
+        }
+        return { message: `${bodies.length} ${noun} added` };
+      },
+      ...handlers,
+    }),
   };
 }
 

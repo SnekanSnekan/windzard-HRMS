@@ -59,6 +59,26 @@ export const statusHidden = (value: unknown, canDecide: boolean): boolean =>
  * comparison uses the same default the box was seeded with, so opening and
  * saving a legacy row that has no status does not quietly write one into it.
  */
+/**
+ * The approver to send on an update, or undefined to leave it alone.
+ *
+ * A picked approver wins (as before). With none picked, a decider who approves
+ * or rejects is the approver: Approved By fills itself with them, as the leave
+ * screen and the mobile app already do.
+ */
+export function nextApprover(opts: {
+  picked: string;
+  stored: string;
+  status: string | undefined;
+  isDecider: boolean;
+  me: string | undefined;
+}): string | undefined {
+  const { picked, stored, status, isDecider, me } = opts;
+  if (picked && picked !== stored) return picked;
+  if (!picked && isDecider && me && (status === "yes" || status === "no")) return me;
+  return undefined;
+}
+
 export function nextStatus(chosen: string, stored: string | undefined, approverChanged: boolean): string | undefined {
   const changed = Boolean(chosen) && chosen !== (stored || DEFAULT_STATUS);
   if (changed) return chosen;

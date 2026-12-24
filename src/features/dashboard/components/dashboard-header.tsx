@@ -7,13 +7,15 @@ import { Check, Download, Plus, Share, SlidersHorizontal } from "lucide-react";
 import type { PersonRef } from "@/queries/dashboard";
 import { Avatar } from "@/ui/avatar";
 import { BrandMark } from "@/ui/brand-mark";
-import { shortName } from "../lib/metrics";
+import { DatePicker } from "@/ui/date-picker";
+import { Select } from "@/ui/form-controls";
+import { PERIOD_OPTIONS, isMonthPeriod, shortName, type Period } from "../lib/metrics";
 
 type DashboardHeaderProps = {
   greeting: string;
   people: PersonRef[];
-  timeframeOn: boolean;
-  onTimeframeChange: (on: boolean) => void;
+  period: Period;
+  onPeriodChange: (period: Period) => void;
   rangeLabel: string;
   /** HR-EMP:view: the + chip opens Users instead of Tasks */
   canSeeUsers: boolean;
@@ -25,12 +27,15 @@ const iconButton =
 export function DashboardHeader({
   greeting,
   people,
-  timeframeOn,
-  onTimeframeChange,
+  period,
+  onPeriodChange,
   rangeLabel,
   canSeeUsers,
 }: DashboardHeaderProps) {
   const [copied, setCopied] = useState(false);
+  const pickingMonth = isMonthPeriod(period);
+  const now = new Date();
+  const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
   const share = async () => {
     try {
@@ -75,7 +80,7 @@ export function DashboardHeader({
         </div>
       </div>
 
-      {/* title + timeframe */}
+      {/* title + period filter */}
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div>
           <p className="text-xs text-muted">{greeting}</p>
@@ -83,27 +88,24 @@ export function DashboardHeader({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-[13px]">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={timeframeOn}
-            onClick={() => onTimeframeChange(!timeframeOn)}
-            className="group flex items-center gap-2 font-medium focus-visible:outline-none"
-          >
-            <span
-              aria-hidden="true"
-              className={`relative h-5 w-9 rounded-full transition-colors group-focus-visible:ring-2 group-focus-visible:ring-brand-100 ${
-                timeframeOn ? "bg-inverse" : "bg-subtle"
-              }`}
-            >
-              <span
-                className={`absolute left-0.5 top-0.5 size-4 rounded-full bg-white transition-transform ${
-                  timeframeOn ? "translate-x-4" : ""
-                }`}
-              />
-            </span>
-            Timeframe
-          </button>
+          {/* the app's own dropdown and month calendar, not the browser's */}
+          <Select
+            id="dashboard-period"
+            value={pickingMonth ? "month" : period}
+            onValueChange={(value) => onPeriodChange(value === "month" ? `month:${thisMonth}` : (value as Period))}
+            options={[...PERIOD_OPTIONS, { value: "month", label: "Pick a month" }]}
+            className="w-44 rounded-full font-medium"
+          />
+          {pickingMonth && (
+            <DatePicker
+              id="dashboard-month"
+              kind="month"
+              value={period.slice(6)}
+              max={thisMonth}
+              onValueChange={(value) => value && onPeriodChange(`month:${value}`)}
+              className="w-48 rounded-full font-medium"
+            />
+          )}
           <span className="rounded-full bg-well px-3.5 py-2 font-medium text-ink-2">{rangeLabel}</span>
         </div>
       </div>

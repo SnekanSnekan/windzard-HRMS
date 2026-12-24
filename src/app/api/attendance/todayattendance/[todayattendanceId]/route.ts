@@ -7,7 +7,7 @@ import { HttpError, requireAnyPermission } from "@/server/auth/session";
 import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
 import { isObjectId } from "@/server/http/object-id";
-import { ATTENDANCE_USER_FIELDS, attendanceScope, todayWindow } from "@/server/services/attendance";
+import { ATTENDANCE_USER_FIELDS, attendanceScope, todayWindow, withCarriedSessions } from "@/server/services/attendance";
 
 /**
  * Today's record for one user — what the punch register reads. The segment is
@@ -26,6 +26,8 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendan
     const session = await requireAnyPermission(request, ["AT-ATT:view", "SS-ATT:view"]);
     // throws 403 for an employee asking for somebody else, so authorisation
     // answers before the id is judged
+    const read = (window: { $gte: Date; $lt: Date }) =>
+      attendanceRepo().list(attendanceScope(session, todayattendanceId, window), { populateUser: ATTENDANCE_USER_FIELDS });
     const criteria = attendanceScope(session, todayattendanceId, todayWindow());
 
     // a malformed user id became a CastError here, reported as 500 by the
@@ -34,7 +36,11 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/attendan
       return NextResponse.json({ data: null, message: messages.errors.missingId }, { status: 400 });
     }
 
-    const todayAttendance = await attendanceRepo().list(criteria, { populateUser: ATTENDANCE_USER_FIELDS });
+    // a night shift opened before midnight and still open counts as today's
+    const todayAttendance = await withCarriedSessions(
+      await attendanceRepo().list(criteria, { populateUser: ATTENDANCE_USER_FIELDS }),
+      read
+    );
 
     return NextResponse.json({ message: messages.attendance.todayForUserOk, data: todayAttendance });
   } catch (error) {

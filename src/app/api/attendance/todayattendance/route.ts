@@ -6,7 +6,7 @@ import { attendanceRepo } from "@/server/repositories/attendance";
 import { HttpError, requireAnyPermission } from "@/server/auth/session";
 import { errorBody } from "@/server/http/error-body";
 import { messages } from "@/server/http/messages";
-import { ATTENDANCE_USER_FIELDS, attendanceScope, todayWindow } from "@/server/services/attendance";
+import { ATTENDANCE_USER_FIELDS, attendanceScope, todayWindow, withCarriedSessions } from "@/server/services/attendance";
 
 /** Today's records: everyone for AT-ATT:view, the caller's own (SS-ATT:view) otherwise. */
 export async function GET(request: NextRequest) {
@@ -14,9 +14,11 @@ export async function GET(request: NextRequest) {
     await connectDB();
     const session = await requireAnyPermission(request, ["AT-ATT:view", "SS-ATT:view"]);
 
-    const todayAttendance = await attendanceRepo().list(attendanceScope(session, null, todayWindow()), {
-      populateUser: ATTENDANCE_USER_FIELDS,
-    });
+    const repo = attendanceRepo();
+    const read = (window: { $gte: Date; $lt: Date }) =>
+      repo.list(attendanceScope(session, null, window), { populateUser: ATTENDANCE_USER_FIELDS });
+    // a night shift opened before midnight and still open counts as today's
+    const todayAttendance = await withCarriedSessions(await read(todayWindow()), read);
 
     return NextResponse.json({ data: todayAttendance, message: messages.attendance.todayOk }, { status: 200 });
   } catch (error) {

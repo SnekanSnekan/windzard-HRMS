@@ -3,6 +3,7 @@
  * byte-for-byte from the legacy pages (ICPR), including typos and double spaces.
  */
 import { formatDateTime } from "@/lib/dates";
+import { holidayDays } from "./holiday-days";
 import { displayValue } from "@/lib/display";
 import { str, type ResourceConfig } from "@/features/resources/types";
 import type { Doc } from "@/features/resources/use-resource";
@@ -260,6 +261,17 @@ export const holidaysConfig: ResourceConfig = {
   ],
   fields: [
     { name: "date", label: "Date", kind: "datetime", span: 4, required: true, dateRule: { notPast: true } },
+    // a holiday is one date: a range is saved as one holiday per day (createMany below)
+    {
+      name: "toDate",
+      label: "To date (more days)",
+      kind: "date",
+      span: 4,
+      createOnly: true,
+      placeholder: "Only one day",
+      hint: "Leave empty for a one-day holiday",
+      dateRule: { after: "date", afterLabel: "Date" },
+    },
     {
       name: "user",
       label: "Created By",
@@ -271,4 +283,7 @@ export const holidaysConfig: ResourceConfig = {
     },
     { name: "reason", label: "Reason", kind: "text", span: 4 },
   ],
+  toPayload: ({ toDate: _toDate, ...values }) => values,
+  createMany: ({ toDate, ...values }) => holidayDays(values, String(toDate ?? "")),
 };
+

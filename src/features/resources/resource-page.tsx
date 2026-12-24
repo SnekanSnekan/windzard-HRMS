@@ -235,7 +235,7 @@ const activeSalesFilters = Object.values(salesFilters).filter(
       }
     : { create: true, update: true, delete: true };
   const can = { ...moduleCan, ...config.can?.(session) };
-  const { create, update, remove } = useResourceMutations(config.endpoint, listEndpoint);
+  const { create, update, remove, createMany } = useResourceMutations(config.endpoint, listEndpoint);
   // `editing` is reset on every Add, so Add after Edit always creates (ledger #37)
   const [modal, setModal] = useState<{ open: boolean; record: T | null }>({ open: false, record: null });
   const confirm = config.deleteConfirm ?? legacyDeleteConfirm;
@@ -245,8 +245,10 @@ const activeSalesFilters = Object.values(salesFilters).filter(
   const submit = async (values: FormValues) => {
     const record = modal.record;
     const body = config.toPayload ? await config.toPayload(values, record, session) : { ...values };
+    const many = !record && config.createMany ? config.createMany(values, session) : null;
     if (record) await update.mutateAsync({ ...body, _id: record._id });
-    else await create.mutateAsync(body);
+    else if (many && many.length > 1) await createMany.mutateAsync({ bodies: many, noun: config.title.toLowerCase() });
+    else await create.mutateAsync(many?.[0] ?? body);
     close();
   };
 
@@ -485,9 +487,9 @@ const activeSalesFilters = Object.values(salesFilters).filter(
           <ResourceForm
             // remount per record so the form never keeps the previous values
             key={modal.record?._id ?? "new"}
-            fields={config.fields}
+            fields={modal.record ? config.fields.filter((field) => !field.createOnly) : config.fields}
             initialValues={defaultFormValues(config, modal.record)}
-            submitting={create.isPending || update.isPending}
+            submitting={create.isPending || update.isPending || createMany.isPending}
             onSubmit={submit}
             onCancel={close}
           />

@@ -33,6 +33,62 @@ export function formatRange(range: Range) {
   return `${dayMonth.format(range.start)} – ${dayMonthYear.format(last)}`;
 }
 
+/* ---------- period filter (replaces the on/off Timeframe switch) ---------- */
+
+export type Period =
+  | "all"
+  | "this-month"
+  | "last-month"
+  | "last-3-months"
+  | "last-6-months"
+  | "this-year"
+  | `month:${string}`;
+
+export const PERIOD_OPTIONS: { value: Period; label: string }[] = [
+  { value: "all", label: "All time" },
+  { value: "this-month", label: "This month" },
+  { value: "last-month", label: "Last month" },
+  { value: "last-3-months", label: "Last 3 months" },
+  { value: "last-6-months", label: "Last 6 months" },
+  { value: "this-year", label: "This year" },
+];
+
+/** "month:2026-11" — one chosen calendar month. */
+export const isMonthPeriod = (period: string): period is `month:${string}` => /^month:\d{4}-\d{2}$/.test(period);
+
+/**
+ * The tasks window for a period, and the window of the same length right before
+ * it (what "vs prev." compares against). `null` for All time: no window, no
+ * comparison. Calendar months in local time, like monthRange.
+ */
+export function periodRanges(period: Period, now = new Date()): { range: Range | null; previous: Range | null } {
+  const span = (year: number, month: number, count: number) => ({
+    range: { start: new Date(year, month, 1), end: new Date(year, month + count, 1) },
+    previous: { start: new Date(year, month - count, 1), end: new Date(year, month, 1) },
+  });
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  switch (period) {
+    case "this-month":
+      return span(y, m, 1);
+    case "last-month":
+      return span(y, m - 1, 1);
+    case "last-3-months":
+      return span(y, m - 2, 3);
+    case "last-6-months":
+      return span(y, m - 5, 6);
+    case "this-year":
+      return span(y, 0, 12);
+    default: {
+      if (isMonthPeriod(period)) {
+        const [yy, mm] = period.slice(6).split("-").map(Number);
+        return span(yy, mm - 1, 1);
+      }
+      return { range: null, previous: null };
+    }
+  }
+}
+
 export const formatDate = (iso?: string) =>
   iso ? dayMonthYear.format(new Date(iso)) : "-";
 

@@ -33,11 +33,14 @@ import {
   inRange,
   isInterview,
   isJoined,
-  monthRange,
+  periodRanges,
   monthlySeries,
   percent,
   shortName,
 } from "./lib/metrics";
+
+/** Stands in for "no window" so the filters below stay unconditional. */
+const ALL_TIME = { start: new Date(0), end: new Date(8.64e15) };
 
 export function DashboardPage() {
   const { user } = useSessionUser();
@@ -53,8 +56,8 @@ export function DashboardPage() {
   const teamOverview = canSeeUsers && canSeeAttendance;
   /* kept outside the component: the dashboard unmounts on every navigation,
      and a switch someone turned off should not turn itself back on */
-  const timeframeOn = useDashboardPrefs((state) => state.timeframeOn);
-  const setTimeframeOn = useDashboardPrefs((state) => state.setTimeframeOn);
+  const period = useDashboardPrefs((state) => state.period);
+  const setPeriod = useDashboardPrefs((state) => state.setPeriod);
   const [clientKey, setClientKey] = useState<string | null>(null);
 
   const tasksQuery = useTaskStats(user, allTasksScope);
@@ -64,8 +67,11 @@ export function DashboardPage() {
   const { data: events = [] } = useEvents();
 
   const allTasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
-  const current = useMemo(() => monthRange(0), []);
-  const previous = useMemo(() => monthRange(-1), []);
+  // the chosen window and the one of the same length before it; All time has neither
+  const windows = useMemo(() => periodRanges(period), [period]);
+  const timeframeOn = windows.range !== null;
+  const current = useMemo(() => windows.range ?? ALL_TIME, [windows]);
+  const previous = useMemo(() => windows.previous ?? ALL_TIME, [windows]);
 
   const view = useMemo(() => {
     const tasks = timeframeOn ? allTasks.filter((task) => inRange(task.createdAt, current)) : allTasks;
@@ -164,8 +170,8 @@ export function DashboardPage() {
        <DashboardHeader
           greeting={greeting}
           people={view.recruiters.slice(0, 3).map((group) => group.meta)}
-          timeframeOn={timeframeOn}
-          onTimeframeChange={setTimeframeOn}
+          period={period}
+          onPeriodChange={setPeriod}
           rangeLabel={rangeLabel}
           canSeeUsers={canSeeUsers}
         />

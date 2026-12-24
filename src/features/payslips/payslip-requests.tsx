@@ -11,7 +11,7 @@ import { canDeleteRequest } from "@/features/resources/request-status";
 import { str, type ResourceConfig, type Session } from "@/features/resources/types";
 import { Button } from "@/ui/button";
 import { compact, formatDayMonthYear, refId, toMonthInput } from "./format";
-import { DEFAULT_STATUS, STATUS_CHOICES, nextStatus, statusHidden } from "./request-status";
+import { DEFAULT_STATUS, STATUS_CHOICES, nextApprover, nextStatus, statusHidden } from "./request-status";
 import { PayslipViewDialog } from "./payslip-view-dialog";
 import type { Doc } from "@/features/resources/use-resource";
 import type { Payslip, PayslipRequest } from "./types";
@@ -107,6 +107,7 @@ export function payslipRequestsConfig(allRows: boolean): ResourceConfig<PayslipR
         placeholder: "Select a User",
         span: 6,
         hidden: deciderOnly,
+        hint: "Left empty, it is you when you approve or reject",
         options: { endpoint: "/api/users/allusers", value: (doc) => doc._id, label: userEmail, fields: ["_id", "email", "firstName", "lastName"] },
       },
       {
@@ -172,10 +173,17 @@ export function payslipRequestsConfig(allRows: boolean): ResourceConfig<PayslipR
       if (!record) {
         return compact({ ...common, requestedBy: session.user?._id, approvedBy: picked || undefined });
       }
+      const status = nextStatus(str(values.status), record?.status, approverChanged);
       return compact({
         ...common,
-        approvedBy: approverChanged ? picked : undefined,
-        status: nextStatus(str(values.status), record?.status, approverChanged),
+        approvedBy: nextApprover({
+          picked,
+          stored: refId(record?.approvedBy),
+          status,
+          isDecider: session.can("PY-REQ", "approve"),
+          me: session.user?._id,
+        }),
+        status,
       });
     },
   };

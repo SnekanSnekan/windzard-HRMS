@@ -1,21 +1,15 @@
 /*
- * The dashboard timeframe switch outlives leaving the page.
+ * The dashboard period filter outlives leaving the page.
  *
  *   node --import ./tests/auth/lib/alias-hook.mjs --test tests/dashboard/timeframe-pref.test.ts
  *
  * Offline: the store and a stand-in for the browser's localStorage. No server,
  * no network.
  *
- * The bug this covers: `timeframeOn` was `useState(true)` in DashboardPage.
- * The dashboard unmounts on every navigation, so turning the timeframe off,
- * opening another page and coming back showed it on again with the month pill
- * beside it. The setting had not been ignored — it no longer existed.
- *
- * Two separate things have to hold, and only one of them is "the store has a
- * setter": the choice must be WRITTEN where a later page load can find it, and
- * it must be READ BACK when the page is built again. Both are asserted here,
- * because a store that writes and never rehydrates behaves identically within
- * one page load and still loses the setting.
+ * The period filter replaced the on/off Timeframe switch. The choice must be
+ * WRITTEN where a later page load can find it and READ BACK when the page is
+ * built again, and a value saved by the old switch must still mean the same
+ * thing (on → this month, off → all time).
  */
 
 import { test, describe, before, beforeEach } from "node:test";
@@ -47,57 +41,82 @@ before(async () => {
 /** what a later page load would find in storage */
 const onDisk = () => {
   const raw = saved.get(KEY);
-  return raw ? (JSON.parse(raw).state as { timeframeOn: boolean }) : null;
+  return raw ? (JSON.parse(raw).state as { period: string }) : null;
 };
 
 /** put a value in storage WITHOUT going through the store, as a past visit did */
-const seed = (timeframeOn: boolean) => saved.set(KEY, JSON.stringify({ state: { timeframeOn }, version: 0 }));
+const seed = (state: object, version: number) => saved.set(KEY, JSON.stringify({ state, version }));
 
-describe("the timeframe switch", () => {
+describe("the period filter", () => {
   beforeEach(() => {
-    useDashboardPrefs.setState({ timeframeOn: true });
+    useDashboardPrefs.setState({ period: "this-month" });
   });
 
   test("persist really is wired up, so the rest of this file means something", () => {
     assert.ok(useDashboardPrefs.persist, "no persist API: the store would be forgetting by design");
   });
 
-  test("starts on, so an untouched dashboard is unchanged", () => {
-    assert.equal(useDashboardPrefs.getState().timeframeOn, true);
+  test("starts on this month, as the old switch did", () => {
+    assert.equal(useDashboardPrefs.getState().period, "this-month");
   });
 
-  test("turning it off writes the choice out of the page", () => {
-    useDashboardPrefs.getState().setTimeframeOn(false);
-    assert.equal(useDashboardPrefs.getState().timeframeOn, false);
-    assert.deepEqual(onDisk(), { timeframeOn: false }, "a later page load has to be able to find it");
+  test("choosing a period writes the choice out of the page", () => {
+    useDashboardPrefs.getState().setPeriod("last-6-months");
+    assert.deepEqual(onDisk(), { period: "last-6-months" }, "a later page load has to be able to find it");
+    useDashboardPrefs.getState().setPeriod("month:2026-03");
+    assert.deepEqual(onDisk(), { period: "month:2026-03" });
   });
 
-  test("turning it back on is written too, not left stale", () => {
-    useDashboardPrefs.getState().setTimeframeOn(false);
-    useDashboardPrefs.getState().setTimeframeOn(true);
-    assert.deepEqual(onDisk(), { timeframeOn: true });
-  });
-
-  /*
-   * What coming back to the dashboard actually does. The store is at its
-   * default — a freshly built page — and the only thing that can move it is a
-   * real read of what the last visit left behind.
-   */
   test("a page built again reads the stored choice back", async () => {
-    seed(false);
+    seed({ period: "all" }, 1);
     await useDashboardPrefs.persist.rehydrate();
-    assert.equal(useDashboardPrefs.getState().timeframeOn, false, "off has to still be off");
+    assert.equal(useDashboardPrefs.getState().period, "all");
   });
 
-  /*
-   * The sensitivity check: the same read in the other direction. Without it
-   * the test above would also pass if rehydrate did nothing and the default
-   * simply happened to be wrong.
-   */
-  test("and reads `on` back just as faithfully", async () => {
-    useDashboardPrefs.setState({ timeframeOn: false });
-    seed(true);
+  test("the old switch's saved value is migrated: off → all time", async () => {
+    seed({ timeframeOn: false }, 0);
     await useDashboardPrefs.persist.rehydrate();
-    assert.equal(useDashboardPrefs.getState().timeframeOn, true);
+    assert.equal(useDashboardPrefs.getState().period, "all");
+  });
+
+  test("and on → this month", async () => {
+    useDashboardPrefs.setState({ period: "all" });
+    seed({ timeframeOn: true }, 0);
+    await useDashboardPrefs.persist.rehydrate();
+    assert.equal(useDashboardPrefs.getState().period, "this-month");
+  });
+});
+
+describe("periodRanges", () => {
+  let periodRanges: typeof import("@/features/dashboard/lib/metrics").periodRanges;
+  before(async () => {
+    ({ periodRanges } = await import("@/features/dashboard/lib/metrics"));
+  });
+  const now = new Date(2026, 11, 23); // 23 Dec 2026
+  const ymd = (d?: Date) => (d ? `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}` : null);
+
+  test("all time has no window and no comparison", () => {
+    assert.deepEqual(periodRanges("all", now), { range: null, previous: null });
+  });
+
+  test("last 3 months is this month and the two before, compared with the 3 before that", () => {
+    const { range, previous } = periodRanges("last-3-months", now);
+    assert.equal(ymd(range?.start), "2026-10-1");
+    assert.equal(ymd(range?.end), "2027-1-1");
+    assert.equal(ymd(previous?.start), "2026-7-1");
+    assert.equal(ymd(previous?.end), "2026-10-1");
+  });
+
+  test("a picked month is that calendar month, compared with the month before", () => {
+    const { range, previous } = periodRanges("month:2026-03", now);
+    assert.equal(ymd(range?.start), "2026-3-1");
+    assert.equal(ymd(range?.end), "2026-4-1");
+    assert.equal(ymd(previous?.start), "2026-2-1");
+  });
+
+  test("this year runs January to January", () => {
+    const { range } = periodRanges("this-year", now);
+    assert.equal(ymd(range?.start), "2026-1-1");
+    assert.equal(ymd(range?.end), "2027-1-1");
   });
 });

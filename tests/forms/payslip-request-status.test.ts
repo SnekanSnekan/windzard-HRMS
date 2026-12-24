@@ -20,7 +20,7 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
-import { DEFAULT_STATUS, STATUS_CHOICES, nextStatus, statusHidden } from "@/features/payslips/request-status.ts";
+import { DEFAULT_STATUS, STATUS_CHOICES, nextApprover, nextStatus, statusHidden } from "@/features/payslips/request-status.ts";
 
 /** What the form seeds the box with, which is what an untouched save sends back. */
 const seeded = (stored?: string) => stored || DEFAULT_STATUS;
@@ -108,5 +108,29 @@ describe("the choices match the table", () => {
   test("the values are the stored codes, not the labels", () => {
     assert.deepEqual(STATUS_CHOICES.map((choice) => choice.value), ["inprocessing", "yes", "no"]);
     assert.equal(DEFAULT_STATUS, "inprocessing");
+  });
+});
+
+describe("Approved By fills itself with the decider", () => {
+  const me = "me000000000000000000000a";
+  const other = "ot000000000000000000000b";
+
+  test("approving or rejecting with no approver picked sends the decider", () => {
+    assert.equal(nextApprover({ picked: "", stored: "", status: "yes", isDecider: true, me }), me);
+    assert.equal(nextApprover({ picked: "", stored: "", status: "no", isDecider: true, me }), me);
+  });
+
+  test("a picked approver still wins", () => {
+    assert.equal(nextApprover({ picked: other, stored: "", status: "yes", isDecider: true, me }), other);
+  });
+
+  test("an approver already stored is left alone", () => {
+    assert.equal(nextApprover({ picked: other, stored: other, status: "no", isDecider: true, me }), undefined);
+  });
+
+  test("no decision, or not a decider: nothing is sent", () => {
+    assert.equal(nextApprover({ picked: "", stored: "", status: undefined, isDecider: true, me }), undefined);
+    assert.equal(nextApprover({ picked: "", stored: "", status: "inprocessing", isDecider: true, me }), undefined);
+    assert.equal(nextApprover({ picked: "", stored: "", status: "yes", isDecider: false, me }), undefined);
   });
 });

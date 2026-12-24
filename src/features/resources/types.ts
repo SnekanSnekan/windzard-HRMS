@@ -73,6 +73,8 @@ export type FieldConfig = {
   dateRule?: DateRule;
   /** text shown under the field */
   hint?: string;
+  /** only in the Add form (an edit changes one record) */
+  createOnly?: boolean;
 };
 
 /**
@@ -96,6 +98,11 @@ export type ResourceConfig<T extends Doc = Doc> = {
   toFormValues?: (record: T) => FormValues;
   /** Form values → request body; the default is the values plus `_id` on update */
   toPayload?: (values: FormValues, record: T | null, session: Session) => Record<string, unknown> | Promise<Record<string, unknown>>;
+  /**
+   * Add: turn the form into several request bodies, POSTed one by one (e.g.
+   * a holiday range, saved as one holiday per day). One body is a normal create.
+   */
+  createMany?: (values: FormValues, session: Session) => Record<string, unknown>[];
   /** GET path for the list when it differs from `endpoint` (mutations always use `endpoint`) */
   listEndpoint?: string | ((session: Session) => string);
   /**

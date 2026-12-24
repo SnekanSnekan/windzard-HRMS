@@ -27,7 +27,8 @@ export function dateMin(rule: DateRule | undefined, kind: DateKind, values: Reco
   const pattern = kind === "date" ? "yyyy-MM-dd" : "yyyy-MM-dd'T'00:00";
   const today = format(new Date(), pattern);
   const other = rule.after ? String(values[rule.after] ?? "") : "";
-  const floor = other && parse(other) ? other : undefined;
+  // a date field after a datetime one: its floor is that day
+  const floor = other && parse(other) ? (kind === "date" ? other.slice(0, 10) : other) : undefined;
   if (rule.notPast && floor) return floor > today ? floor : today;
   if (rule.notPast) return today;
   return floor;
@@ -48,7 +49,9 @@ export function dateError(
   if (rule.after) {
     const other = String(values[rule.after] ?? "");
     const otherDate = other ? parse(other) : null;
-    if (otherDate && date < otherDate) return `Cannot be before ${rule.afterLabel ?? "the start date"}`;
+    // a plain date against a datetime: the same day is fine
+    const floor = otherDate && !value.includes("T") ? startOfDay(otherDate) : otherDate;
+    if (floor && date < floor) return `Cannot be before ${rule.afterLabel ?? "the start date"}`;
   }
   return undefined;
 }
