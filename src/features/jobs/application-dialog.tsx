@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { formatDateTime } from "@/lib/dates";
 import { http } from "@/lib/http";
 import { notify } from "@/lib/toast";
-import { resourceKey } from "@/features/resources/use-resource";
+import { resourceDocKey, resourceKey } from "@/features/resources/use-resource";
 import { useCan } from "@/features/rbac/use-permissions";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
@@ -81,7 +81,7 @@ export function ApplicationDialog({ application, jobId, statuses, listEndpoint, 
       setDraft("");
       setOrder(null);
       await queryClient.invalidateQueries({
-        queryKey: resourceKey(`/api/jobs/${jobId}`),
+        queryKey: resourceDocKey("/api/jobs", jobId),
       });
     },
     onError: notify.error,

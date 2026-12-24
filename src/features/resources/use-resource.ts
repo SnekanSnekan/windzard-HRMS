@@ -34,6 +34,18 @@ export const resourceKey = (endpoint: string) => {
     : (["resource", endpoint.slice(0, split), endpoint.slice(split + 1)] as const);
 };
 
+/**
+ * One record of a collection: `["resource", "/api/users", "doc", id]`.
+ *
+ * Keyed UNDER the collection's own key, so the invalidation every save already
+ * makes (`resourceKey("/api/users")`) refreshes the record too. It used to be
+ * `resourceKey("/api/users/<id>")` — a sibling key no save ever invalidated —
+ * so reopening an edit form within the cache window filled it from the copy
+ * loaded before the last save: a Last Name just entered came back empty.
+ */
+export const resourceDocKey = (endpoint: string, id: string | undefined) =>
+  [...resourceKey(endpoint), "doc", id ?? null] as const;
+
 export function useResourceList<T extends Doc = Doc>(endpoint: string, enabled = true) {
   return useQuery({
     queryKey: resourceKey(endpoint),
@@ -177,7 +189,7 @@ export function useServerList<T extends Doc>(endpoint: string, enabled = true) {
 /** One record by id: `GET /api/x/{id}`. Used by the editor screens. */
 export function useResourceDoc<T extends Doc = Doc>(endpoint: string, id?: string) {
   return useQuery({
-    queryKey: resourceKey(`${endpoint}/${id}`),
+    queryKey: resourceDocKey(endpoint, id),
     queryFn: async () => (await http.get<T>(`${endpoint}/${id}`)).data ?? null,
     enabled: Boolean(id),
   });
