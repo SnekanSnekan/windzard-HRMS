@@ -102,8 +102,8 @@ export function BootScreen({ hold = false }: { hold?: boolean }) {
         phase === "fading" ? "pointer-events-none opacity-0" : ""
       }`}
     >
-      {/* a tab that already booted: only this spinner, while the signed-in user loads */}
-      <div className="boot-mini size-7 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      {/* a tab that already booted: a skeleton of the app, while the signed-in user loads */}
+      <AppSkeleton />
       <div className="boot-full contents">
       <BrandMark variant="wordmark" width={185} height={96} alt="Windzard" priority className="h-24 w-auto dark:hidden" />
       {/* the light-ink wordmark (the mobile app's splash-logo-dark) on the dark canvas */}
@@ -119,6 +119,76 @@ export function BootScreen({ hold = false }: { hold?: boolean }) {
         />
       </div>
       <p className="text-sm text-muted">Loading Windzard HRMS…</p>
+      </div>
+    </div>
+  );
+}
+
+/** One grey placeholder block. */
+const Bone = ({ className = "" }: { className?: string }) => <div className={`rounded-full bg-well ${className}`} />;
+
+/**
+ * The app's shape, greyed out: icon rail, top bar, page title, stat cards and
+ * table rows. Shown instead of the logo once a tab has already opened the app,
+ * so a reload or a slow user fetch looks like the page arriving, not a spinner.
+ */
+function AppSkeleton() {
+  return (
+    <div className="boot-mini absolute inset-0 flex animate-pulse bg-canvas" aria-hidden="true">
+      {/* icon rail (tablet and up) */}
+      <div className="hidden w-20 shrink-0 flex-col items-center gap-3 py-4 md:flex">
+        <div className="size-11 rounded-full bg-surface ring-1 ring-line" />
+        {Array.from({ length: 7 }, (_, index) => (
+          <Bone key={index} className="mt-2 size-10" />
+        ))}
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-5 px-4 py-2 md:pr-6">
+        {/* top bar: search pill, then the round buttons */}
+        <div className="flex h-14 items-center gap-3">
+          <div className="h-10 w-full max-w-80 rounded-full bg-surface ring-1 ring-line" />
+          <div className="ml-auto flex gap-2">
+            <div className="size-10 rounded-full bg-surface ring-1 ring-line" />
+            <div className="size-10 rounded-full bg-surface ring-1 ring-line" />
+            <Bone className="size-10" />
+          </div>
+        </div>
+
+        {/* page title and its action */}
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-col gap-2">
+            <Bone className="h-6 w-48" />
+            <Bone className="h-3 w-28" />
+          </div>
+          <Bone className="h-10 w-32" />
+        </div>
+
+        {/* stat cards */}
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="flex flex-col gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
+              <Bone className="h-3 w-20" />
+              <Bone className="h-6 w-16" />
+            </div>
+          ))}
+        </div>
+
+        {/* table */}
+        <div className="flex flex-col overflow-hidden rounded-2xl bg-surface ring-1 ring-line">
+          <div className="flex gap-6 border-b border-line px-5 py-4">
+            {Array.from({ length: 5 }, (_, index) => (
+              <Bone key={index} className="h-3 flex-1" />
+            ))}
+          </div>
+          {Array.from({ length: 7 }, (_, row) => (
+            <div key={row} className="flex items-center gap-6 border-b border-line px-5 py-4 last:border-b-0">
+              <Bone className="size-8 shrink-0" />
+              {Array.from({ length: 4 }, (_, cell) => (
+                <Bone key={cell} className={`h-3 flex-1 ${cell === 3 ? "max-w-24" : ""}`} />
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
