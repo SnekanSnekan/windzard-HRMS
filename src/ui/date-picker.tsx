@@ -291,7 +291,7 @@ export function DatePicker({ id, kind, value, onValueChange, min, max, invalid, 
   );
 }
 
-/** A from and to date in one calendar (two months side by side on wide screens). */
+/** A from and to date in one single-month calendar. */
 export function DateRangePicker({
   id,
   from,
@@ -359,7 +359,7 @@ export function DateRangePicker({
       <PopoverContent align="start" sideOffset={6} className="max-h-(--available-height) w-auto max-w-[calc(100vw-1.5rem)] gap-3 overflow-auto rounded-2xl bg-popover p-3 shadow-xl">
         <Calendar
           mode="range"
-          numberOfMonths={2}
+          numberOfMonths={1}
           selected={selected}
           defaultMonth={start ?? new Date()}
           disabled={maxDate ? [{ after: maxDate }] : undefined}
