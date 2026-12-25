@@ -11,6 +11,8 @@ const parsers = {
   page: parseAsInteger.withDefault(1),
   limit: parseAsInteger.withDefault(10),
   sort: parseAsString.withDefault(""),
+  // the search box; not one of the drawer's filters, so Reset and its count leave it alone
+  q: parseAsString.withDefault(""),
   selectedCreatedDate: parseAsString.withDefault(""),
   selectedUpdatedDate: parseAsString.withDefault(""),
   searchName: parseAsString.withDefault(""),
@@ -27,10 +29,10 @@ const parsers = {
   selectedCurrentCtc: parseAsString.withDefault(""),
 };
 
-export type TaskQuery = { page: number; limit: number; sort: string } & Record<FilterKey, string>;
-export type FilterKey = Exclude<keyof typeof parsers, "page" | "limit" | "sort">;
+export type TaskQuery = { page: number; limit: number; sort: string; q: string } & Record<FilterKey, string>;
+export type FilterKey = Exclude<keyof typeof parsers, "page" | "limit" | "sort" | "q">;
 
-export const FILTER_KEYS = Object.keys(parsers).filter((key) => !["page", "limit", "sort"].includes(key)) as FilterKey[];
+export const FILTER_KEYS = Object.keys(parsers).filter((key) => !["page", "limit", "sort", "q"].includes(key)) as FilterKey[];
 
 export function useTaskQuery() {
   const [query, setQuery] = useQueryStates(parsers);

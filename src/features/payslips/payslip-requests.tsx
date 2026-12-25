@@ -5,6 +5,7 @@ import { ExternalLink } from "lucide-react";
 
 import { formatMonth } from "@/lib/dates";
 import { cn } from "@/lib/cn";
+import { withoutPlaceholder } from "@/lib/display";
 import { ResourcePage } from "@/features/resources/resource-page";
 import { useCan } from "@/features/rbac/use-permissions";
 import { canDeleteRequest } from "@/features/resources/request-status";
@@ -90,10 +91,10 @@ export function payslipRequestsConfig(allRows: boolean): ResourceConfig<PayslipR
     canDeleteRow: (row, session) =>
       canDeleteRequest({ ownerId: row.requestedBy, status: row.status }, { userId: session.user._id, isAdmin: session.can("PY-REQ", "delete") }),
     columns: [
-      { id: "requestedBy", header: "Requested User", value: (row) => row.requestedBy?.email || "Nil", sortable: true },
+      { id: "requestedBy", header: "Requested User", value: (row) => row.requestedBy?.email, sortable: true },
       { id: "payslipPeriod", header: "Period", value: (row) => formatDayMonthYear(row.payslipPeriod) },
-      { id: "remarks", header: "Remarks", value: (row) => row.remarks || "Nil" },
-      { id: "approvedBy", header: " Approved By", value: (row) => row.approvedBy?.firstName || "Nil" },
+      { id: "remarks", header: "Remarks", value: (row) => withoutPlaceholder(row.remarks) },
+      { id: "approvedBy", header: " Approved By", value: (row) => row.approvedBy?.firstName },
       {
         id: "status",
         header: " Status",
@@ -167,7 +168,7 @@ export function payslipRequestsConfig(allRows: boolean): ResourceConfig<PayslipR
       payslip: refId(record.payslip),
       // the model's own default, so a legacy row with no status still shows one
       status: record.status || DEFAULT_STATUS,
-      remarks: record.remarks ?? "",
+      remarks: withoutPlaceholder(record.remarks) ?? "",
     }),
     /*
      * PayslipRequestForm.js:89-152. Create: requestedBy = current user. Update:

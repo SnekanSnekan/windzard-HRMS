@@ -6,6 +6,7 @@
 import { format, isValid, parseISO } from "date-fns";
 
 import { cn } from "@/lib/cn";
+import { withoutPlaceholder } from "@/lib/display";
 import { canDeleteRequest } from "@/features/resources/request-status";
 import { ApprovalBulkActions, ApprovalSelect } from "./approval-select";
 import { HOW_MANY_DAYS, MANY_DAYS, ONE_DAY, howManyDaysOf, legacyEntries } from "./days";
@@ -111,14 +112,15 @@ export function leaveRequestsConfig(allRows: boolean): ResourceConfig<LeaveReque
       { id: "requestedBy", header: "Requested User", value: (row) => row.requestedBy?.email },
       { id: "startDate", header: "Start Date ", value: (row) => formatDayMonthYear(row.startDate), className: "whitespace-nowrap" },
       { id: "endDate", header: "EndD ate", value: (row) => formatDayMonthYear(row.endDate), className: "whitespace-nowrap" },
-      { id: "reason", header: "Reason", value: (row) => row.reason },
+      { id: "reason", header: "Reason", value: (row) => withoutPlaceholder(row.reason) },
+      // nothing on file (or the model's stored "nil" default) shows the table's "-"
       // the all-requests screen shows the approver's email, the own-requests screen the first name
       {
         id: "approvedBy",
         header: " Approved By",
-        value: (row) => (allRows ? row.approvedBy?.email : row.approvedBy?.firstName) || "Nil",
+        value: (row) => (allRows ? row.approvedBy?.email : row.approvedBy?.firstName),
       },
-      { id: "approvalRemarks", header: " Approval Remarks", value: (row) => row.approvalRemarks || "Nil" },
+      { id: "approvalRemarks", header: " Approval Remarks", value: (row) => withoutPlaceholder(row.approvalRemarks) },
       {
         id: "approvalStatus",
         header: "Approval Status",
@@ -206,7 +208,7 @@ export function leaveRequestsConfig(allRows: boolean): ResourceConfig<LeaveReque
         endDate,
         reason: record.reason ?? "",
         approvalStatus: record.approvalStatus ?? "",
-        approvalRemarks: record.approvalRemarks ?? "",
+        approvalRemarks: withoutPlaceholder(record.approvalRemarks) ?? "",
       };
     },
     toPayload: (values: FormValues, record, session) => {

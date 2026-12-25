@@ -18,7 +18,7 @@ import { listSearchParams } from "@/features/resources/list-query";
 import { DEFAULT_PAGE_SIZE } from "@/components/table/page-sizes";
 import { AttendanceForm } from "./attendance-form";
 import { allAttendanceColumns } from "./columns";
-import { DateRangeFilterControls, useDateRangeFilter } from "./date-range-filter";
+import { DateRangeTabs, useDateRangeFilter } from "./date-range-filter";
 import { formatMonthYear } from "./format";
 import type { Attendance, AttendanceUser } from "./types";
 import { attendanceEndpoints, useAttendanceDelete, useAttendanceList } from "./use-attendance";
@@ -53,11 +53,11 @@ function useAllAttendanceFilters() {
 
 /**
  * The "Filters" button beside the Attendance title and its drawer: Month,
- * Email, User Code, Status and the date range. They apply as they change.
+ * Email, User Code and Status. They apply as they change. The date range is
+ * the tab row above the table (DateRangeTabs), not in here.
  */
 function AllAttendanceFilters() {
   const { data: users = [] } = useResourceList<AttendanceUser & { _id: string }>("/api/users");
-  const dateFilter = useDateRangeFilter();
   const [filters, setFilters] = useAllAttendanceFilters();
 
   const asOptions = (values: string[]) => values.map((value) => ({ value, label: value }));
@@ -76,11 +76,8 @@ function AllAttendanceFilters() {
   const set = (key: "month" | "email" | "code" | "status") => (value: string) =>
     void setFilters({ [key]: value || null, page: null });
 
-  const active = [filters.month, filters.email, filters.code, filters.status].filter(Boolean).length + (dateFilter.active ? 1 : 0);
-  const reset = () => {
-    void setFilters({ month: null, email: null, code: null, status: null, page: null });
-    dateFilter.clear();
-  };
+  const active = [filters.month, filters.email, filters.code, filters.status].filter(Boolean).length;
+  const reset = () => void setFilters({ month: null, email: null, code: null, status: null, page: null });
 
   return (
     <FilterDrawer active={active} onReset={reset}>
@@ -96,7 +93,6 @@ function AllAttendanceFilters() {
       <FieldShell id="filter-code" label="Search by User Code: ">
         <SearchableSelect id="filter-code" options={codeOptions} value={filters.code} onValueChange={set("code")} placeholder="Enter your User Code here" searchPlaceholder="Enter your User Code here" allowCustomValue clearable />
       </FieldShell>
-      <DateRangeFilterControls filter={dateFilter} className="sm:col-span-2" />
     </FilterDrawer>
   );
 }
@@ -145,6 +141,7 @@ export function AllAttendance() {
 
   return (
     <>
+      <DateRangeTabs filter={dateFilter} allLabel="All Attendance" />
       <DataTable
         rows={rows}
         columns={allAttendanceColumns}

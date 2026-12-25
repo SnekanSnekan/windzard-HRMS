@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { useResourceList, useResourceMutations } from "@/features/resources/use-resource";
 import { useSession } from "@/features/resources/use-session";
-import { Select } from "@/ui/form-controls";
+import { QuickAddSelect } from "@/features/master-data/quick-add";
 
 const refId = (value: unknown) =>
   value && typeof value === "object" && "_id" in value ? String((value as { _id: unknown })._id ?? "") : typeof value === "string" ? value : "";
@@ -39,7 +39,9 @@ export function SalesStatusSelect({
   const current = refId(status);
   const options = statuses.map((doc) => ({ value: String(doc._id), label: String(doc.name ?? "") }));
   return (
-    <Select
+    // "Add status" creates it in the Sales Status list and sets it on this task
+    <QuickAddSelect
+      kind="salesStatus"
       id={`sales-status-${id}`}
       value={current}
       options={options}

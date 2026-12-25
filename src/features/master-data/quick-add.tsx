@@ -42,6 +42,7 @@ type Props = {
   placeholder?: string;
   invalid?: boolean;
   disabled?: boolean;
+  className?: string;
   /** what the dropdown stores for the new entry; the id unless the list is keyed otherwise (task statuses use the name) */
   pickValue?: (doc: Record<string, unknown>) => string;
 };

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { RowSelectionState } from "@tanstack/react-table";
-import { Download, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Download, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 
 import { downloadCsv } from "@/lib/csv";
 import { http } from "@/lib/http";
@@ -89,8 +89,6 @@ export function TasksPage() {
   return (
     <Page
       title={allTasks ? "All Tasks" : "Tasks"}
-      // Filters sits right beside the title; the drawer it opens is portalled
-      titleAside={<TaskFilters session={session} query={query} setFilter={setFilter} reset={reset} rows={rows} />}
       actions={
         <>
           {canAssign ? (
@@ -145,6 +143,26 @@ export function TasksPage() {
         </>
       }
     >
+      {/* one box over every column; the request waits until typing pauses (useDebounced) */}
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex h-10 w-full items-center gap-2 rounded-full bg-surface pl-4 pr-3 ring-1 ring-line focus-within:ring-2 focus-within:ring-brand-100 sm:w-72">
+          <Search size={15} className="shrink-0 text-muted" />
+          <span className="sr-only">Search tasks</span>
+          <input
+            type="search"
+            value={query.q}
+            onChange={(event) => void setQuery({ q: event.target.value || null, page: null })}
+            placeholder="Search"
+            className="min-w-0 flex-1 border-0 bg-transparent text-[13px] outline-none placeholder:text-subtle"
+          />
+        </label>
+        {/* right of the search box; the drawer it opens is portalled */}
+        <TaskFilters session={session} query={query} setFilter={setFilter} reset={reset} rows={rows} />
+        <p className="ml-auto text-xs text-muted">
+          {isLoading ? "Loading…" : `${data?.total ?? 0} record${data?.total === 1 ? "" : "s"}`}
+        </p>
+      </div>
+
       <TasksTable
         rows={data?.data ?? undefined}
         isLoading={isLoading}

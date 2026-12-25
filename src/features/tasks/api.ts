@@ -39,6 +39,7 @@ export function taskListUrl(session: Session, query: TaskQuery) {
   const params = new URLSearchParams({
     page: String(query.page),
     limit: String(query.limit),
+    q: (query.q ?? "").trim(),
     searchName: query.searchName,
     searchEmail: query.searchEmail,
     searchPhone: query.searchPhone,

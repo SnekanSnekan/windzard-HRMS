@@ -135,6 +135,27 @@ describe("a filter that matches nobody returns nothing, not everything", () => {
   });
 });
 
+describe("the search box", () => {
+  test("looks in the task's columns, its client and its people", async () => {
+    const { filter } = await queryFor({ q: " Ravi " });
+    const by = Object.assign({}, ...filter.$or);
+    assert.ok(matches(by.candidateName, "ravi kumar"));
+    assert.ok(matches(by.candidateEmail, "ravi@example.com"));
+    for (const field of ["client", "assignedTo", "assignedBy"]) assert.deepEqual(by[field], { $in: FOUND.map((doc) => doc._id) });
+  });
+
+  test("is a literal, and an empty box adds nothing", async () => {
+    const { filter } = await queryFor({ q: "a.b" });
+    assert.ok(!matches(Object.assign({}, ...filter.$or).candidateName, "axb"));
+    assert.ok(!("$or" in (await queryFor({ q: "  " })).filter));
+  });
+
+  test("never widens an employee's own list", async () => {
+    const { filter } = await queryFor({ q: "Ravi" }, { session: EMPLOYEE });
+    assert.equal(String(filter.assignedTo), EMPLOYEE._id);
+  });
+});
+
 describe("who may see what is unchanged", () => {
   test("an employee is pinned to their own tasks (ledger #26)", async () => {
     const { filter } = await queryFor(

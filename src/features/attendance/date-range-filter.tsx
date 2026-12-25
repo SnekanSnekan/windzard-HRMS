@@ -5,7 +5,6 @@ import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 
 import { cn } from "@/lib/cn";
 import { dateError } from "@/fields/date-rules";
-import { Button } from "@/ui/button";
 import { FieldShell } from "@/ui/form-controls";
 import { DateRangePicker } from "@/ui/date-picker";
 
@@ -77,43 +76,41 @@ export function useDateRangeFilter() {
 
 export type DateRangeFilter = ReturnType<typeof useDateRangeFilter>;
 
-/** Today / This Week / This Month / Custom Date Range with a Clear button. Custom ranges may be in the past. */
-export function DateRangeFilterControls({ filter, className }: { filter: DateRangeFilter; className?: string }) {
+/**
+ * The date tabs above an attendance table: Today / This Week / This Month /
+ * Custom Date Range, with an "all" tab in front when `allLabel` is given.
+ * Without it, `fallback` is the tab lit while no range is picked. Custom
+ * ranges may be in the past.
+ */
+export function DateRangeTabs({ filter, allLabel, fallback }: { filter: DateRangeFilter; allLabel?: string; fallback?: DateRangeKey }) {
+  const current = filter.range ?? fallback ?? null;
+  const tabs: { key: DateRangeKey | null; label: string }[] = [
+    ...(allLabel ? [{ key: null, label: allLabel }] : []),
+    ...dateRanges.map((key) => ({ key, label: labels[key] })),
+  ];
   return (
-    <div className={cn("flex flex-wrap items-end gap-3", className)}>
-      <div role="group" aria-label="Filter by date" className="flex w-fit flex-wrap gap-1 rounded-full bg-well p-1">
-        {dateRanges.map((key) => (
+    <div className="flex flex-wrap items-end gap-3">
+      <div role="group" aria-label="Filter by date" className="flex w-fit flex-wrap gap-1 rounded-3xl bg-well p-1">
+        {tabs.map(({ key, label }) => (
           <button
-            key={key}
+            key={key ?? "all"}
             type="button"
-            aria-pressed={filter.range === key}
-            onClick={() => filter.setRange(key)}
+            aria-pressed={current === key}
+            onClick={() => (key ? filter.setRange(key) : filter.clear())}
             className={cn(
               "h-8 rounded-full px-4 text-xs font-semibold text-ink-2 transition-colors hover:text-ink",
-              filter.range === key && "bg-surface text-ink shadow-sm ring-1 ring-line"
+              current === key && "bg-surface text-ink shadow-sm ring-1 ring-line"
             )}
           >
-            {labels[key]}
+            {label}
           </button>
         ))}
       </div>
 
       {filter.range === "custom" && (
         <FieldShell id="range-dates" label="Dates" error={filter.fromError || filter.toMessage} className="w-72 max-w-full">
-          <DateRangePicker
-            id="range-dates"
-            from={filter.from}
-            to={filter.to}
-            max={filter.todayIso}
-            onChange={filter.setDates}
-          />
+          <DateRangePicker id="range-dates" from={filter.from} to={filter.to} max={filter.todayIso} onChange={filter.setDates} />
         </FieldShell>
-      )}
-
-      {filter.active && (
-        <Button variant="ghost" onClick={filter.clear}>
-          Clear filter
-        </Button>
       )}
     </div>
   );

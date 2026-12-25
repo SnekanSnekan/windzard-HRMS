@@ -71,6 +71,30 @@ export const TASK_POPULATE = [
 /** TK-TSK:view: every task, not just those assigned to the caller. */
 export const canSeeAllTasks = (session: Session) => can(session, "TK-TSK", "view");
 
+/** The task's own text columns the search box looks through. */
+const SEARCH_FIELDS = ["candidateName", "candidateEmail", "candidatePhone", "candidateLocation", "CurrentOrganisation", "sourcedFrom", "taskStatus"];
+
+/**
+ * The search box (`?q=`): one text looked for in every column the table shows,
+ * the client and the people included. It is a `$or`, so it only ever narrows:
+ * the caller's own-tasks scope and the filters still apply beside it.
+ */
+async function searchClause(q: string) {
+  const text = q.trim().slice(0, 100);
+  if (!text) return null;
+  const [people, clients] = await Promise.all([
+    User.find({ $or: ["firstName", "lastName", "email"].map((field) => ({ [field]: contains(text) })) }).select("_id"),
+    Client.find({ clientName: contains(text) }).select("_id"),
+  ]);
+  const ids = (docs: { _id: unknown }[]) => ({ $in: docs.map((doc) => doc._id) });
+  return [
+    ...SEARCH_FIELDS.map((field) => ({ [field]: contains(text) })),
+    { client: ids(clients) },
+    { assignedTo: ids(people) },
+    { assignedBy: ids(people) },
+  ];
+}
+
 export type TaskListOptions = {
   /** when set, only this user's tasks (the `[taskId]` route's segment) */
   assignedTo?: string | null;
@@ -129,6 +153,7 @@ export async function buildTaskQuery(
    * for one person (the `[taskId]` route) or for everyone.
    */
   const owner = admin ? options.assignedTo || null : session._id;
+  const search = await searchClause(get("q"));
 
   return {
     ...(owner ? { assignedTo: owner } : {}),
@@ -150,6 +175,7 @@ export async function buildTaskQuery(
     ...(list("selectedCurrentCtc").length && { currentCtc: containsAny(list("selectedCurrentCtc")) }),
     ...(created && { createdAt: created }),
     ...(updated && { updatedAt: updated }),
+    ...(search && { $or: search }),
   } as Record<string, unknown>;
 }
 
