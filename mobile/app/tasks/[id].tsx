@@ -31,10 +31,10 @@ import { Tiles } from '../../src/ui/request-parts';
 // A task (candidate): the web's details, a status change in a sheet (the web's status list as
 // slot tiles, with Remarks), and the Status History (the web's status tracker).
 
-const nameOf = (p?: TaskPerson | null) => (p ? `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() || p.email || 'Nil' : 'Nil');
-const val = (v?: string | null) => shown(v) || 'Nil';
-const day = (v?: string | null) => (shown(v) ? formatDate(v!) : 'Nil');
-const lakhs = (v?: string | null) => (shown(v) ? `${shown(v)} LPA` : 'Nil');
+const nameOf = (p?: TaskPerson | null) => (p ? `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() || p.email || '—' : '—');
+const val = (v?: string | null) => shown(v) || '—';
+const day = (v?: string | null) => (shown(v) ? formatDate(v!) : '—');
+const lakhs = (v?: string | null) => (shown(v) ? `${shown(v)} LPA` : '—');
 const experience = (t: Task) =>
   t.experienceInName || (t.experienceIn && typeof t.experienceIn === 'object' ? t.experienceIn.name : '') || '';
 
@@ -123,10 +123,10 @@ export default function TaskDetailScreen() {
           <Card>
             <View style={s.head}>
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[type.item, { color: c.ink }]}>{t.candidateName || 'Nil'}</Text>
+                <Text style={[type.item, { color: c.ink }]}>{shown(t.candidateName) || '—'}</Text>
                 <Text style={[type.meta, { color: c['ink-muted'] }]}>{t.client?.clientName || 'No client'}</Text>
               </View>
-              <Badge tone={taskTone(t.taskStatus)}>{statusLabel(t.taskStatus) || 'Nil'}</Badge>
+              <Badge tone={taskTone(t.taskStatus)}>{shown(statusLabel(t.taskStatus)) || '—'}</Badge>
             </View>
           </Card>
 
@@ -153,7 +153,7 @@ export default function TaskDetailScreen() {
 
           <SectionTitle>Status</SectionTitle>
           <Card>
-            <DetailRow label="Status" value={statusLabel(t.taskStatus) || 'Nil'} strong />
+            <DetailRow label="Status" value={statusLabel(t.taskStatus) || '—'} strong />
             <DetailRow label="Interview Date" value={day(t.statusInterviewDate)} />
             <DetailRow label="Follow Up Date" value={day(t.statusFollowUpDate)} />
             <DetailRow label="Assigned By" value={nameOf(t.assignedBy)} />
@@ -185,8 +185,8 @@ export default function TaskDetailScreen() {
 
 function HistoryItem({ entry }: { entry: StatusTrackerEntry }) {
   const c = useColors();
-  const from = statusLabel(entry.previousStatus) || 'Nil';
-  const to = statusLabel(entry.currentStatus) || 'Nil';
+  const from = shown(statusLabel(entry.previousStatus)) || '—';
+  const to = shown(statusLabel(entry.currentStatus)) || '—';
   return (
     <Card>
       <View

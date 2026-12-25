@@ -8,6 +8,12 @@ const toDate = (v: string | number | Date | null | undefined): Date | null => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
+/** The text, or '' when it is blank or only the models' stored placeholder ("nil", "Nil", "null", "n/a"). Display only. */
+export function noNil(v: string | null | undefined): string {
+  const t = String(v ?? '').trim();
+  return /^(nil|null|n\/a)$/i.test(t) ? '' : t;
+}
+
 /** 23 Dec 2026 */
 export function formatDate(v: string | number | Date | null | undefined): string {
   const d = toDate(v);
@@ -27,6 +33,11 @@ export function formatTime(v: string | number | Date | null | undefined): string
     ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: TZ }).toUpperCase()
     : '—';
 }
+
+const timeOfDay = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: TZ });
+
+/** 09:28:05 AM (the running clock; one shared formatter, as it is called every second) */
+export const formatTimeOfDay = (d: Date) => timeOfDay.format(d).toUpperCase();
 
 /** 23 Dec 2026, 4:30 PM */
 export const formatDateTime = (v: string | number | Date | null | undefined) =>

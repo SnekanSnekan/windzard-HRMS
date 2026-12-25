@@ -58,7 +58,7 @@ export type FieldConfig = {
    * popup and picks it (src/features/master-data/quick-add.tsx). A key rather
    * than the config itself, so field lists the server reads stay UI-free.
    */
-  quickAdd?: "cities" | "departments" | "designations" | "experiences" | "status" | "clients" | "salesStatus";
+  quickAdd?: "states" | "cities" | "departments" | "designations" | "experiences" | "status" | "clients" | "salesStatus";
   /** select/multiselect options fixed in the legacy form */
   choices?: SelectOption[];
   /** Grid width out of 12 (legacy antd Col span) */

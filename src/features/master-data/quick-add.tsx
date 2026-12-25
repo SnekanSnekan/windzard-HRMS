@@ -9,7 +9,7 @@ import { useSession } from "@/features/resources/use-session";
 import { Dialog } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { FieldShell, Select, TextInput, type SelectOption } from "@/ui/form-controls";
-import { citiesConfig, clientsConfig, departmentsConfig, designationsConfig, experiencesConfig, salesStatusConfig, statusConfig } from "./configs";
+import { citiesConfig, clientsConfig, departmentsConfig, designationsConfig, experiencesConfig, salesStatusConfig, statesConfig, statusConfig } from "./configs";
 
 /*
  * "Add City / Department / Designation" from inside another form's dropdown
@@ -22,6 +22,8 @@ import { citiesConfig, clientsConfig, departmentsConfig, designationsConfig, exp
  * (HR-ORG:create); the server checks the same permission regardless.
  */
 const CONFIGS: Record<NonNullable<FieldConfig["quickAdd"]>, ResourceConfig> = {
+  // the City and Client forms' Select State
+  states: statesConfig as unknown as ResourceConfig,
   cities: citiesConfig as unknown as ResourceConfig,
   departments: departmentsConfig,
   designations: designationsConfig,
@@ -69,6 +71,8 @@ export function QuickAddSelect({ kind, pickValue = (doc) => String(doc._id ?? ""
             <div className="contents" onSubmit={(event) => event.stopPropagation()}>
             <ResourceForm
               fields={config.fields}
+              // the form behind may have a field of the same name (City Name / State Name)
+              idPrefix={`${select.id}-add`}
               // empty: ResourceForm fills every field with its own empty value
               initialValues={{}}
               submitting={create.isPending}

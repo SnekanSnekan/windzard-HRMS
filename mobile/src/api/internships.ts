@@ -1,5 +1,5 @@
 import { api } from './client';
-import { getPage, PAGE_SIZE, type Page } from '../sales/common';
+import { getPage, type Page } from '../sales/common';
 
 // Internships — the web's /internships (src/features/letters/internship-*, hrRecords.internships).
 //
@@ -75,8 +75,8 @@ export const internshipKeys = {
   one: (id: string) => ['internships', 'one', id] as const,
 };
 
-export const listInternships = (q: string, page: number): Promise<Page<Internship>> =>
-  getPage<Internship>('/api/internships', { q, page, limit: PAGE_SIZE });
+export const listInternships = (q: string, page: number, limit: number): Promise<Page<Internship>> =>
+  getPage<Internship>('/api/internships', { q, page, limit });
 export const getInternship = async (id: string) => (await api.get<Internship>(`/api/internships/${id}`)).data ?? null;
 export const createInternship = async (body: InternshipInput) => (await api.post<Internship>('/api/internships', body)).message;
 export const updateInternship = async (id: string, body: InternshipInput) =>

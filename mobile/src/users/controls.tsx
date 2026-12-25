@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../components/icon';
 import { useColors, useTones } from '../theme/theme';
 import { radius, type } from '../theme/type';
+import { QuickAddButton, type QuickAdd } from '../master/quick-add';
 import { Button, Sheet, TextField } from '../ui/components';
 import type { Choice } from './fields';
 
@@ -97,6 +98,7 @@ export function SelectField({
   disabled,
   loading,
   allowClear = false,
+  add,
   onChange,
 }: {
   label: string;
@@ -109,6 +111,8 @@ export function SelectField({
   disabled?: boolean | undefined;
   loading?: boolean | undefined;
   allowClear?: boolean;
+  /** An "Add …" button under the choices. */
+  add?: QuickAdd | undefined;
   onChange: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -129,6 +133,7 @@ export function SelectField({
             setOpen(false);
           }}
         />
+        {add ? <QuickAddButton add={add} close={() => setOpen(false)} /> : null}
         {allowClear && value ? (
           <Button
             label="Clear"

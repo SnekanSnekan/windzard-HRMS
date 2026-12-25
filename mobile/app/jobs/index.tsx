@@ -1,4 +1,3 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -10,7 +9,8 @@ import { formatDate } from '../../src/lib/format';
 import { useAccess } from '../../src/lib/session';
 import { useColors } from '../../src/theme/theme';
 import { type } from '../../src/theme/type';
-import { Badge, Button, EmptyState, ErrorBox, ListItem, Segmented, Skeleton, TextField } from '../../src/ui/components';
+import { Badge, EmptyState, ErrorBox, ListItem, Segmented, Skeleton, TextField } from '../../src/ui/components';
+import { Pager, usePagedQuery } from '../../src/ui/pagination';
 import { HeaderPill } from '../../src/ui/request-parts';
 
 // Job Postings — the web's /jobs (RC-JOB:view): search, Open / Closed, and each posting's
@@ -39,15 +39,12 @@ export default function JobsScreen() {
   }, [search]);
 
   const status = tab === 'all' ? '' : tab;
-  const list = useInfiniteQuery({
+  const list = usePagedQuery({
     queryKey: jobKeys.list(q, status),
-    queryFn: ({ pageParam }) => listJobs(q, status, pageParam),
-    initialPageParam: 1,
-    getNextPageParam: (last, pages) => (pages.reduce((n, p) => n + p.rows.length, 0) < last.total ? last.page + 1 : undefined),
+    queryFn: (page, size) => listJobs(q, status, page, size),
     enabled: canView,
   });
-  const rows = list.data?.pages.flatMap((p) => p.rows) ?? [];
-  const total = list.data?.pages[0]?.total ?? 0;
+  const { rows, total } = list;
 
   if (!canView) {
     return (
@@ -63,7 +60,7 @@ export default function JobsScreen() {
       subtitle="Openings and their applicants"
       onRefresh={() => void list.refetch()}
       refreshing={list.isRefetching}
-      headerRight={canCreate ? <HeaderPill label="Add Job" onPress={() => router.push('/jobs/new')} /> : undefined}
+      titleRight={canCreate ? <HeaderPill label="Add Job" onPress={() => router.push('/jobs/new')} /> : undefined}
     >
       <TextField label="Search" value={search} onChangeText={setSearch} placeholder="Role, location, experience" autoCapitalize="none" />
       <Segmented options={TABS} value={tab} onChange={setTab} />
@@ -74,7 +71,7 @@ export default function JobsScreen() {
           <Skeleton />
         </>
       ) : list.isError ? (
-        <ErrorBox message={list.error.message} onRetry={() => void list.refetch()} />
+        <ErrorBox message={list.error?.message ?? 'Something went wrong'} onRetry={() => void list.refetch()} />
       ) : !rows.length ? (
         <EmptyState title="No job postings">{q || status ? 'Nothing matches your filters.' : 'Postings you add appear here.'}</EmptyState>
       ) : (
@@ -97,9 +94,7 @@ export default function JobsScreen() {
               />
             );
           })}
-          {list.hasNextPage ? (
-            <Button label="Load more" variant="outline" busy={list.isFetchingNextPage} onPress={() => void list.fetchNextPage()} />
-          ) : null}
+          <Pager {...list.pager} />
         </View>
       )}
     </ScreenFrame>

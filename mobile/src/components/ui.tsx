@@ -3,6 +3,7 @@ import { Image, StyleSheet, Text, View, type StyleProp, type TextStyle, type Vie
 import LOGO from '../../assets/images/splash-logo.png';
 import LOGO_ON_DARK from '../../assets/images/splash-logo-dark.png';
 import MARK from '../../assets/images/mark.png';
+import { noNil } from '../lib/format';
 import { useColors, useIsDark } from '../theme/theme';
 import { type, radius } from '../theme/type';
 import { Icon, type IconName } from './icon';
@@ -84,7 +85,7 @@ export function DetailRow({ label, value, strong = false }: { label: string; val
       <Text style={[type.meta, { color: c['ink-muted'], flexShrink: 0 }]}>{label}</Text>
       {typeof value === 'string' || typeof value === 'number' ? (
         <Text style={[strong ? type.item : type.body, type.tabular, { color: c.ink, flexShrink: 1, textAlign: 'right' }]}>
-          {value === '' ? '—' : value}
+          {typeof value === 'number' ? value : noNil(value) || '—'}
         </Text>
       ) : (
         <View style={{ flexShrink: 1, alignItems: 'flex-end' }}>{value}</View>

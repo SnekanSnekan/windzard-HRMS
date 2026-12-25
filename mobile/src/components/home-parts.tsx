@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { attendanceKeys, attendanceStatus, listAttendance, workedMs } from '../api/attendance';
 import { api } from '../api/client';
+import { dayInstant, holidayDay } from '../api/notices';
 import { formatDate, formatDuration, istDayOf } from '../lib/format';
 import { useUser } from '../lib/session';
 import { useColors } from '../theme/theme';
@@ -83,6 +85,17 @@ export function LatestNotices() {
   );
 }
 
+/** Today's IST day, moving on by itself at midnight while the screen stays open. */
+function useToday(): string {
+  const [today, setToday] = useState(() => istDayOf(new Date()));
+  useEffect(() => {
+    const t = setInterval(() => setToday(istDayOf(new Date())), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  return today;
+}
+
+/** "Today holiday" on the day itself, otherwise the next one as "Upcoming holiday". */
 export function NextHoliday() {
   const c = useColors();
   const router = useRouter();
@@ -91,21 +104,24 @@ export function NextHoliday() {
     queryFn: async () => (await api.get<HolidayLite[]>('/api/holidays')).data ?? [],
     retry: 0,
   });
-  const today = istDayOf(new Date());
+  const today = useToday();
   const next = (q.data ?? [])
-    .filter((h) => h.date && h.date.slice(0, 10) >= today)
-    .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))[0];
-  if (!next?.date) return null;
+    .map((h) => ({ reason: h.reason || 'Holiday', day: holidayDay(h) }))
+    .filter((h) => h.day && h.day >= today)
+    .sort((x, y) => x.day.localeCompare(y.day))[0];
+  if (!next) return null;
+  const heading = next.day === today ? 'Today holiday' : 'Upcoming holiday';
+  const date = formatDate(dayInstant(next.day));
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={`Upcoming holiday ${next.reason ?? ''} on ${formatDate(next.date)}`} onPress={() => router.navigate('/holidays')}>
+    <Pressable accessibilityRole="link" accessibilityLabel={`${heading}: ${next.reason}, ${date}`} onPress={() => router.navigate('/holidays')}>
       <View style={[s.holiday, { backgroundColor: c['holiday-bg'] }]}>
         <IconBubble name="gift" size={40} fg={c.holiday} bg={c.surface} />
         <View style={{ flex: 1 }}>
-          <Text style={[type.overline, { color: c.holiday }]}>Upcoming holiday</Text>
+          <Text style={[type.overline, { color: c.holiday }]}>{heading}</Text>
           <Text style={[type.item, { color: c.ink }]} numberOfLines={1}>
-            {next.reason ?? 'Holiday'}
+            {next.reason}
           </Text>
-          <Text style={[type.meta, { color: c['ink-2'] }]}>{formatDate(next.date)}</Text>
+          <Text style={[type.meta, { color: c['ink-2'] }]}>{date}</Text>
         </View>
         <Icon name="chevron" size={18} color={c['ink-muted']} />
       </View>

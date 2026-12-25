@@ -96,12 +96,12 @@ export default function ApplicantScreen() {
     >
       <Card>
         <DetailRow label="Status" value={<Badge tone={applicantTone(current)}>{current}</Badge>} />
-        <DetailRow label="Phone" value={a.phone || 'Nil'} />
-        <DetailRow label="Email" value={a.email || 'Nil'} />
-        <DetailRow label="Qualification" value={a.qualification || 'Nil'} />
-        <DetailRow label="Experience" value={a.experience || 'Nil'} />
-        <DetailRow label="Location" value={a.location || 'Nil'} />
-        <DetailRow label="Applied" value={a.createdAt ? formatDateTime(a.createdAt) : 'Nil'} />
+        <DetailRow label="Phone" value={a.phone || '—'} />
+        <DetailRow label="Email" value={a.email || '—'} />
+        <DetailRow label="Qualification" value={a.qualification || '—'} />
+        <DetailRow label="Experience" value={a.experience || '—'} />
+        <DetailRow label="Location" value={a.location || '—'} />
+        <DetailRow label="Applied" value={a.createdAt ? formatDateTime(a.createdAt) : '—'} />
       </Card>
       {a.phone ? (
         <View style={{ flexDirection: 'row', gap: 10 }}>

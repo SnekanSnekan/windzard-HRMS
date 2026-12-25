@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -19,6 +19,7 @@ import { useAccess } from '../../../src/lib/session';
 import { useColors } from '../../../src/theme/theme';
 import { type } from '../../../src/theme/type';
 import { Badge, Button, Chip, EmptyState, ErrorBox, ListItem, Sheet, Skeleton, TextField, useToast } from '../../../src/ui/components';
+import { Pager, usePagedQuery } from '../../../src/ui/pagination';
 
 // A job's applicants — the web's /jobs/[id]/applicants (RC-CAN:view): search, filter by this
 // job's own statuses, and open one. RC-JOB:edit can also edit the status list itself
@@ -44,15 +45,12 @@ export default function ApplicantsScreen() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const list = useInfiniteQuery({
+  const list = usePagedQuery({
     queryKey: jobKeys.applicants(id, q, status),
-    queryFn: ({ pageParam }) => listApplicants(id, q, status, pageParam),
-    initialPageParam: 1,
-    getNextPageParam: (last, pages) => (pages.reduce((n, p) => n + p.rows.length, 0) < last.total ? last.page + 1 : undefined),
+    queryFn: (page, size) => listApplicants(id, q, status, page, size),
     enabled: canView,
   });
-  const rows = list.data?.pages.flatMap((p) => p.rows) ?? [];
-  const total = list.data?.pages[0]?.total ?? 0;
+  const { rows, total } = list;
 
   // the status-list editor
   const [editing, setEditing] = useState(false);
@@ -123,7 +121,7 @@ export default function ApplicantsScreen() {
           <Skeleton />
         </>
       ) : list.isError ? (
-        <ErrorBox message={list.error.message} onRetry={() => void list.refetch()} />
+        <ErrorBox message={list.error?.message ?? 'Something went wrong'} onRetry={() => void list.refetch()} />
       ) : !rows.length ? (
         <EmptyState title="No applicants">{q || status ? 'Nothing matches your filters.' : 'Applications from the shared link appear here.'}</EmptyState>
       ) : (
@@ -135,7 +133,7 @@ export default function ApplicantsScreen() {
           {rows.map((a) => (
             <ListItem
               key={a._id}
-              title={a.fullName || 'Nil'}
+              title={a.fullName || '—'}
               subtitle={[a.phone, a.email].filter(Boolean).join(' · ') || undefined}
               meta={[a.experience, a.location, a.createdAt ? `Applied ${formatDate(a.createdAt)}` : ''].filter(Boolean).join(' · ') || undefined}
               right={<Badge tone={applicantTone(a.status)}>{a.status || 'Applied'}</Badge>}
@@ -143,9 +141,7 @@ export default function ApplicantsScreen() {
               accessibilityLabel={`${a.fullName ?? 'Applicant'}, ${a.status ?? 'Applied'}`}
             />
           ))}
-          {list.hasNextPage ? (
-            <Button label="Load more" variant="outline" busy={list.isFetchingNextPage} onPress={() => void list.fetchNextPage()} />
-          ) : null}
+          <Pager {...list.pager} />
         </View>
       )}
 

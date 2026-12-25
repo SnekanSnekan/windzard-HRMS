@@ -1,8 +1,11 @@
 import type { Tone } from '../theme/theme';
+import { noNil } from '../lib/format';
+import { queryClient } from '../lib/query';
 import { api, qs } from './client';
 
 // Tasks are recruitment candidates assigned to a recruiter (src/models/Task.ts). Routes:
-//   GET  /api/tasks?page&limit         TK-TSK:view → every task; SS-TSK:view → the caller's own
+//   GET  /api/tasks?page&limit&q&searchStatus   (limit: 100 at most)
+//                                      TK-TSK:view → every task; SS-TSK:view → the caller's own
 //                                      → { data, total, page, totalPages, message }
 //   GET  /api/tasks/[userId]           the tasks assigned to that user (the id is a USER id)
 //   PUT  /api/tasks  { _id, ...patch }  → { data: task, message: "Task Update Successfully" }
@@ -71,29 +74,62 @@ export type TaskPatch = Partial<Pick<Task, 'taskStatus' | 'remarks' | 'candidate
 
 export const taskKeys = {
   all: ['tasks'] as const,
-  list: (scope: 'mine' | 'all') => ['tasks', 'list', scope] as const,
+  list: (scope: 'mine' | 'all', filters: TaskFilters) => ['tasks', 'list', scope, filters] as const,
+  stats: (scope: 'mine' | 'all') => ['tasks', 'stats', scope] as const,
   one: (id: string) => ['tasks', 'one', id] as const,
   tracker: (id: string) => ['tasks', 'tracker', id] as const,
 };
 
-const PAGE = 200;
+/** `q`: any column the list shows. `statuses`: stored status texts, any of them. */
+export type TaskFilters = { q?: string; statuses?: string[] };
+
+/** The server's own maximum. */
+const PAGE = 100;
+
+/** Several values in one parameter, as the web's encodeFilterValues: a comma inside a value is escaped. */
+const encodeValues = (values: string[]) => values.map((v) => v.replace(/[\\,]/g, '\\$&')).join(',');
 
 /**
- * Newest first. `mine` with a `userId` reads /api/tasks/[userId] (tasks assigned to that person);
- * otherwise /api/tasks, which the server scopes to the caller without TK-TSK:view.
+ * One page, newest first. `mine` with a `userId` reads /api/tasks/[userId] (tasks assigned to that
+ * person); otherwise /api/tasks, which the server scopes to the caller without TK-TSK:view.
  */
-export async function listTasks(scope: 'mine' | 'all', userId?: string): Promise<Task[]> {
+export async function listTasks(scope: 'mine' | 'all', userId: string | undefined, filters: TaskFilters = {}, page = 1, limit = PAGE) {
   const path = scope === 'mine' && userId ? `/api/tasks/${encodeURIComponent(userId)}` : '/api/tasks';
-  const res = await api.get<Task[] | null>(`${path}${qs({ page: 1, limit: PAGE })}`);
-  return res.data ?? [];
+  const res = await api.get<Task[] | null>(`${path}${qs({ page, limit, q: filters.q, searchStatus: encodeValues(filters.statuses ?? []) })}`);
+  return { rows: res.data ?? [], total: res.total ?? 0, page, hasMore: page * limit < (res.total ?? 0) };
 }
 
-/** There is no single-task GET on the server: the task is found in the person's list. */
+/** Every task the filters match, not one page of them. */
+export async function listEveryTask(scope: 'mine' | 'all', userId: string | undefined, filters: TaskFilters): Promise<Task[]> {
+  const all: Task[] = [];
+  for (let page = 1; ; page++) {
+    const { rows, hasMore } = await listTasks(scope, userId, filters, page);
+    all.push(...rows);
+    if (!hasMore) return all;
+  }
+}
+
+/** Every task's stored status (unpaged), for the status filter's choices and counts. */
+export async function listTaskStatuses(scope: 'mine' | 'all', userId?: string): Promise<(string | undefined)[]> {
+  const path = scope === 'mine' && userId ? `/api/tasks/taskStats/${encodeURIComponent(userId)}` : '/api/tasks/taskStats';
+  return ((await api.get<Pick<Task, 'taskStatus'>[] | null>(path)).data ?? []).map((t) => t.taskStatus);
+}
+
+/**
+ * There is no single-task GET on the server: the task is looked for by the name it had when last
+ * seen, then page by page.
+ */
 export async function getTask(id: string, userId?: string): Promise<Task> {
-  const rows = await listTasks(userId ? 'mine' : 'all', userId);
-  const task = rows.find((t) => t._id === id) ?? (userId ? (await listTasks('all')).find((t) => t._id === id) : undefined);
-  if (!task) throw new Error('Task not found');
-  return task;
+  const name = shown(queryClient.getQueryData<Task>(taskKeys.one(id))?.candidateName);
+  for (const filters of name ? [{ q: name }, {}] : [{}]) {
+    for (let page = 1; ; page++) {
+      const { rows, hasMore } = await listTasks(userId ? 'mine' : 'all', userId, filters, page);
+      const task = rows.find((t) => t._id === id);
+      if (task) return task;
+      if (!hasMore) break;
+    }
+  }
+  throw new Error('Task not found');
 }
 
 export async function updateTask(id: string, patch: TaskPatch): Promise<Task> {
@@ -232,10 +268,7 @@ export function taskTone(status: string | undefined): Tone {
 }
 
 /** "Nil" and blanks read as empty, as the web's `show()` does. */
-export const shown = (v: string | null | undefined) => {
-  const t = (v ?? '').trim();
-  return !t || t.toLowerCase() === 'nil' ? '' : t;
-};
+export const shown = noNil;
 
 /** DELETE /api/tasks/[taskId] (TK-TSK:delete) → "Task deleted successfully". */
 export async function deleteTask(id: string): Promise<string | undefined> {

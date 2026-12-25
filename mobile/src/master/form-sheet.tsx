@@ -10,6 +10,7 @@ import { useColors } from '../theme/theme';
 import { FONT, radius, type } from '../theme/type';
 import { DateInput, DatePickerSheet } from '../ui/date-picker-sheet';
 import { Button, Sheet, TextField, useConfirm, useToast } from '../ui/components';
+import { QuickAddButton, useQuickAdd, type QuickAdd } from './quick-add';
 import type { Field, MasterConfig, Row, Values } from './types';
 
 // Create / update / delete one master-data record in a bottom sheet, driven by a MasterConfig.
@@ -84,12 +85,14 @@ function useOptions(field: Field) {
 
 function OptionPicker({
   field,
+  add,
   open,
   value,
   onChange,
   onClose,
 }: {
   field: Field;
+  add?: QuickAdd | undefined;
   open: boolean;
   value: string | string[];
   onChange: (value: string | string[]) => void;
@@ -153,6 +156,7 @@ function OptionPicker({
           })
         )}
       </ScrollView>
+      {add ? <QuickAddButton add={add} close={onClose} /> : null}
       {multi ? <Button label="Done" onPress={onClose} /> : null}
     </Sheet>
   );
@@ -203,6 +207,7 @@ export function MasterFormSheet({
   open,
   record,
   defaults,
+  onCreated,
   onClose,
 }: {
   config: MasterConfig;
@@ -211,20 +216,24 @@ export function MasterFormSheet({
   record: Row | null;
   /** Initial values for a new record (e.g. Created By = me). */
   defaults?: Values;
+  /** The saved new record, once the lists that show it are fresh (quick-add picks it). */
+  onCreated?: (row: Row) => void;
   onClose: () => void;
 }) {
-  return open ? <FormBody config={config} record={record} defaults={defaults} onClose={onClose} /> : null;
+  return open ? <FormBody config={config} record={record} defaults={defaults} onCreated={onCreated} onClose={onClose} /> : null;
 }
 
 function FormBody({
   config,
   record,
   defaults,
+  onCreated,
   onClose,
 }: {
   config: MasterConfig;
   record: Row | null;
   defaults?: Values | undefined;
+  onCreated?: ((row: Row) => void) | undefined;
   onClose: () => void;
 }) {
   const c = useColors();
@@ -243,6 +252,7 @@ function FormBody({
   const [picking, setPicking] = useState<Field | null>(null);
   const [dating, setDating] = useState<Field | null>(null);
   const { canDelete } = useMasterAccess(config.module);
+  const quick = useQuickAdd();
 
   useEffect(() => setFailure(''), [values]);
 
@@ -254,10 +264,18 @@ function FormBody({
     });
   };
 
+  /** The "Add …" of a dropdown; the new entry is picked once saved. */
+  const addFor = (f: Field) =>
+    f.quickAdd &&
+    quick.master(f.quickAdd(), (row) => {
+      const v = f.options!.value(row);
+      set(f.name, f.kind === 'multiselect' ? [...((values[f.name] as string[]) ?? []), v] : v);
+    });
+
   const refresh = async () => {
     await Promise.all([
-      qc.invalidateQueries({ queryKey: masterKey(config.endpoint) }),
-      qc.invalidateQueries({ queryKey: ['master-options', config.endpoint] }),
+      // every list read from this endpoint, the dropdowns of other forms included
+      qc.invalidateQueries({ predicate: (q) => q.queryKey.includes(config.endpoint) }),
       ...(config.alsoInvalidate ?? []).map((k) => qc.invalidateQueries({ queryKey: [...k] })),
     ]);
   };
@@ -287,6 +305,8 @@ function FormBody({
     onSuccess: async (res) => {
       toast(res.message ?? 'Saved');
       await refresh();
+      const row = 'data' in res ? res.data : null;
+      if (!editing && row) onCreated?.(row);
       onClose();
     },
     onError: (e: Error) => setFailure(e.message),
@@ -407,12 +427,14 @@ function FormBody({
       {picking ? (
         <OptionPicker
           field={picking}
+          add={addFor(picking)}
           open
           value={values[picking.name] ?? ''}
           onChange={(v) => set(picking.name, v)}
           onClose={() => setPicking(null)}
         />
       ) : null}
+      {quick.sheet}
       {dating ? (
         <DatePickerSheet
           open

@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { Icon } from '../components/icon';
 import { useColors } from '../theme/theme';
 import { FONT, radius, type } from '../theme/type';
+import { QuickAddButton, type QuickAdd } from '../master/quick-add';
 import { Sheet, TextField } from '../ui/components';
 
 // Small pieces the admin forms share: a select that opens a searchable sheet (the web's
@@ -23,6 +24,7 @@ export function SelectField({
   error,
   searchable,
   disabled = false,
+  add,
 }: {
   label: string;
   value: string;
@@ -34,6 +36,8 @@ export function SelectField({
   /** Defaults to on when there are more than 8 options. */
   searchable?: boolean;
   disabled?: boolean;
+  /** An "Add …" button under the choices. */
+  add?: QuickAdd | undefined;
 }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
@@ -99,6 +103,7 @@ export function SelectField({
           })}
           {!list.length ? <Text style={[type.body, { color: c['ink-muted'], paddingVertical: 16 }]}>No matches</Text> : null}
         </ScrollView>
+        {add ? <QuickAddButton add={add} close={() => setOpen(false)} /> : null}
       </Sheet>
     </View>
   );

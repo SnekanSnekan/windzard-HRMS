@@ -11,7 +11,7 @@ import { arrayKinds, fieldSchema, normaliseValue } from "@/fields/kinds";
 import { Button } from "@/ui/button";
 import { FieldShell, FileField, MultiSelect, Select, TextArea, TextInput, type SelectOption } from "@/ui/form-controls";
 import type { FieldConfig, FormValue, FormValues, Session } from "./types";
-import { useResourceList } from "./use-resource";
+import { useResourceList, type Doc } from "./use-resource";
 import { useSession } from "./use-session";
 import { QuickAddSelect } from "@/features/master-data/quick-add";
 
@@ -41,6 +41,8 @@ export function useFieldOptions(field: FieldConfig): { options: SelectOption[]; 
 
 type ControlProps = {
   field: FieldConfig;
+  /** element id (default `field-<name>`) */
+  id?: string;
   value: FormValue;
   onChange: (value: FormValue) => void;
   onBlur: () => void;
@@ -50,15 +52,14 @@ type ControlProps = {
 };
 
 /** One input for one field config, by kind. Usable outside ResourceForm too. */
-export function FieldControl({ field, value, onChange, onBlur, invalid, min }: ControlProps) {
-  const id = `field-${field.name}`;
+export function FieldControl({ field, id = `field-${field.name}`, value, onChange, onBlur, invalid, min }: ControlProps) {
   const { options, isLoading } = useFieldOptions(field);
   const placeholder = isLoading ? "Loading…" : field.placeholder;
 
   switch (field.kind) {
     case "select":
       if (field.quickAdd) {
-        return <QuickAddSelect kind={field.quickAdd} id={id} value={value as string} onValueChange={onChange} options={options} placeholder={placeholder} invalid={invalid} disabled={field.disabled} />;
+        return <QuickAddSelect kind={field.quickAdd} pickValue={field.options && ((doc) => field.options!.value(doc as Doc))} id={id} value={value as string} onValueChange={onChange} options={options} placeholder={placeholder} invalid={invalid} disabled={field.disabled} />;
       }
       return <Select id={id} value={value as string} onValueChange={onChange} options={options} placeholder={placeholder} invalid={invalid} disabled={field.disabled} />;
     case "multiselect":
@@ -84,6 +85,8 @@ type ResourceFormProps = {
   onCancel: () => void;
   /** verbatim submit label (default "Submit") */
   submitLabel?: string;
+  /** start of the fields' element ids: a form opened over another one needs its own */
+  idPrefix?: string;
   /** extra content under the fields (read-only details, totals) */
   children?: ReactNode;
 };
@@ -93,7 +96,7 @@ type ResourceFormProps = {
  * Values are normalised once, at submit (blueprint §9.4). Hidden fields are
  * neither validated nor sent.
  */
-export function ResourceForm({ fields, initialValues, submitting, onSubmit, onCancel, submitLabel = "Submit", children }: ResourceFormProps) {
+export function ResourceForm({ fields, initialValues, submitting, onSubmit, onCancel, submitLabel = "Submit", idPrefix = "field", children }: ResourceFormProps) {
   const session = useSession();
 
   const form = useForm({
@@ -153,7 +156,7 @@ export function ResourceForm({ fields, initialValues, submitting, onSubmit, onCa
                 const error = errorText(field.state.meta.errors) ?? liveDate;
                 return (
                   <FieldShell
-                    id={`field-${config.name}`}
+                    id={`${idPrefix}-${config.name}`}
                     label={config.label}
                     required={config.required}
                     error={error}
@@ -162,6 +165,7 @@ export function ResourceForm({ fields, initialValues, submitting, onSubmit, onCa
                   >
                     <FieldControl
                       field={config}
+                      id={`${idPrefix}-${config.name}`}
                       value={field.state.value ?? emptyValue(config)}
                       onChange={field.handleChange}
                       onBlur={field.handleBlur}

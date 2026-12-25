@@ -28,9 +28,6 @@ export function toDay(value: string | null | undefined): string {
 /** Today in IST, yyyy-mm-dd. */
 export const todayIst = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
 
-/** The web's page sizes (src/features/resources/list-query.ts): any other `limit` is ignored. */
-export const PAGE_SIZE = 50;
-
 /** A paged list envelope, flattened. */
 export type Page<T> = { rows: T[]; total: number; page: number };
 

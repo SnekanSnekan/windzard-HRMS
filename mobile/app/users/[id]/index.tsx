@@ -124,7 +124,7 @@ export default function UserDetailScreen() {
       title="User"
       onRefresh={() => void user.refetch()}
       refreshing={user.isRefetching}
-      headerRight={rights.edit && u ? <HeaderPill label="Edit" onPress={() => router.push(`/users/${id}/edit`)} /> : undefined}
+      titleRight={rights.edit && u ? <HeaderPill label="Edit" onPress={() => router.push(`/users/${id}/edit`)} /> : undefined}
     >
       {user.isPending ? (
         <>

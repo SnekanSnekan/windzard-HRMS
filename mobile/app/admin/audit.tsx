@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SelectField, useUserOptions } from '../../src/admin/form-parts';
@@ -23,12 +23,12 @@ import { useColors } from '../../src/theme/theme';
 import { FONT, radius, type } from '../../src/theme/type';
 import { Button, Card, EmptyState, ErrorBox, Skeleton } from '../../src/ui/components';
 import { DateInput, DatePickerSheet, dayLabel } from '../../src/ui/date-picker-sheet';
+import { Pager, usePagedQuery } from '../../src/ui/pagination';
 
 // Audit log (web /admin/audit, AD-AUD:view): every role, permission and assignment change.
 // The web's filters (dates, who, change type, role, user) and 20-a-page paging; tap a row
 // for its before / after. CSV export is web-only.
 
-const PAGE_SIZE = 20;
 const ALL = '';
 
 type Filters = { from: string; to: string; actor: string; type: string; role: string; user: string };
@@ -45,7 +45,6 @@ export default function AuditScreen() {
   const canSeeCatalogue = canAny(access, ['AD-ROL:view', 'AD-USR:view']);
 
   const [filters, setFilters] = useState<Filters>(EMPTY);
-  const [page, setPage] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
   const [picking, setPicking] = useState<'from' | 'to' | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -57,11 +56,9 @@ export default function AuditScreen() {
     entityType: filters.type || undefined,
     roleId: filters.role || undefined,
     userId: filters.user || undefined,
-    page,
-    limit: PAGE_SIZE,
   };
 
-  const q = useQuery({ queryKey: rbacKeys.audit(req), queryFn: () => rbacApi.audit(req), enabled: canView, placeholderData: keepPreviousData });
+  const q = usePagedQuery({ queryKey: rbacKeys.audit(req), queryFn: (page, limit) => rbacApi.audit({ ...req, page, limit }), enabled: canView });
   const rolesQ = useQuery({ queryKey: rbacKeys.roles(), queryFn: rbacApi.roles, enabled: canView && canSeeRoles });
   const catQ = useQuery({ queryKey: rbacKeys.catalogue(), queryFn: rbacApi.catalogue, enabled: canView && canSeeCatalogue, staleTime: 5 * 60_000 });
   const { users } = useUserOptions(canView);
@@ -78,10 +75,7 @@ export default function AuditScreen() {
   const roleOptions = useMemo(() => [{ value: ALL, label: 'Any role' }, ...(rolesQ.data ?? []).map((r) => ({ value: r._id, label: r.name }))], [rolesQ.data]);
   const typeOptions = [{ value: ALL, label: 'All changes' }, ...Object.entries(ENTITY_TYPE_LABELS).map(([value, label]) => ({ value, label }))];
 
-  const set = (key: keyof Filters) => (value: string) => {
-    setFilters((f) => ({ ...f, [key]: value }));
-    setPage(1);
-  };
+  const set = (key: keyof Filters) => (value: string) => setFilters((f) => ({ ...f, [key]: value }));
   const hasFilters = Object.values(filters).some(Boolean);
   const activeCount = Object.values(filters).filter(Boolean).length;
   const toggle = (id: string) =>
@@ -92,9 +86,7 @@ export default function AuditScreen() {
       return next;
     });
 
-  const rows = q.data?.rows ?? [];
-  const total = q.data?.total ?? 0;
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const { rows, total } = q;
 
   const sentence = (e: AuditEntry) =>
     mods.size || e.entityType === 'user_roles' || e.entityType === 'role'
@@ -123,14 +115,11 @@ export default function AuditScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <Button
-                label="Clear Filters"
+                label="Reset"
                 variant="outline"
                 singleLine
                 disabled={!hasFilters}
-                onPress={() => {
-                  setFilters(EMPTY);
-                  setPage(1);
-                }}
+                onPress={() => setFilters(EMPTY)}
               />
             </View>
           </View>
@@ -171,7 +160,7 @@ export default function AuditScreen() {
               <Skeleton />
             </>
           ) : q.isError ? (
-            <ErrorBox message={q.error.message} onRetry={() => void q.refetch()} />
+            <ErrorBox message={q.error?.message ?? 'Something went wrong'} onRetry={() => void q.refetch()} />
           ) : !rows.length ? (
             <EmptyState title={hasFilters ? 'No changes match your filters.' : 'No changes recorded yet.'} />
           ) : (
@@ -207,19 +196,7 @@ export default function AuditScreen() {
             })
           )}
 
-          {total > PAGE_SIZE ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={{ flex: 1 }}>
-                <Button label="Previous" variant="outline" singleLine disabled={page <= 1 || q.isFetching} onPress={() => setPage((p) => Math.max(1, p - 1))} />
-              </View>
-              <Text style={[type.meta, { color: c['ink-2'] }]}>
-                Page {page} of {pageCount}
-              </Text>
-              <View style={{ flex: 1 }}>
-                <Button label="Next" variant="outline" singleLine disabled={page >= pageCount || q.isFetching} onPress={() => setPage((p) => Math.min(pageCount, p + 1))} />
-              </View>
-            </View>
-          ) : null}
+          {q.isPending || q.isError ? null : <Pager {...q.pager} />}
         </>
       )}
 

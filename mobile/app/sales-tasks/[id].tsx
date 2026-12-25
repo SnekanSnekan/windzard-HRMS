@@ -97,17 +97,17 @@ export default function SalesTaskScreen() {
       }
     >
       <Card>
-        <DetailRow label="Status" value={status ? <Badge tone="info">{status}</Badge> : 'Nil'} />
-        <DetailRow label="Date" value={t.date ? formatDateTime(t.date) : 'Nil'} />
-        <DetailRow label="Assigned To" value={personName(t.assignedTo) || 'Nil'} />
-        <DetailRow label="Assigned By" value={personName(t.assignedBy) || 'Nil'} />
+        <DetailRow label="Status" value={status ? <Badge tone="info">{status}</Badge> : '—'} />
+        <DetailRow label="Date" value={t.date ? formatDateTime(t.date) : '—'} />
+        <DetailRow label="Assigned To" value={personName(t.assignedTo) || '—'} />
+        <DetailRow label="Assigned By" value={personName(t.assignedBy) || '—'} />
       </Card>
 
       <SectionTitle>Client</SectionTitle>
       <Card>
-        <DetailRow label="Client Name" value={client?.clientName || 'Nil'} strong />
-        <DetailRow label="Client Email" value={client?.email || 'Nil'} />
-        <DetailRow label="Client Mobile" value={client?.mobile || 'Nil'} />
+        <DetailRow label="Client Name" value={client?.clientName || '—'} strong />
+        <DetailRow label="Client Email" value={client?.email || '—'} />
+        <DetailRow label="Client Mobile" value={client?.mobile || '—'} />
       </Card>
 
       <NoteBlock label="Remarks" text={t.remarks} />

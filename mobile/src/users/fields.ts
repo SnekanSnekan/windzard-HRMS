@@ -160,19 +160,19 @@ const genderChoices: Choice[] = [
   { value: 'female', label: 'Female' },
   { value: 'other', label: 'Other' },
 ];
-const jobTypeChoices: Choice[] = [
+export const jobTypeChoices: Choice[] = [
   { value: 'fullTime', label: 'FULL TIME' },
   { value: 'partTime', label: 'PART TIME' },
   { value: 'internship', label: 'INTERNSHIP' },
   { value: 'workFromHome', label: 'WORK FROM HOME' },
 ];
-const shiftChoices: Choice[] = [
+export const shiftChoices: Choice[] = [
   { value: 'Day Shift', label: 'DAY SHIFT' },
   { value: 'Mid Shift', label: 'MID SHIFT' },
   { value: 'Night Shift', label: 'NIGHT SHIFT' },
   { value: 'Weekend Shift', label: 'WEEKEND SHIFT' },
 ];
-const workingForChoices: Choice[] = [
+export const workingForChoices: Choice[] = [
   { value: 'windzardTech', label: 'WINDZARD TECHNOLOGIES PRIVATE LIMITED' },
   { value: 'windzardEcommerce', label: 'WINDZARD ECOMMERCE PRIVATE LIMITED' },
   { value: 'ternateSouls', label: 'TERNATE SOULS' },

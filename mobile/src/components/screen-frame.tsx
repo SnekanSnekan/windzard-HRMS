@@ -1,14 +1,16 @@
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useCallback, useRef, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { homeFor } from '../lib/nav';
 import { useAccess } from '../lib/session';
 import { useColors } from '../theme/theme';
 import { type } from '../theme/type';
+import { ScrollTopContext } from '../ui/pagination';
 import { Icon } from './icon';
 import { KeyboardScroll } from './keyboard-scroll';
 import { MoreButton } from './more-button';
+import { ThemeToggle } from './theme-toggle';
 import { Mark } from './ui';
 
 // The page frame every signed-in screen uses. Adapted from the Enterprise app's ScreenFrame
@@ -22,7 +24,7 @@ export function ScreenFrame({
   scroll = true,
   onRefresh,
   refreshing = false,
-  headerRight,
+  titleRight,
   footer,
   children,
 }: {
@@ -34,8 +36,8 @@ export function ScreenFrame({
   /** Pull to refresh. */
   onRefresh?: () => void;
   refreshing?: boolean;
-  /** Extra header control, left of More (e.g. a "+ New" button). */
-  headerRight?: ReactNode;
+  /** A control on the title's own line, at the right edge. */
+  titleRight?: ReactNode;
   /** A sticky footer above the dock (the one primary action of a form). */
   footer?: ReactNode;
   children: ReactNode;
@@ -45,12 +47,18 @@ export function ScreenFrame({
   const access = useAccess();
   const goBack = () => (router.canGoBack() ? router.back() : router.replace(homeFor(access)));
 
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollTop = useCallback(() => list.current?.scrollTo({ y: 0, animated: true }), []);
+
   const head = (
-    <View style={{ gap: 2 }}>
-      <Text accessibilityRole="header" style={[type.title, { color: c.ink }]}>
-        {title}
-      </Text>
-      {subtitle ? <Text style={[type.meta, { color: c['ink-muted'] }]}>{subtitle}</Text> : null}
+    <View style={s.head}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text accessibilityRole="header" style={[type.title, { color: c.ink }]}>
+          {title}
+        </Text>
+        {subtitle ? <Text style={[type.meta, { color: c['ink-muted'] }]}>{subtitle}</Text> : null}
+      </View>
+      {titleRight}
     </View>
   );
 
@@ -72,17 +80,19 @@ export function ScreenFrame({
           <Mark height={30} />
         )}
         <View style={{ flex: 1 }} />
-        {headerRight}
+        <ThemeToggle />
         <MoreButton />
       </View>
       {scroll ? (
         onRefresh ? (
           <ScrollView
+            ref={list}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={[s.page, footer ? { paddingBottom: 24 } : null]}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} colors={[c.primary]} />}
           >
             {head}
-            {children}
+            <ScrollTopContext.Provider value={scrollTop}>{children}</ScrollTopContext.Provider>
           </ScrollView>
         ) : (
           <KeyboardScroll contentContainerStyle={[s.page, footer ? { paddingBottom: 24 } : null]}>
@@ -105,6 +115,7 @@ export function ScreenFrame({
 export const DOCK_SPACE = 120;
 
 const s = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
   iconButton: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   page: { padding: 16, paddingTop: 4, paddingBottom: DOCK_SPACE, gap: 16 },

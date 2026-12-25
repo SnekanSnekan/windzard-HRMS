@@ -1,13 +1,12 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { type AttendanceRecord, type AttendanceUser } from '../src/api/attendance';
 import {
   allAttendanceKeys,
   ATTENDANCE_STATUS_CHOICES,
   deleteAttendance,
   listAllAttendance,
-  PAGE_SIZE,
   type AllAttendanceFilters,
 } from '../src/api/attendance-admin';
 import { ScreenFrame } from '../src/components/screen-frame';
@@ -18,7 +17,9 @@ import { useAccess } from '../src/lib/session';
 import { useColors } from '../src/theme/theme';
 import { FONT, type } from '../src/theme/type';
 import { Button, Chip, EmptyState, ErrorBox, Sheet, Skeleton, TextField, useConfirm, useToast } from '../src/ui/components';
+import { Pager, usePagedQuery } from '../src/ui/pagination';
 import { DateInput, DatePickerSheet, dayLabel, monthLabel } from '../src/ui/date-picker-sheet';
+import { SearchFilterBar } from '../src/ui/search-filter-bar';
 
 // All Attendance — the web's /attendance admin table (AT-ATT:view): every employee's days,
 // filtered by month, email, user code, status and a created-on range, paged. A compact table:
@@ -70,15 +71,12 @@ export default function AllAttendanceScreen() {
   const activeCount = Object.values(panel).filter((v) => v !== '').length;
   const filtered = activeCount > 0;
 
-  const list = useInfiniteQuery({
+  const list = usePagedQuery({
     queryKey: allAttendanceKeys.list(filters),
-    queryFn: ({ pageParam }) => listAllAttendance(filters, pageParam),
-    initialPageParam: 1,
-    getNextPageParam: (last) => (last.page * PAGE_SIZE < last.total ? last.page + 1 : undefined),
+    queryFn: (page, size) => listAllAttendance(filters, page, size),
     enabled: canView,
   });
-  const rows = list.data?.pages.flatMap((p) => p.rows) ?? [];
-  const total = list.data?.pages[0]?.total ?? 0;
+  const { rows, total } = list;
 
   const remove = useMutation({
     mutationFn: (id: string) => deleteAttendance(id),
@@ -135,47 +133,19 @@ export default function AllAttendanceScreen() {
       onRefresh={() => void list.refetch()}
       refreshing={list.isRefetching}
     >
-      <View style={s.bar}>
-        <View style={[s.search, { backgroundColor: c.surface, borderColor: c.line }]}>
-          <TextInput
-            value={searchText}
-            onChangeText={setSearchText}
-            placeholder="Search name, email or user code"
-            placeholderTextColor={c['ink-muted']}
-            accessibilityLabel="Search attendance"
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-            style={[type.body, s.searchInput, { color: c.ink }]}
-          />
-          {searchText ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Clear search"
-              hitSlop={8}
-              onPress={() => {
-                setSearchText('');
-                setQ('');
-              }}
-            >
-              <Icon name="x" size={16} color={c['ink-muted']} />
-            </Pressable>
-          ) : null}
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={activeCount ? `Filters, ${activeCount} on` : 'Filters'}
-          onPress={() => setShowFilters(true)}
-          style={[s.filterBtn, { backgroundColor: activeCount ? c.hero : c.surface, borderColor: activeCount ? c.hero : c.line }]}
-        >
-          <Icon name="filter" size={20} color={activeCount ? '#ffffff' : c.ink} />
-          {activeCount ? (
-            <View style={[s.badge, { backgroundColor: c.primary, borderColor: c.surface }]}>
-              <Text style={[type.caption, { color: c['on-primary'], fontSize: 10, lineHeight: 14 }]}>{activeCount}</Text>
-            </View>
-          ) : null}
-        </Pressable>
-      </View>
+      <SearchFilterBar
+        label="Search attendance"
+        placeholder="Search name, email or user code"
+        value={searchText}
+        onChangeText={setSearchText}
+        onClear={() => {
+          setSearchText('');
+          setQ('');
+        }}
+        activeCount={activeCount}
+        onOpenFilters={() => setShowFilters(true)}
+        onReset={reset}
+      />
 
       {list.isPending ? (
         <>
@@ -184,8 +154,8 @@ export default function AllAttendanceScreen() {
           <Skeleton />
         </>
       ) : list.isError ? (
-        <ErrorBox message={list.error.message} onRetry={() => void list.refetch()} />
-      ) : !rows.length ? (
+        <ErrorBox message={list.error?.message ?? 'Something went wrong'} onRetry={() => void list.refetch()} />
+      ) : !rows.length && list.pager.pageCount <= 1 ? (
         <EmptyState title="No attendance">{filtered ? 'Nothing matches your filters.' : 'Attendance records appear here.'}</EmptyState>
       ) : (
         <View style={{ gap: 10 }}>
@@ -235,9 +205,7 @@ export default function AllAttendanceScreen() {
               );
             })}
           </View>
-          {list.hasNextPage ? (
-            <Button label="Load more" variant="outline" busy={list.isFetchingNextPage} onPress={() => void list.fetchNextPage()} />
-          ) : null}
+          <Pager {...list.pager} />
         </View>
       )}
 
@@ -318,30 +286,6 @@ export default function AllAttendanceScreen() {
 }
 
 const s = StyleSheet.create({
-  filterBtn: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  badge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
-  search: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    minHeight: 48,
-  },
-  searchInput: { flex: 1, paddingVertical: 10 },
   bar: { flexDirection: 'row', gap: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   table: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },

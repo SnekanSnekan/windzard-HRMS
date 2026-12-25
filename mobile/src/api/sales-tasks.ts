@@ -1,5 +1,5 @@
 import { api } from './client';
-import { getPage, PAGE_SIZE, type Page, type PersonRef } from '../sales/common';
+import { getPage, type Page, type PersonRef } from '../sales/common';
 
 // Sales tasks — the web's /sales-tasks (src/features/sales-tasks/config.tsx, hrRecords.salesTasks).
 //
@@ -37,8 +37,8 @@ export const salesKeys = {
   one: (id: string) => ['sales-tasks', 'one', id] as const,
 };
 
-export const listSalesTasks = (f: SalesFilters, page: number): Promise<Page<SalesTask>> =>
-  getPage<SalesTask>('/api/sales-tasks', { ...f, page, limit: PAGE_SIZE, sort: 'date.desc' });
+export const listSalesTasks = (f: SalesFilters, page: number, limit: number): Promise<Page<SalesTask>> =>
+  getPage<SalesTask>('/api/sales-tasks', { ...f, page, limit, sort: 'date.desc' });
 
 export async function getSalesTask(id: string): Promise<SalesTask | null> {
   const rows = (await api.get<SalesTask[]>('/api/sales-tasks')).data ?? [];

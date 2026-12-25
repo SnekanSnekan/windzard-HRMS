@@ -11,6 +11,7 @@ import { useAccess, useUser } from '../src/lib/session';
 import { useColors } from '../src/theme/theme';
 import { radius, type } from '../src/theme/type';
 import { Badge, EmptyState, ErrorBox, ListItem, Skeleton } from '../src/ui/components';
+import { Pager, usePagedRows } from '../src/ui/pagination';
 import { HeaderPill } from '../src/ui/request-parts';
 
 // Payslips (web: "My payslips" / "All payslips"). The latest month as the charcoal hero card,
@@ -32,6 +33,7 @@ export default function PayslipsScreen() {
   // the hero is always the person's own latest, even for HR who sees everyone's in the list
   const mine = q.data?.filter((p) => (p.user && typeof p.user === 'object' ? p.user._id : p.user) === user?._id);
   const latest = mine?.[0];
+  const list = usePagedRows(q.data ?? []);
   const open = (p: Payslip) => router.push({ pathname: '/payslips/[id]', params: { id: p._id } });
 
   return (
@@ -39,7 +41,7 @@ export default function PayslipsScreen() {
       title="Payslips"
       subtitle={allRows ? 'All payslips' : 'My payslips'}
       back={false}
-      headerRight={canAny(access, ['PY-PSL:create']) ? <HeaderPill label="New" onPress={() => router.push('/payslips/new')} /> : undefined}
+      titleRight={canAny(access, ['PY-PSL:create']) ? <HeaderPill label="New" onPress={() => router.push('/payslips/new')} /> : undefined}
       onRefresh={() => void q.refetch()}
       refreshing={q.isRefetching}
     >
@@ -86,7 +88,7 @@ export default function PayslipsScreen() {
 
           <SectionTitle>{allRows ? 'All payslips' : 'All months'}</SectionTitle>
           <View style={{ gap: 10 }}>
-            {q.data.map((p) => {
+            {list.rows.map((p) => {
               const who = p.user && typeof p.user === 'object' ? `${p.user.firstName ?? ''} ${p.user.lastName ?? ''}`.trim() : '';
               return (
                 <ListItem
@@ -101,6 +103,7 @@ export default function PayslipsScreen() {
               );
             })}
           </View>
+          <Pager {...list.pager} always />
         </>
       )}
     </ScreenFrame>

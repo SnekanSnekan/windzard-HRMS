@@ -17,7 +17,7 @@ import { can } from '../../src/lib/can';
 import { formatDateTime, formatMonth } from '../../src/lib/format';
 import { useAccess, useUser } from '../../src/lib/session';
 import { Badge, Button, Card, EmptyState, ErrorBox, Skeleton, useConfirm, useToast } from '../../src/ui/components';
-import { ActionCell, ActionRow, DecideSheet, nil } from '../../src/ui/request-parts';
+import { ActionCell, ActionRow, DecideSheet } from '../../src/ui/request-parts';
 
 // One payslip request. The owner may change the month or withdraw it while In Processing
 // (SS-PSL); an approver (PY-REQ:approve) approves or rejects it with remarks.
@@ -106,9 +106,9 @@ export default function PayslipRequestDetailScreen() {
           <Card>
             <SectionTitle>Approval</SectionTitle>
             <DetailRow label="Status" value={<Badge tone={statusTone(row.status)}>{statusLabel(row.status)}</Badge>} />
-            <DetailRow label="Approved By" value={row.approvedBy ? personName(row.approvedBy) : 'Nil'} />
-            <DetailRow label="Remarks" value={nil(row.remarks)} />
-            <DetailRow label="Payslip" value={attached ? 'Attached' : 'Nil'} />
+            <DetailRow label="Approved By" value={row.approvedBy ? personName(row.approvedBy) : '—'} />
+            <DetailRow label="Remarks" value={row.remarks ?? ''} />
+            <DetailRow label="Payslip" value={attached ? 'Attached' : '—'} />
           </Card>
 
           {canDecide ? (

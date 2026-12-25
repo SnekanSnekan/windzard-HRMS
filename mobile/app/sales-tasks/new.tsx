@@ -13,6 +13,8 @@ import {
 import { ScreenFrame } from '../../src/components/screen-frame';
 import { canAny } from '../../src/lib/can';
 import { useAccess, useUser } from '../../src/lib/session';
+import { clientsConfig, salesStatusConfig } from '../../src/master/configs';
+import { useQuickAdd } from '../../src/master/quick-add';
 import { idOf, toDay } from '../../src/sales/common';
 import { SelectField, useOptions } from '../../src/sales/select-field';
 import { Button, Card, EmptyState, ErrorBox, Skeleton, TextField, useToast } from '../../src/ui/components';
@@ -28,6 +30,7 @@ type Errors = { client?: string; assignedTo?: string };
 export default function SalesTaskFormScreen() {
   const router = useRouter();
   const toast = useToast();
+  const quickAdd = useQuickAdd();
   const qc = useQueryClient();
   const access = useAccess();
   const me = useUser();
@@ -122,8 +125,8 @@ export default function SalesTaskFormScreen() {
   return (
     <ScreenFrame title={title} footer={<Button label={editing ? 'Update' : 'Submit'} busy={save.isPending} onPress={submit} />}>
       <Card>
-        <SelectField label="Clients" required placeholder="Select Clients" value={f.client} options={clients.options} loading={clients.loading} onChange={set('client')} error={errors.client} />
-        <SelectField label="Status" placeholder="Select a Status" value={f.salesStatus} options={statuses.options} loading={statuses.loading} clearable onChange={set('salesStatus')} />
+        <SelectField label="Clients" required placeholder="Select Clients" value={f.client} options={clients.options} loading={clients.loading} onChange={set('client')} add={quickAdd.master(clientsConfig, (row) => set('client')(row._id))} error={errors.client} />
+        <SelectField label="Status" placeholder="Select a Status" value={f.salesStatus} options={statuses.options} loading={statuses.loading} clearable onChange={set('salesStatus')} add={quickAdd.master(salesStatusConfig, (row) => set('salesStatus')(row._id))} />
         {admin ? (
           <SelectField
             label="Assigned To"
@@ -139,6 +142,7 @@ export default function SalesTaskFormScreen() {
         <DateInput label="Date" value={f.date ? dayLabel(f.date) : ''} placeholder="Pick a date" onPress={() => setPicking(true)} />
         <TextField label="Remarks" value={f.remarks} onChangeText={set('remarks')} multiline maxLength={2000} />
       </Card>
+      {quickAdd.sheet}
       <DatePickerSheet
         open={picking}
         title="Date"

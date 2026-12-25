@@ -99,6 +99,8 @@ type DataTableProps<T> = {
    * the same URL keys (q / sort / page / size).
    */
   server?: { total: number };
+  /** Show the pager even when every row fits on one page (otherwise it appears from the 11th row). */
+  alwaysPaginate?: boolean;
   /**
    * Adds an Export button next to the search box.
    *
@@ -157,6 +159,7 @@ export function DataTable<T>({
   toolbar,
   emptyState,
   server,
+  alwaysPaginate = false,
   exportCsv,
   selection,
 }: DataTableProps<T>) {
@@ -471,7 +474,7 @@ export function DataTable<T>({
         </table>
       </div>
 
-      {filteredCount > DEFAULT_PAGE_SIZE && (
+      {(filteredCount > DEFAULT_PAGE_SIZE || (alwaysPaginate && filteredCount > 0)) && (
         <nav aria-label="Pagination" className="flex flex-wrap items-center justify-end gap-2 text-xs text-ink-2">
           <PageSizeSelect total={filteredCount} pageSize={pageSize} onChange={(size) => table.setPagination({ pageIndex: 0, pageSize: size })} />
           <span>

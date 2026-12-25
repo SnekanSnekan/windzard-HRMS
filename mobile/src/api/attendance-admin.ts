@@ -22,10 +22,8 @@ export const allAttendanceKeys = {
   list: (f: AllAttendanceFilters) => ['attendance', 'all', f] as const,
 };
 
-export const PAGE_SIZE = 20;
-
-export async function listAllAttendance(f: AllAttendanceFilters, page: number) {
-  const res = await api.get<AttendanceRecord[]>(`/api/attendance${qs({ ...f, page, limit: PAGE_SIZE })}`);
+export async function listAllAttendance(f: AllAttendanceFilters, page: number, limit: number) {
+  const res = await api.get<AttendanceRecord[]>(`/api/attendance${qs({ ...f, page, limit })}`);
   // the web drops rows whose user was deleted
   return { rows: (res.data ?? []).filter((r) => r.user), total: res.total ?? 0, page };
 }

@@ -1,18 +1,24 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
-import { listOptions, listUsers, refLabel, userKeys, userName, userRights } from '../../src/api/users';
+import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { rbacApi, rbacKeys } from '../../src/api/rbac';
+import { listOptions, listUsers, NO_USER_FILTERS, refLabel, userKeys, userName, userRights, type UserFilters } from '../../src/api/users';
 import { ScreenFrame } from '../../src/components/screen-frame';
+import { can } from '../../src/lib/can';
 import { formatDate } from '../../src/lib/format';
 import { useAccess } from '../../src/lib/session';
 import { useColors } from '../../src/theme/theme';
 import { type } from '../../src/theme/type';
-import { Badge, Button, EmptyState, ErrorBox, ListItem, Segmented, Skeleton, TextField } from '../../src/ui/components';
+import { Badge, Button, EmptyState, ErrorBox, ListItem, Segmented, Sheet, Skeleton } from '../../src/ui/components';
+import { Pager, usePagedQuery } from '../../src/ui/pagination';
+import { DateInput, DatePickerSheet, dayLabel } from '../../src/ui/date-picker-sheet';
 import { HeaderPill } from '../../src/ui/request-parts';
+import { SearchFilterBar } from '../../src/ui/search-filter-bar';
 import { SelectField } from '../../src/users/controls';
+import { jobTypeChoices, shiftChoices, STATUS_CHOICES, workingForChoices, type Choice } from '../../src/users/fields';
 
-// Users — the web's /users (HR-EMP:view): search, Active / Inactive, department, paged.
+// Users — the web's /users (HR-EMP:view): search, Active / Inactive, the web's filters, paged.
 // Each row shows the web table's columns; "Add User" for HR-EMP:create.
 
 type StatusTab = 'all' | 'active' | 'inactive';
@@ -21,39 +27,50 @@ const TABS = [
   { id: 'active' as const, label: 'Active' },
   { id: 'inactive' as const, label: 'Inactive' },
 ];
-const LIMIT = 20;
+
+/** Rows of a list endpoint as choices; only asked for by someone who may open this page. */
+function useChoices(endpoint: string, enabled: boolean) {
+  const query = useQuery({ queryKey: userKeys.options(endpoint), queryFn: () => listOptions(endpoint), enabled });
+  const choices = (query.data ?? []).map((d) => ({ value: String(d._id), label: String(d.name ?? '') }));
+  return { choices, loading: query.isLoading };
+}
 
 export default function UsersScreen() {
   const c = useColors();
   const router = useRouter();
-  const rights = userRights(useAccess());
+  const access = useAccess();
+  const rights = userRights(access);
+  const { height } = useWindowDimensions();
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
-  const [tab, setTab] = useState<StatusTab>('all');
-  const [dept, setDept] = useState('');
+  const [filters, setFilters] = useState<UserFilters>(NO_USER_FILTERS);
+  const [showFilters, setShowFilters] = useState(false);
+  const [picker, setPicker] = useState<'joinedFrom' | 'joinedTo' | null>(null);
+  const set = (key: keyof UserFilters) => (value: string) => setFilters((f) => ({ ...f, [key]: value }));
 
   useEffect(() => {
     const t = setTimeout(() => setQ(search.trim()), 350);
     return () => clearTimeout(t);
   }, [search]);
 
-  const departments = useQuery({
-    queryKey: userKeys.options('/api/departments'),
-    queryFn: () => listOptions('/api/departments'),
-    enabled: rights.view,
-  });
+  const departments = useChoices('/api/departments', rights.view);
+  const designations = useChoices('/api/designations', rights.view);
+  const cities = useChoices('/api/cities', rights.view);
+  // the Role filter needs the roles list; without AD-ROL:view it is left out, as on the web
+  const roles = useQuery({ queryKey: rbacKeys.roles(), queryFn: rbacApi.roles, enabled: rights.view && can(access, 'AD-ROL', 'view'), retry: false });
+  const roleChoices = (roles.data ?? []).map((r) => ({ value: r._id, label: r.name }));
 
-  const status = tab === 'all' ? '' : tab;
-  const params = { q, dept, status, limit: LIMIT };
-  const list = useInfiniteQuery({
+  // one count per filter; the joined-date range counts once
+  const { joinedFrom, joinedTo, ...single } = filters;
+  const activeCount = Object.values(single).filter(Boolean).length + (joinedFrom || joinedTo ? 1 : 0);
+
+  const params = { ...filters, q };
+  const list = usePagedQuery({
     queryKey: userKeys.list(params),
-    queryFn: ({ pageParam }) => listUsers({ ...params, page: pageParam }),
-    initialPageParam: 1,
-    getNextPageParam: (last, pages) => (pages.reduce((n, p) => n + p.rows.length, 0) < last.total ? last.page + 1 : undefined),
+    queryFn: (page, limit) => listUsers({ ...params, page, limit }),
     enabled: rights.view,
   });
-  const rows = list.data?.pages.flatMap((p) => p.rows) ?? [];
-  const total = list.data?.pages[0]?.total ?? 0;
+  const { rows, total } = list;
 
   if (!rights.view) {
     return (
@@ -63,7 +80,19 @@ export default function UsersScreen() {
     );
   }
 
-  const deptChoices = (departments.data ?? []).map((d) => ({ value: String(d._id), label: String(d.name ?? '') }));
+  // a date sheet opens over the filters: one sheet at a time, then the filters come back
+  const openPicker = (p: 'joinedFrom' | 'joinedTo') => {
+    setShowFilters(false);
+    setPicker(p);
+  };
+  const closePicker = () => {
+    setPicker(null);
+    setShowFilters(true);
+  };
+
+  const select = (key: keyof UserFilters, label: string, choices: readonly Choice[], all: string, loading = false) => (
+    <SelectField label={label} value={filters[key]} choices={choices} placeholder={all} loading={loading} allowClear onChange={set(key)} />
+  );
 
   return (
     <ScreenFrame
@@ -71,19 +100,23 @@ export default function UsersScreen() {
       subtitle="Employee records"
       onRefresh={() => void list.refetch()}
       refreshing={list.isRefetching}
-      headerRight={rights.create ? <HeaderPill label="Add User" onPress={() => router.push('/users/new')} /> : undefined}
+      titleRight={rights.create ? <HeaderPill label="Add User" onPress={() => router.push('/users/new')} /> : undefined}
     >
-      <TextField label="Search" value={search} onChangeText={setSearch} placeholder="Name, email, code, phone" autoCapitalize="none" />
-      <Segmented options={TABS} value={tab} onChange={setTab} />
-      <SelectField
-        label="Department"
-        value={dept}
-        choices={deptChoices}
-        placeholder="All departments"
-        loading={departments.isLoading}
-        allowClear
-        onChange={setDept}
+      <SearchFilterBar
+        label="Search users"
+        placeholder="Name, email, code, phone"
+        value={search}
+        onChangeText={setSearch}
+        onClear={() => {
+          setSearch('');
+          setQ('');
+        }}
+        activeCount={activeCount}
+        onOpenFilters={() => setShowFilters(true)}
+        onReset={() => setFilters(NO_USER_FILTERS)}
       />
+      {/* the same Status as in the filters, one tap away */}
+      <Segmented options={TABS} value={(filters.status || 'all') as StatusTab} onChange={(id) => set('status')(id === 'all' ? '' : id)} />
 
       {list.isPending ? (
         <>
@@ -92,9 +125,9 @@ export default function UsersScreen() {
           <Skeleton />
         </>
       ) : list.isError ? (
-        <ErrorBox message={list.error.message} onRetry={() => void list.refetch()} />
+        <ErrorBox message={list.error?.message ?? 'Something went wrong'} onRetry={() => void list.refetch()} />
       ) : !rows.length ? (
-        <EmptyState title="No users">{q || status || dept ? 'Nothing matches your filters.' : 'Users you add appear here.'}</EmptyState>
+        <EmptyState title="No users">{q || activeCount ? 'Nothing matches your filters.' : 'Users you add appear here.'}</EmptyState>
       ) : (
         <View style={{ gap: 10 }}>
           <Text style={[type.meta, { color: c['ink-muted'] }]}>{`${total} ${total === 1 ? 'user' : 'users'}`}</Text>
@@ -114,11 +147,60 @@ export default function UsersScreen() {
               />
             );
           })}
-          {list.hasNextPage ? (
-            <Button label="Load more" variant="outline" busy={list.isFetchingNextPage} onPress={() => void list.fetchNextPage()} />
-          ) : null}
+          <Pager {...list.pager} />
         </View>
       )}
+
+      <Sheet open={showFilters} title="Filters" onClose={() => setShowFilters(false)}>
+        <ScrollView style={{ maxHeight: height * 0.6 }} contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled">
+          {select('dept', 'Department', departments.choices, 'All departments', departments.loading)}
+          {select('designation', 'Designation', designations.choices, 'All designations', designations.loading)}
+          {select('status', 'Status', STATUS_CHOICES, 'All statuses')}
+          {roleChoices.length ? select('role', 'Role', roleChoices, 'All roles') : null}
+          {select('location', 'Work Location', cities.choices, 'All locations', cities.loading)}
+          {select('jobType', 'Job Type', jobTypeChoices, 'All job types')}
+          {select('shift', 'Working Shift', shiftChoices, 'All shifts')}
+          {select('workingFor', 'Working For', workingForChoices, 'All companies')}
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <DateInput label="Joined From" value={joinedFrom ? dayLabel(joinedFrom) : ''} placeholder="Any" onPress={() => openPicker('joinedFrom')} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <DateInput label="Joined To" value={joinedTo ? dayLabel(joinedTo) : ''} placeholder="Any" onPress={() => openPicker('joinedTo')} />
+            </View>
+          </View>
+        </ScrollView>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Button label="Reset" variant="outline" disabled={!activeCount} onPress={() => setFilters(NO_USER_FILTERS)} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button label="Done" onPress={() => setShowFilters(false)} />
+          </View>
+        </View>
+      </Sheet>
+
+      <DatePickerSheet
+        open={picker === 'joinedFrom'}
+        title="Joined From"
+        value={joinedFrom}
+        onPick={(v) => {
+          setFilters((f) => ({ ...f, joinedFrom: v, joinedTo: f.joinedTo && v > f.joinedTo ? '' : f.joinedTo }));
+          closePicker();
+        }}
+        onClose={closePicker}
+      />
+      <DatePickerSheet
+        open={picker === 'joinedTo'}
+        title="Joined To"
+        value={joinedTo}
+        min={joinedFrom || undefined}
+        onPick={(v) => {
+          set('joinedTo')(v);
+          closePicker();
+        }}
+        onClose={closePicker}
+      />
     </ScreenFrame>
   );
 }

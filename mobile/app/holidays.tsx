@@ -121,7 +121,7 @@ export default function HolidaysScreen() {
       subtitle="Company holiday calendar"
       onRefresh={() => void holidays.refetch()}
       refreshing={holidays.isRefetching}
-      headerRight={canCreate ? <HeaderPill label="Add" onPress={() => setEditing(null)} /> : undefined}
+      titleRight={canCreate ? <HeaderPill label="Add" onPress={() => setEditing(null)} /> : undefined}
     >
       {holidays.isPending ? (
         <>

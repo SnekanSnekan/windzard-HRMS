@@ -28,6 +28,8 @@ export type Field = {
   required?: boolean;
   placeholder?: string;
   options?: OptionSource;
+  /** An "Add …" button under the choices, opening this master-data screen's create form. */
+  quickAdd?: () => MasterConfig;
   /** datetime / date: refuse a past date, as the web's dateRule.notPast */
   notPast?: boolean;
   /** Shown only when adding (an edit changes one record). */

@@ -4,7 +4,7 @@ import { can } from '../lib/can';
 import { sectionFieldNames } from '../users/fields';
 
 // Users, as the web's routes serve them:
-//   GET    /api/users/allusers?q&dept&status&sort&page&limit   list (paged when page/limit given)
+//   GET    /api/users/allusers?q&<UserFilters>&sort&page&limit   list (paged when page/limit given)
 //   GET    /api/users/:userId                                    one record (refs populated)
 //   POST   /api/users/register   { …fields }                     create (HR-EMP:create)
 //   PUT    /api/users/register   { _id, …fields }                update (HR-EMP:edit, or SS-PRF:edit on self)
@@ -38,11 +38,26 @@ export type UserDoc = {
   [key: string]: unknown;
 };
 
-export type UserListParams = { q?: string; dept?: string; status?: string; page: number; limit: number };
+/** The Users page's filters, as on the web; '' = not set. Days are yyyy-MM-dd, both inclusive. */
+export const NO_USER_FILTERS = {
+  dept: '',
+  designation: '',
+  status: '',
+  role: '',
+  location: '',
+  jobType: '',
+  shift: '',
+  workingFor: '',
+  joinedFrom: '',
+  joinedTo: '',
+};
+export type UserFilters = typeof NO_USER_FILTERS;
+
+export type UserListParams = Partial<UserFilters> & { q?: string; page: number; limit: number };
 
 export const userKeys = {
   all: ['users'] as const,
-  list: (p: Omit<UserListParams, 'page'>) => ['users', 'list', p] as const,
+  list: (p: Omit<UserListParams, 'page' | 'limit'>) => ['users', 'list', p] as const,
   one: (id: string) => ['users', 'one', id] as const,
   options: (endpoint: string) => ['users', 'options', endpoint] as const,
   me: ['users', 'me'] as const,

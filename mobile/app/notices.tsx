@@ -13,6 +13,7 @@ import type { Row as MasterRow } from '../src/master/types';
 import { useColors } from '../src/theme/theme';
 import { radius, type } from '../src/theme/type';
 import { Badge, EmptyState, ErrorBox, Skeleton } from '../src/ui/components';
+import { Pager, usePagedRows } from '../src/ui/pagination';
 import { HeaderPill } from '../src/ui/request-parts';
 
 // Notices: every company notice, newest first (GET /api/notices, readable by everyone).
@@ -79,6 +80,7 @@ function NoticeCard({ notice, onPress, onEdit }: { notice: Notice; onPress: () =
 export default function NoticesScreen() {
   const router = useRouter();
   const notices = useQuery({ queryKey: noticeKeys.notices, queryFn: () => listNotices() });
+  const list = usePagedRows(notices.data ?? []);
   const { canCreate, canEdit } = useMasterAccess(noticesConfig.module);
   const [editing, setEditing] = useState<MasterRow | null | undefined>(undefined); // undefined = closed, null = new
 
@@ -88,7 +90,7 @@ export default function NoticesScreen() {
       subtitle="Company announcements"
       onRefresh={() => void notices.refetch()}
       refreshing={notices.isRefetching}
-      headerRight={canCreate ? <HeaderPill label="Add" onPress={() => setEditing(null)} /> : undefined}
+      titleRight={canCreate ? <HeaderPill label="Add" onPress={() => setEditing(null)} /> : undefined}
     >
       {notices.isPending ? (
         <>
@@ -101,14 +103,17 @@ export default function NoticesScreen() {
       ) : notices.data.length === 0 ? (
         <EmptyState title="No notices">Company notices will show here.</EmptyState>
       ) : (
-        notices.data.map((n) => (
-          <NoticeCard
-            key={n._id}
-            notice={n}
-            onPress={() => router.push({ pathname: '/notices/[id]', params: { id: n._id } })}
-            onEdit={canEdit ? () => setEditing(n as unknown as MasterRow) : undefined}
-          />
-        ))
+        <>
+          {list.rows.map((n) => (
+            <NoticeCard
+              key={n._id}
+              notice={n}
+              onPress={() => router.push({ pathname: '/notices/[id]', params: { id: n._id } })}
+              onEdit={canEdit ? () => setEditing(n as unknown as MasterRow) : undefined}
+            />
+          ))}
+          <Pager {...list.pager} />
+        </>
       )}
       <MasterFormSheet config={noticesConfig} open={editing !== undefined} record={editing ?? null} onClose={() => setEditing(undefined)} />
     </ScreenFrame>

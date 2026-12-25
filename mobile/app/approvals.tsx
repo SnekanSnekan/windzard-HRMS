@@ -11,6 +11,7 @@ import { useAccess, useUser } from '../src/lib/session';
 import { useColors } from '../src/theme/theme';
 import { type } from '../src/theme/type';
 import { Button, EmptyState, ErrorBox, Segmented, Skeleton, useConfirm, useToast } from '../src/ui/components';
+import { Pager, usePagedRows } from '../src/ui/pagination';
 import { HeaderPill, LeaveRow, PayslipRequestRow } from '../src/ui/request-parts';
 
 // Approvals: everyone's leave and payslip requests for an approver (LV-REQ:approve /
@@ -78,6 +79,8 @@ export default function ApprovalsScreen() {
     .filter((x) => (tab === 'pending' ? x.pending : !x.pending))
     .sort((a, b) => (tab === 'pending' ? a.at.localeCompare(b.at) : b.at.localeCompare(a.at)));
 
+  const list = usePagedRows(items, tab);
+
   // the leave requests a bulk decision may take: pending, and not the approver's own
   const bulkRows =
     canLeave && tab === 'pending'
@@ -134,7 +137,7 @@ export default function ApprovalsScreen() {
       back={false}
       onRefresh={refetch}
       refreshing={leave.isRefetching || payslip.isRefetching}
-      headerRight={
+      titleRight={
         selecting ? (
           <HeaderPill label="Cancel" onPress={stopSelecting} />
         ) : bulkRows.length > 0 ? (
@@ -227,7 +230,7 @@ export default function ApprovalsScreen() {
             <ErrorBox message={error.message} onRetry={refetch} />
           ) : items.length ? (
             <View style={{ gap: 10 }}>
-              {items.map((x) =>
+              {list.rows.map((x) =>
                 x.kind === 'leave' ? (
                   <LeaveRow
                     key={`l-${x.row._id}`}
@@ -244,6 +247,7 @@ export default function ApprovalsScreen() {
                   />
                 ),
               )}
+              <Pager {...list.pager} />
             </View>
           ) : (
             <EmptyState title={tab === 'pending' ? 'All caught up' : 'No decisions yet'}>

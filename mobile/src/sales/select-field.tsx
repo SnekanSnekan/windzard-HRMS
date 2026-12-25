@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { Icon } from '../components/icon';
 import { useColors } from '../theme/theme';
 import { radius, type } from '../theme/type';
+import { QuickAddButton, type QuickAdd } from '../master/quick-add';
 import { Sheet, TextField } from '../ui/components';
 
 // A form select for the phone: a field that opens a bottom sheet with a search box and the
@@ -24,6 +25,7 @@ export function SelectField({
   hint,
   loading = false,
   clearable = false,
+  add,
 }: {
   label: string;
   value: string;
@@ -35,6 +37,8 @@ export function SelectField({
   hint?: string | undefined;
   loading?: boolean;
   clearable?: boolean;
+  /** An "Add …" button under the choices. */
+  add?: QuickAdd | undefined;
 }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
@@ -113,6 +117,7 @@ export function SelectField({
           })}
           {!shown.length ? <Text style={[type.meta, { color: c['ink-muted'], padding: 12 }]}>Nothing matches.</Text> : null}
         </ScrollView>
+        {add ? <QuickAddButton add={add} close={() => setOpen(false)} /> : null}
       </Sheet>
     </View>
   );

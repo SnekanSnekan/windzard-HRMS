@@ -8,6 +8,7 @@ import { ScreenFrame } from '../src/components/screen-frame';
 import { canAny } from '../src/lib/can';
 import { useAccess, useUser } from '../src/lib/session';
 import { Chip, EmptyState, ErrorBox, Segmented, Skeleton } from '../src/ui/components';
+import { Pager, usePagedRows } from '../src/ui/pagination';
 import { HeaderPill, LeaveRow, PayslipRequestRow } from '../src/ui/request-parts';
 
 // Requests: the signed-in person's own Leave Requests and Payslip Requests (SS-LV / SS-PSL, or
@@ -45,6 +46,8 @@ export default function RequestsScreen() {
     enabled: canPayslip && tab === 'payslip' && Boolean(user),
   });
   const active = tab === 'leave' ? leave : payslip;
+  const leaveList = usePagedRows(leave.data ?? [], status);
+  const payslipList = usePagedRows(payslip.data ?? [], status);
 
   const canCreate =
     tab === 'leave' ? canAny(access, ['SS-LV:create', 'LV-REQ:create']) : canAny(access, ['SS-PSL:create', 'PY-REQ:create']);
@@ -56,7 +59,7 @@ export default function RequestsScreen() {
       back={false}
       onRefresh={() => void active.refetch()}
       refreshing={active.isRefetching}
-      headerRight={
+      titleRight={
         canCreate ? (
           <HeaderPill label="New" onPress={() => router.push(tab === 'leave' ? '/leave/new' : '/payslip-requests/new')} />
         ) : undefined
@@ -83,9 +86,10 @@ export default function RequestsScreen() {
           ) : tab === 'leave' ? (
             leave.data?.length ? (
               <View style={{ gap: 10 }}>
-                {leave.data.map((row) => (
+                {leaveList.rows.map((row) => (
                   <LeaveRow key={row._id} row={row} onPress={() => router.push({ pathname: '/leave/[id]', params: { id: row._id } })} />
                 ))}
+                <Pager {...leaveList.pager} />
               </View>
             ) : (
               <EmptyState title="No leave requests">
@@ -94,13 +98,14 @@ export default function RequestsScreen() {
             )
           ) : payslip.data?.length ? (
             <View style={{ gap: 10 }}>
-              {payslip.data.map((row) => (
+              {payslipList.rows.map((row) => (
                 <PayslipRequestRow
                   key={row._id}
                   row={row}
                   onPress={() => router.push({ pathname: '/payslip-requests/[id]', params: { id: row._id } })}
                 />
               ))}
+              <Pager {...payslipList.pager} />
             </View>
           ) : (
             <EmptyState title="No payslip requests">

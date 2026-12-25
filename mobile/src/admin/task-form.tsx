@@ -8,6 +8,8 @@ import { ScreenFrame } from '../components/screen-frame';
 import { FORM_RECORD, formRecordLoading } from '../lib/query';
 import { canAny } from '../lib/can';
 import { useAccess, useUser } from '../lib/session';
+import { clientsConfig, experiencesConfig, taskStatusConfig } from '../master/configs';
+import { useQuickAdd, type QuickAdd } from '../master/quick-add';
 import { Button, ErrorBox, Skeleton, TextField, useToast } from '../ui/components';
 import { DatePickerSheet, DateInput, dayLabel } from '../ui/date-picker-sheet';
 import { FormHeading, SelectField, refId, useListOptions, useUserOptions, type Option } from './form-parts';
@@ -71,7 +73,7 @@ const shows = {
   joined: (s: string) => s === 'Joined Organisation',
 };
 
-type Spec = { name: string; label: string; kind: 'text' | 'email' | 'phone' | 'number' | 'date' | 'select' | 'notes'; required?: boolean; options?: Option[]; placeholder?: string };
+type Spec = { name: string; label: string; kind: 'text' | 'email' | 'phone' | 'number' | 'date' | 'select' | 'notes'; required?: boolean; options?: Option[]; placeholder?: string; add?: QuickAdd | undefined };
 type Values = Record<string, string>;
 
 const DATE_FIELDS = ['dob', 'statusFollowUpDate', 'statusecondFollowUpDate', 'statusLastFollowUpDate', 'statusInterviewDate'];
@@ -134,6 +136,11 @@ function TaskForm({ task, onSaved }: { task: Task; onSaved: () => void }) {
   const [values, setValues] = useState<Values>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dateFor, setDateFor] = useState<string | null>(null);
+  const quickAdd = useQuickAdd();
+  const set = (name: string) => (value: string) => {
+    setErrors((cur) => (cur[name] ? { ...cur, [name]: '' } : cur));
+    setValues((cur) => ({ ...cur, [name]: value }));
+  };
 
   const users = useUserOptions(canReassign);
   const clients = useListOptions('/api/clients', '_id', 'clientName');
@@ -169,18 +176,18 @@ function TaskForm({ task, onSaved }: { task: Task; onSaved: () => void }) {
     candidateAlternatePhone: { name: 'candidateAlternatePhone', label: 'Candidate Alternative Number', kind: 'phone' },
     candidateEmail: { name: 'candidateEmail', label: 'Candidate Email', kind: 'email', required: true },
     dob: { name: 'dob', label: 'Candidate DOB', kind: 'date' },
-    experienceIn: { name: 'experienceIn', label: 'Experienced In / interested In ', kind: 'select', options: [...experiences], placeholder: 'Select Your Experience' },
+    experienceIn: { name: 'experienceIn', label: 'Experienced In / interested In ', kind: 'select', options: [...experiences], placeholder: 'Select Your Experience', add: quickAdd.master(experiencesConfig, (row) => set('experienceIn')(row._id)) },
     candidateLocation: { name: 'candidateLocation', label: 'Candidate Location', kind: 'select', options: [...cityNames], placeholder: 'Select a City' },
     totalYearsOfExp: { name: 'totalYearsOfExp', label: 'Total Years Of Experience', kind: 'select', options: TOTAL_YEARS, placeholder: 'Select a Source' },
-    sourcedFrom: { name: 'sourcedFrom', label: 'Sourced From', kind: 'select', options: EDIT_SOURCES, placeholder: 'Select a Source' },
+    sourcedFrom: { name: 'sourcedFrom', label: 'Sourced From', kind: 'select', options: EDIT_SOURCES, placeholder: 'Select a Source', add: quickAdd.text('Sourced From', set('sourcedFrom')) },
     sourcedFromOthers: { name: 'sourcedFromOthers', label: 'Other Sources', kind: 'text', required: true },
     currentCtc: { ...ctc, name: 'currentCtc', label: 'Current CTC', options: ctcChoices('30 Lakhs Plus') },
     expectedCtc: { ...ctc, name: 'expectedCtc', label: 'Expected CTC', options: ctcChoices('30 Lakhs PLUS') },
-    workingStatus: { name: 'workingStatus', label: 'Working Status', kind: 'select', options: WORKING_STATUS, placeholder: '' },
+    workingStatus: { name: 'workingStatus', label: 'Working Status', kind: 'select', options: WORKING_STATUS, placeholder: '', add: quickAdd.text('Working Status', set('workingStatus')) },
     CurrentOrganisation: { name: 'CurrentOrganisation', label: 'Current Organisation / Last Organisation', kind: 'text' },
-    client: { name: 'client', label: 'Select Client', kind: 'select', options: [...clients], placeholder: 'Select a client name' },
+    client: { name: 'client', label: 'Select Client', kind: 'select', options: [...clients], placeholder: 'Select a client name', add: quickAdd.master(clientsConfig, (row) => set('client')(row._id)) },
     assignedTo: { name: 'assignedTo', label: 'Assigned To', kind: 'select', options: [...users.options], placeholder: 'Select a Assigned To' },
-    taskStatus: { name: 'taskStatus', label: allTasks ? 'Admin Status ' : 'Status', kind: 'select', options: statuses, placeholder: 'Select a Task Status' },
+    taskStatus: { name: 'taskStatus', label: allTasks ? 'Admin Status ' : 'Status', kind: 'select', options: statuses, placeholder: 'Select a Task Status', add: quickAdd.master(taskStatusConfig, (row) => set('taskStatus')(String(row.name ?? ''))) },
     statusFollowUpDate: { name: 'statusFollowUpDate', label: 'Followup Date', kind: 'date', required: true },
     statusecondFollowUpDate: { name: 'statusecondFollowUpDate', label: '2nd Followup Date', kind: 'date' },
     statusLastFollowUpDate: { name: 'statusLastFollowUpDate', label: 'Final Followup Date', kind: 'date' },
@@ -235,10 +242,6 @@ function TaskForm({ task, onSaved }: { task: Task; onSaved: () => void }) {
   ];
   const visible = [...main, ...statusFields, sp.remarks!];
 
-  const set = (name: string) => (value: string) => {
-    setErrors((cur) => (cur[name] ? { ...cur, [name]: '' } : cur));
-    setValues((cur) => ({ ...cur, [name]: value }));
-  };
   const changed = (name: string) => (values[name] ?? '') !== (initial[name] ?? '');
   const today = new Date().toISOString().slice(0, 10);
 
@@ -319,8 +322,10 @@ function TaskForm({ task, onSaved }: { task: Task; onSaved: () => void }) {
           key={key}
           label={spec.label}
           required={spec.required ?? false}
-          value={value}
+          // the stored default "Nil" reads as empty, as on the web
+          value={value.trim().toLowerCase() === 'nil' ? '' : value}
           options={spec.options ?? []}
+          add={spec.add}
           placeholder={spec.placeholder ?? 'Select'}
           error={error}
           onChange={set(spec.name)}
@@ -362,6 +367,7 @@ function TaskForm({ task, onSaved }: { task: Task; onSaved: () => void }) {
 
   return (
     <View style={{ gap: 14 }}>
+      {quickAdd.sheet}
       <FormHeading>Candidate details</FormHeading>
       {main.map(render)}
       <FormHeading>Status & remarks</FormHeading>

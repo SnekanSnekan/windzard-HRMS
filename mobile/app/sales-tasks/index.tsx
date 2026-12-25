@@ -1,19 +1,20 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { clientName, listSalesTasks, salesKeys, statusName, type Client, type SalesFilters, type SalesStatus } from '../../src/api/sales-tasks';
 import { ScreenFrame } from '../../src/components/screen-frame';
 import { canAny } from '../../src/lib/can';
-import { formatDate } from '../../src/lib/format';
+import { formatDate, noNil } from '../../src/lib/format';
 import { useAccess } from '../../src/lib/session';
 import { personName } from '../../src/sales/common';
 import { SelectField, useOptions } from '../../src/sales/select-field';
 import { useColors } from '../../src/theme/theme';
 import { type } from '../../src/theme/type';
-import { Badge, Button, Chip, EmptyState, ErrorBox, ListItem, Sheet, Skeleton, TextField } from '../../src/ui/components';
+import { Badge, Button, Chip, EmptyState, ErrorBox, ListItem, Sheet, Skeleton } from '../../src/ui/components';
+import { Pager, usePagedQuery } from '../../src/ui/pagination';
 import { DateInput, DatePickerSheet, dayLabel } from '../../src/ui/date-picker-sheet';
 import { HeaderPill } from '../../src/ui/request-parts';
+import { SearchFilterBar } from '../../src/ui/search-filter-bar';
 
 // Sales Tasks — the web's /sales-tasks: search, the filter panel (client, assigned to, status,
 // date range) and the list, newest first. SL-TSK:view sees every task, SS-SLS:view their own.
@@ -50,16 +51,19 @@ export default function SalesTasksScreen() {
   );
 
   const filters: SalesFilters = { ...f, q };
-  const list = useInfiniteQuery({
+  const list = usePagedQuery({
     queryKey: salesKeys.list(filters),
-    queryFn: ({ pageParam }) => listSalesTasks(filters, pageParam),
-    initialPageParam: 1,
-    getNextPageParam: (last, pages) => (pages.reduce((n, p) => n + p.rows.length, 0) < last.total ? last.page + 1 : undefined),
+    queryFn: (page, size) => listSalesTasks(filters, page, size),
     enabled: canView,
   });
-  const rows = list.data?.pages.flatMap((p) => p.rows) ?? [];
-  const total = list.data?.pages[0]?.total ?? 0;
+  const { rows, total } = list;
   const activeFilters = [f.client, f.assignedTo, f.from, f.to].filter(Boolean).length;
+
+  // the panel's filters; the status chips are separate and keep their choice
+  const reset = () => {
+    setDraft({});
+    setF((x) => ({ status: x.status }));
+  };
 
   if (!canView) {
     return (
@@ -75,19 +79,26 @@ export default function SalesTasksScreen() {
       subtitle={allRows ? 'Sale Tasks' : 'Sales tasks assigned to you'}
       onRefresh={() => void list.refetch()}
       refreshing={list.isRefetching}
-      headerRight={canCreate ? <HeaderPill label="Add Task" onPress={() => router.push('/sales-tasks/new')} /> : undefined}
+      titleRight={canCreate ? <HeaderPill label="Add Task" onPress={() => router.push('/sales-tasks/new')} /> : undefined}
     >
-      <TextField label="Search" value={search} onChangeText={setSearch} placeholder="Client, remarks, assignee" autoCapitalize="none" />
+      <SearchFilterBar
+        label="Search sales tasks"
+        placeholder="Client, remarks, assignee"
+        value={search}
+        onChangeText={setSearch}
+        onClear={() => {
+          setSearch('');
+          setQ('');
+        }}
+        activeCount={activeFilters}
+        onOpenFilters={() => {
+          setDraft(f);
+          setPanel(true);
+        }}
+        onReset={reset}
+      />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips} style={s.chipRow}>
-        <Chip
-          label={activeFilters ? `Filters (${activeFilters})` : 'Filters'}
-          selected={activeFilters > 0}
-          onPress={() => {
-            setDraft(f);
-            setPanel(true);
-          }}
-        />
         <Chip label="All statuses" selected={!f.status} onPress={() => setF((x) => ({ ...x, status: ALL }))} />
         {statuses.options.map((o) => (
           <Chip key={o.id} label={o.label} selected={f.status === o.id} onPress={() => setF((x) => ({ ...x, status: o.id }))} />
@@ -101,7 +112,7 @@ export default function SalesTasksScreen() {
           <Skeleton />
         </>
       ) : list.isError ? (
-        <ErrorBox message={list.error.message} onRetry={() => void list.refetch()} />
+        <ErrorBox message={list.error?.message ?? 'Something went wrong'} onRetry={() => void list.refetch()} />
       ) : !rows.length ? (
         <EmptyState title="No sales tasks">{q || activeFilters || f.status ? 'Nothing matches your filters.' : 'Sales tasks appear here.'}</EmptyState>
       ) : (
@@ -111,7 +122,7 @@ export default function SalesTasksScreen() {
           </Text>
           {rows.map((t) => {
             const status = statusName(t.salesStatus, statuses.rows);
-            const client = clientName(t.client) || 'Nil';
+            const client = clientName(t.client) || '—';
             const meta = [t.date ? formatDate(t.date) : '', allRows && t.assignedTo ? `Assigned To ${personName(t.assignedTo)}` : '']
               .filter(Boolean)
               .join(' · ');
@@ -119,7 +130,7 @@ export default function SalesTasksScreen() {
               <ListItem
                 key={t._id}
                 title={client}
-                subtitle={t.remarks?.trim() || (typeof t.client === 'object' && t.client?.mobile) || undefined}
+                subtitle={noNil(t.remarks) || (typeof t.client === 'object' && t.client?.mobile) || undefined}
                 meta={meta || undefined}
                 right={status ? <Badge tone="info">{status}</Badge> : undefined}
                 onPress={() => router.push({ pathname: '/sales-tasks/[id]', params: { id: t._id } })}
@@ -127,9 +138,7 @@ export default function SalesTasksScreen() {
               />
             );
           })}
-          {list.hasNextPage ? (
-            <Button label="Load more" variant="outline" busy={list.isFetchingNextPage} onPress={() => void list.fetchNextPage()} />
-          ) : null}
+          <Pager {...list.pager} />
         </View>
       )}
 
@@ -145,10 +154,10 @@ export default function SalesTasksScreen() {
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={{ flex: 1 }}>
             <Button
-              label="Clear"
+              label="Reset"
               variant="outline"
               onPress={() => {
-                setF((x) => ({ status: x.status }));
+                reset();
                 setPanel(false);
               }}
             />

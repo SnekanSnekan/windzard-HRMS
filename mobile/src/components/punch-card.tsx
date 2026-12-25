@@ -13,7 +13,7 @@ import {
   type PunchField,
 } from '../api/attendance';
 import { ApiError } from '../api/client';
-import { formatClock, formatDayShort, formatDuration, formatTime } from '../lib/format';
+import { formatClock, formatDayShort, formatDuration, formatTime, formatTimeOfDay } from '../lib/format';
 import { useUser } from '../lib/session';
 import { PUNCH_COLORS, useColors } from '../theme/theme';
 import { FONT, radius, type } from '../theme/type';
@@ -50,10 +50,12 @@ export function PunchCard() {
   // server-aligned, like the web: the punch stamps are the server's, so the timer measures against its clock
   const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
-    if (!working) return;
+    // before Office In it is the time of day, then the worked time; only a closed day stands still
+    if (state.closed) return;
+    setNow(serverNow());
     const t = setInterval(() => setNow(serverNow()), 1000);
     return () => clearInterval(t);
-  }, [working]);
+  }, [state.closed]);
 
   const mutation = useMutation({
     mutationFn: (field: PunchField) => punch(field, record),
@@ -119,8 +121,13 @@ export function PunchCard() {
       </View>
 
       <View>
-        <Text accessibilityLabel={`Worked ${formatDuration(ms)}`} style={[type.hero, { color: '#ffffff' }]}>
-          {formatClock(ms)}
+        <Text
+          accessibilityLabel={record?.officeIn ? `Worked ${formatDuration(ms)}` : `Time now ${formatTime(now)}`}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={[type.hero, type.tabular, { color: '#ffffff' }]}
+        >
+          {record?.officeIn ? formatClock(ms) : formatTimeOfDay(now)}
         </Text>
         <Text style={[type.meta, { color: WHITE_MUTED }]}>
           {record?.officeIn ? `Office In at ${formatTime(record.officeIn)} · target 9h 00m` : 'Punch Office In to start your day'}

@@ -76,7 +76,7 @@ export default function RolesScreen() {
     <ScreenFrame
       title="Roles"
       subtitle="Who can see and do what"
-      headerRight={canCreate ? <HeaderPill label="New" onPress={() => setCreating({ open: true, copyFrom: null })} /> : undefined}
+      titleRight={canCreate ? <HeaderPill label="New" onPress={() => setCreating({ open: true, copyFrom: null })} /> : undefined}
       onRefresh={canView ? () => void q.refetch() : undefined}
       refreshing={q.isRefetching}
     >

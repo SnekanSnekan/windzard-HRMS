@@ -1,4 +1,3 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -9,7 +8,8 @@ import { formatDate } from '../../src/lib/format';
 import { useAccess } from '../../src/lib/session';
 import { useColors } from '../../src/theme/theme';
 import { type } from '../../src/theme/type';
-import { Badge, Button, EmptyState, ErrorBox, ListItem, Skeleton, TextField } from '../../src/ui/components';
+import { Badge, EmptyState, ErrorBox, ListItem, Skeleton, TextField } from '../../src/ui/components';
+import { Pager, usePagedQuery } from '../../src/ui/pagination';
 import { HeaderPill } from '../../src/ui/request-parts';
 
 // Internships — the web's /internships: search and the list (name, email, mobile, letter type,
@@ -29,15 +29,12 @@ export default function InternshipsScreen() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const list = useInfiniteQuery({
+  const list = usePagedQuery({
     queryKey: internshipKeys.list(q),
-    queryFn: ({ pageParam }) => listInternships(q, pageParam),
-    initialPageParam: 1,
-    getNextPageParam: (last, pages) => (pages.reduce((n, p) => n + p.rows.length, 0) < last.total ? last.page + 1 : undefined),
+    queryFn: (page, size) => listInternships(q, page, size),
     enabled: canView,
   });
-  const rows = list.data?.pages.flatMap((p) => p.rows) ?? [];
-  const total = list.data?.pages[0]?.total ?? 0;
+  const { rows, total } = list;
 
   if (!canView) {
     return (
@@ -53,7 +50,7 @@ export default function InternshipsScreen() {
       subtitle="Internship joining and completion letters"
       onRefresh={() => void list.refetch()}
       refreshing={list.isRefetching}
-      headerRight={canCreate ? <HeaderPill label="Add Internship" onPress={() => router.push('/internships/new')} /> : undefined}
+      titleRight={canCreate ? <HeaderPill label="Add Internship" onPress={() => router.push('/internships/new')} /> : undefined}
     >
       <TextField label="Search" value={search} onChangeText={setSearch} placeholder="Name, institution, register number" autoCapitalize="none" />
       {list.isPending ? (
@@ -63,7 +60,7 @@ export default function InternshipsScreen() {
           <Skeleton />
         </>
       ) : list.isError ? (
-        <ErrorBox message={list.error.message} onRetry={() => void list.refetch()} />
+        <ErrorBox message={list.error?.message ?? 'Something went wrong'} onRetry={() => void list.refetch()} />
       ) : !rows.length ? (
         <EmptyState title="No internships">{q ? 'Nothing matches your search.' : 'Internship letters appear here.'}</EmptyState>
       ) : (
@@ -88,9 +85,7 @@ export default function InternshipsScreen() {
               />
             );
           })}
-          {list.hasNextPage ? (
-            <Button label="Load more" variant="outline" busy={list.isFetchingNextPage} onPress={() => void list.fetchNextPage()} />
-          ) : null}
+          <Pager {...list.pager} />
         </View>
       )}
     </ScreenFrame>

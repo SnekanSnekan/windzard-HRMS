@@ -20,7 +20,7 @@ import { can } from '../../src/lib/can';
 import { formatDate, formatDateTime } from '../../src/lib/format';
 import { useAccess, useUser } from '../../src/lib/session';
 import { Badge, Button, Card, EmptyState, ErrorBox, Skeleton, useConfirm, useToast } from '../../src/ui/components';
-import { ActionCell, ActionRow, DecideSheet, daysLabel, nil, NoteBlock } from '../../src/ui/request-parts';
+import { ActionCell, ActionRow, DecideSheet, daysLabel, NoteBlock } from '../../src/ui/request-parts';
 
 // One leave request. The owner may update or withdraw it while it is In Processing (SS-LV); an
 // approver (LV-REQ:approve) approves or rejects it with remarks. The server enforces both.
@@ -109,8 +109,8 @@ export default function LeaveDetailScreen() {
           <Card>
             <SectionTitle>Approval</SectionTitle>
             <DetailRow label="Approval Status" value={<Badge tone={approvalTone(row.approvalStatus)}>{approvalLabel(row.approvalStatus)}</Badge>} />
-            <DetailRow label="Approved By" value={row.approvedBy ? personName(row.approvedBy) : 'Nil'} />
-            <DetailRow label="Approval Remarks" value={nil(row.approvalRemarks)} />
+            <DetailRow label="Approved By" value={row.approvedBy ? personName(row.approvedBy) : '—'} />
+            <DetailRow label="Approval Remarks" value={row.approvalRemarks ?? ''} />
           </Card>
 
           {canDecide ? (

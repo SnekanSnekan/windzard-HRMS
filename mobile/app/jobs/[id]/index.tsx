@@ -29,7 +29,7 @@ export default function JobScreen() {
   // the item GET carries no applicationCount (only the list adds it), so the count is asked for
   const count = useQuery({
     queryKey: jobKeys.applicants(id, '', ''),
-    queryFn: () => listApplicants(id, '', '', 1),
+    queryFn: () => listApplicants(id, '', '', 1, 10),
     enabled: canSeeApplicants,
   });
 
@@ -114,10 +114,10 @@ export default function JobScreen() {
     >
       <Card>
         <DetailRow label="Status" value={<Badge tone={jobStatusTone(j.status)}>{jobStatusLabel(j.status)}</Badge>} />
-        <DetailRow label="Department" value={nameOf(j.department) || 'Nil'} />
-        <DetailRow label="Employment Type" value={j.employmentType || 'Nil'} />
-        <DetailRow label="Experience" value={j.experience || 'Nil'} />
-        <DetailRow label="Location" value={j.location || 'Nil'} />
+        <DetailRow label="Department" value={nameOf(j.department) || '—'} />
+        <DetailRow label="Employment Type" value={j.employmentType || '—'} />
+        <DetailRow label="Experience" value={j.experience || '—'} />
+        <DetailRow label="Location" value={j.location || '—'} />
         <DetailRow label="Application Deadline" value={deadlineText(j.deadline)} />
       </Card>
 

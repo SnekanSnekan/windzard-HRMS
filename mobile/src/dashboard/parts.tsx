@@ -1,13 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 import type { DashEvent, DashNotice, PersonRef, Task } from '../api/dashboard';
 import { Icon, type IconName } from '../components/icon';
 import { Avatar, Mark } from '../components/ui';
 import { useColors, useTones } from '../theme/theme';
 import { FONT, type } from '../theme/type';
-import { Card, Chip } from '../ui/components';
+import { Card, Sheet } from '../ui/components';
 import { DatePickerSheet, monthLabel as monthName } from '../ui/date-picker-sheet';
 import {
   bucketSeries,
@@ -90,8 +90,33 @@ export function DashboardHeader({
 }) {
   const c = useColors();
   const router = useRouter();
+  const [selectOpen, setSelectOpen] = useState(false);
   const [monthOpen, setMonthOpen] = useState(false);
   const pickingMonth = isMonthPeriod(period);
+  const periodLabel = pickingMonth
+    ? monthName(period.slice(6))
+    : (PERIOD_OPTIONS.find((o) => o.value === period)?.label ?? 'All time');
+  const choices = [
+    ...PERIOD_OPTIONS.map((o) => ({
+      key: o.value as string,
+      label: o.label,
+      selected: period === o.value,
+      onPress: () => {
+        setSelectOpen(false);
+        onPeriodChange(o.value);
+      },
+    })),
+    {
+      key: 'month',
+      label: pickingMonth ? `Pick a month (${periodLabel})` : 'Pick a month',
+      selected: pickingMonth,
+      onPress: () => {
+        setSelectOpen(false);
+        // iOS cannot open a second modal while the first is still closing
+        setTimeout(() => setMonthOpen(true), 350);
+      },
+    },
+  ];
   return (
     <View style={{ gap: 14 }}>
       <View style={s.chipRow}>
@@ -122,21 +147,44 @@ export function DashboardHeader({
         </Pressable>
       </View>
 
-      <View style={{ gap: 10 }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.periodRow}>
-          {PERIOD_OPTIONS.map((o) => (
-            <Chip key={o.value} label={o.label} selected={period === o.value} onPress={() => onPeriodChange(o.value)} />
-          ))}
-          <Chip
-            label={pickingMonth ? monthName(period.slice(6)) : 'Pick a month'}
-            selected={pickingMonth}
-            onPress={() => setMonthOpen(true)}
-          />
-        </ScrollView>
-        <View style={[s.rangePill, { backgroundColor: c.muted, alignSelf: 'flex-start' }]}>
-          <Text style={[type.meta, { color: c['ink-2'] }]}>{rangeLabel}</Text>
-        </View>
+      <View style={s.periodBar}>
+        {/* All time has no dates to show; the select already says it */}
+        {period === 'all' ? null : (
+          <View style={[s.rangePill, { backgroundColor: c.muted, flexShrink: 1 }]}>
+            <Text numberOfLines={1} style={[type.meta, { color: c['ink-2'] }]}>
+              {rangeLabel}
+            </Text>
+          </View>
+        )}
+        <Pressable
+          onPress={() => setSelectOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Period: ${periodLabel}`}
+          style={[s.periodSelect, { backgroundColor: c.surface, borderColor: c.line }]}
+        >
+          <Icon name="calendar" size={16} color={c['ink-2']} />
+          <Text style={[type.meta, { color: c.ink }]}>{periodLabel}</Text>
+          <View style={{ transform: [{ rotate: '90deg' }] }}>
+            <Icon name="chevron" size={14} color={c['ink-2']} />
+          </View>
+        </Pressable>
       </View>
+      <Sheet open={selectOpen} title="Select period" onClose={() => setSelectOpen(false)}>
+        <View accessibilityRole="radiogroup">
+          {choices.map((o) => (
+            <Pressable
+              key={o.key}
+              onPress={o.onPress}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: o.selected }}
+              style={[s.periodOption, o.selected && { backgroundColor: c.accent }]}
+            >
+              <Text style={[type.bodyMedium, { color: o.selected ? c.primary : c.ink }]}>{o.label}</Text>
+              {o.selected ? <Icon name="check" size={18} color={c.primary} /> : null}
+            </Pressable>
+          ))}
+        </View>
+      </Sheet>
       <DatePickerSheet
         open={monthOpen}
         title="Pick a month"
@@ -990,7 +1038,9 @@ const s = StyleSheet.create({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   iconChip: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   personChip: { height: 36, borderRadius: 18, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4, paddingRight: 14 },
-  periodRow: { gap: 8, paddingRight: 8 },
+  periodBar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  periodSelect: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1 },
+  periodOption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, paddingHorizontal: 12, borderRadius: 12 },
   rangePill: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   headline: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16, borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
   spark: { position: 'absolute', right: 0, top: 0, bottom: 0, width: '45%', height: '100%' },

@@ -174,6 +174,7 @@ export function PayslipsScreen() {
         rowKey={(row) => row._id}
         isLoading={isLoading}
         server={{ total }}
+        alwaysPaginate
         actions={(row) => (
           <>
             {canEdit && (

@@ -11,6 +11,7 @@ import type { Row as MasterRow } from '../src/master/types';
 import { useColors } from '../src/theme/theme';
 import { radius, type } from '../src/theme/type';
 import { EmptyState, ErrorBox, Segmented, Skeleton } from '../src/ui/components';
+import { Pager, usePagedRows } from '../src/ui/pagination';
 import { HeaderPill } from '../src/ui/request-parts';
 
 // Events: upcoming (soonest first) and past (latest first), each with a date tile in the soft
@@ -96,6 +97,7 @@ export default function EventsScreen() {
   const upcoming = rows.filter((e) => when(e) >= now).sort((a, b) => when(a) - when(b));
   const past = rows.filter((e) => when(e) < now).sort((a, b) => when(b) - when(a));
   const shown = tab === 'upcoming' ? upcoming : past;
+  const list = usePagedRows(shown, tab);
 
   return (
     <ScreenFrame
@@ -103,7 +105,7 @@ export default function EventsScreen() {
       subtitle="Celebrations and company events"
       onRefresh={() => void events.refetch()}
       refreshing={events.isRefetching}
-      headerRight={canCreate ? <HeaderPill label="Add" onPress={() => setEditing(null)} /> : undefined}
+      titleRight={canCreate ? <HeaderPill label="Add" onPress={() => setEditing(null)} /> : undefined}
     >
       <Segmented options={TABS} value={tab} onChange={setTab} />
       {events.isPending ? (
@@ -118,9 +120,12 @@ export default function EventsScreen() {
           {tab === 'upcoming' ? 'New events will show here.' : 'Events that have taken place will show here.'}
         </EmptyState>
       ) : (
-        shown.map((e) => (
-          <EventCard key={e._id} event={e} onPress={canEdit ? () => setEditing(e as unknown as MasterRow) : undefined} />
-        ))
+        <>
+          {list.rows.map((e) => (
+            <EventCard key={e._id} event={e} onPress={canEdit ? () => setEditing(e as unknown as MasterRow) : undefined} />
+          ))}
+          <Pager {...list.pager} />
+        </>
       )}
       <MasterFormSheet config={eventsConfig} open={editing !== undefined} record={editing ?? null} onClose={() => setEditing(undefined)} />
     </ScreenFrame>

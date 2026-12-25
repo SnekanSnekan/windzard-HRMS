@@ -4,7 +4,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { listOptions, refId, userKeys, type UserDoc } from '../api/users';
 import { DetailRow, SectionTitle } from '../components/ui';
 import { Icon } from '../components/icon';
-import { istDayOf } from '../lib/format';
+import { istDayOf, noNil } from '../lib/format';
+import { citiesConfig, departmentsConfig, designationsConfig } from '../master/configs';
+import { useQuickAdd } from '../master/quick-add';
 import { useColors } from '../theme/theme';
 import { radius, type } from '../theme/type';
 import { Button, Card, TextField, useToast } from '../ui/components';
@@ -38,6 +40,9 @@ import { ageFrom } from './age';
 // typed), and the review step before submitting. The photo upload is not on the phone: an
 // existing photo is kept as it is.
 
+/** The dropdowns with an "Add …" button, as the web's quickAdd (Work Location, Department, Designation). */
+const QUICK_ADD = { workLocation: citiesConfig, department: departmentsConfig, designation: designationsConfig };
+
 type Values = Record<string, string | string[]>;
 type Row = { key: string; values: Record<string, string> };
 type State = { values: Values; education: Row[]; exEmployement: Row[] };
@@ -68,7 +73,8 @@ function toFormState(record: UserDoc | null): State {
       if (f.kind === 'date') return [f.name, toDateInput(raw)];
       if (f.name === 'password') return [f.name, ''];
       if (f.name === 'userCode' && !record) return [f.name, generateUserCode()];
-      return [f.name, refId(raw)];
+      // a stored "nil" opens empty; left untouched it is not sent, so the record keeps what it has
+      return [f.name, typeof raw === 'string' && !noNil(raw) ? '' : refId(raw)];
     }),
   );
   // a new employee joins today unless the admin says otherwise (web: Add only)
@@ -103,6 +109,7 @@ export function UserForm({
 }) {
   const c = useColors();
   const toast = useToast();
+  const quickAdd = useQuickAdd();
   const isEdit = Boolean(record);
   const [initial] = useState(() => toFormState(record));
   const [state, setState] = useState<State>(initial);
@@ -256,7 +263,9 @@ export function UserForm({
     }
     if (f.kind === 'select') {
       const loading = f.options ? optionQueries[f.options.endpoint]?.isLoading : false;
-      return <SelectField key={f.name} label={f.label} value={String(v ?? '')} choices={choicesFor(f)} placeholder={f.placeholder} required={req} error={err} disabled={disabled} loading={loading} onChange={(x) => setValue(f.name, x)} />;
+      const master = disabled ? undefined : QUICK_ADD[f.name as keyof typeof QUICK_ADD];
+      const add = master && quickAdd.master(master, (row) => setValue(f.name, row._id));
+      return <SelectField key={f.name} add={add} label={f.label} value={String(v ?? '')} choices={choicesFor(f)} placeholder={f.placeholder} required={req} error={err} disabled={disabled} loading={loading} onChange={(x) => setValue(f.name, x)} />;
     }
     if (f.kind === 'password') {
       return <PasswordInput key={f.name} label={f.label} value={String(v ?? '')} onChangeText={(x) => setValue(f.name, x)} error={err} hint={isEdit ? 'Leave blank to keep the current password' : f.hint} required={req} />;
@@ -387,6 +396,7 @@ export function UserForm({
 
   return (
     <View style={{ gap: 18 }}>
+      {quickAdd.sheet}
       <View style={{ gap: 8 }}>
         <Text style={[type.meta, { color: c['ink-muted'] }]}>{`Step ${step + 1} of ${steps.length} · ${current.title}`}</Text>
         <View style={{ flexDirection: 'row', gap: 4 }}>

@@ -4,7 +4,7 @@ import { Icon } from '../components/icon';
 import { Avatar } from '../components/ui';
 import { approvalLabel, approvalTone, leaveDays, personInitials, personName, type LeaveRequest } from '../api/leave';
 import { statusLabel, statusTone, type PayslipRequest } from '../api/payslip-requests';
-import { formatDate, formatMonth } from '../lib/format';
+import { formatDate, formatMonth, noNil } from '../lib/format';
 import { useColors } from '../theme/theme';
 import { radius, type } from '../theme/type';
 import { Badge, Button, ListItem, Sheet, TextField } from './components';
@@ -24,16 +24,14 @@ export function dateRange(start?: string | null, end?: string | null): string {
 
 export const daysLabel = (n: number) => (n === 1 ? '1 day' : `${n} days`);
 
-/** The web shows "Nil" for an empty or "nil" value. */
-export const nil = (v?: string | null) => (v && v.trim() && v.trim().toLowerCase() !== 'nil' ? v.trim() : 'Nil');
-
 export function LeaveRow({ row, showPerson = false, onPress }: { row: LeaveRequest; showPerson?: boolean; onPress: () => void }) {
   const days = leaveDays(row.startDate, row.endDate);
+  const summary = [daysLabel(days), noNil(row.reason)].filter(Boolean).join(' · ');
   return (
     <ListItem
       title={showPerson ? personName(row.requestedBy) : dateRange(row.startDate, row.endDate)}
-      subtitle={showPerson ? `Leave Request · ${dateRange(row.startDate, row.endDate)}` : `${daysLabel(days)} · ${nil(row.reason)}`}
-      meta={showPerson ? `${daysLabel(days)} · ${nil(row.reason)}` : undefined}
+      subtitle={showPerson ? `Leave Request · ${dateRange(row.startDate, row.endDate)}` : summary}
+      meta={showPerson ? summary : undefined}
       left={showPerson ? <Avatar initials={personInitials(row.requestedBy)} size={40} /> : undefined}
       right={<Badge tone={approvalTone(row.approvalStatus)}>{approvalLabel(row.approvalStatus)}</Badge>}
       onPress={onPress}
@@ -56,7 +54,7 @@ export function PayslipRequestRow({
     <ListItem
       title={showPerson ? personName(row.requestedBy) : month}
       subtitle={showPerson ? `Payslip Request · ${month}` : `Requested on ${formatDate(row.createdAt)}`}
-      meta={nil(row.remarks) === 'Nil' ? undefined : nil(row.remarks)}
+      meta={noNil(row.remarks) || undefined}
       left={showPerson ? <Avatar initials={personInitials(row.requestedBy)} size={40} /> : undefined}
       right={<Badge tone={statusTone(row.status)}>{statusLabel(row.status)}</Badge>}
       onPress={onPress}
@@ -71,7 +69,7 @@ export function NoteBlock({ label, text }: { label: string; text?: string | null
   return (
     <View accessibilityLabel={label} style={{ gap: 6 }}>
       <Text style={[type.meta, { color: c['ink-muted'] }]}>{label}</Text>
-      <Text style={[type.body, { color: c.ink, backgroundColor: c.muted, borderRadius: radius.md, padding: 12 }]}>{nil(text)}</Text>
+      <Text style={[type.body, { color: c.ink, backgroundColor: c.muted, borderRadius: radius.md, padding: 12 }]}>{noNil(text) || '—'}</Text>
     </View>
   );
 }
